@@ -204,9 +204,8 @@ køretøj kan købes, og man vælger lokomotiv, når der er flere at vælge imel
 
 **Tog (milepæl 4):** et tog er ét lokomotiv plus 1–11 vogne, som alle kører med
 samme vare. Toget fylder 1 felt pr. 2 vogne (lokomotivet medregnet) og skal
-kunne holde ved den længste perron på hver station i ruten. Indtil videre findes
-kun Kestrel; Falcon og Swift låses op med årstallet i milepæl 5. Tog kører 30 %
-langsommere op ad bakke.
+kunne holde ved den længste perron på hver station i ruten. Falcon og Swift
+låses op med årstallet (se ovenfor). Tog kører 30 % langsommere op ad bakke.
 
 **Flere eller færre vogne:** i togets panel vælges et nyt antal vogne. Toget
 kører selv til sit depot (som ved service), får vognene skiftet og fortsætter sin
