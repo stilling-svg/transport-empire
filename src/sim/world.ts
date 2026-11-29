@@ -9,12 +9,12 @@ import { Rng } from '../mapgen/rng.ts';
 import { Occupant, Terrain, WaterKind, type GameMap } from '../mapgen/types.ts';
 import { monthIndex } from './calendar.ts';
 import type { CargoId, StopKind } from './cargo.ts';
-import { DIRS, RoadOwner, TICKS_PER_DAY } from './constants.ts';
+import { DIRS, RoadOwner, TICKS_PER_DAY, dirBetween } from './constants.ts';
 import { industryInfo, newIndustryStats, produceDaily, stopCatchment } from './economy.ts';
 import { DEPOT_CAPACITY, dailyVehicleEvents, monthlyEvents } from './events.ts';
 import { Finance } from './finance.ts';
 import { planRail, planStation, stationNeighbours, type StationPlan } from './rails.ts';
-import { buildTownRoads, isStraightRoad, planRoad, straightAxis, type RoadPlan } from './roads.ts';
+import { buildTownRoads, isStraightRoad, planRoad, type RoadPlan } from './roads.ts';
 import {
   MAX_WAGONS,
   WAGONS,
@@ -337,18 +337,32 @@ export class World {
     return { ok: true, cost };
   }
 
+  /** True when the track on tiles a and b connects them. */
+  private railsLinked(a: number, b: number): boolean {
+    const d = dirBetween(this.map.width, a, b);
+    return d !== 0 && (this.rails[a]! & d) !== 0;
+  }
+
   /** Length in tiles of the longest straight platform of a station. */
   longestPlatform(stop: Stop): number {
     if (stop.kind !== 'rail') return Infinity;
     const { width } = this.map;
     const set = new Set(stop.tiles);
+    // A platform tile's track runs along one axis; the last tile of a line has
+    // track on one side only.
+    const axisOf = (i: number): number => {
+      const bits = this.rails[i]!;
+      return bits === 0 ? 0 : (bits & (DIRS[0]!.bit | DIRS[2]!.bit)) !== 0 ? 1 : 2;
+    };
     let best = 0;
     for (const t of stop.tiles) {
-      const axis = straightAxis(this.rails[t]!);
+      const axis = axisOf(t);
+      if (axis === 0) continue;
       const step = axis === 1 ? width : 1;
-      if (set.has(t - step) && straightAxis(this.rails[t - step]!) === axis) continue; // not the start
+      const linked = (a: number, b: number): boolean => set.has(b) && axisOf(b) === axis && this.railsLinked(a, b);
+      if (linked(t, t - step)) continue; // not the start
       let len = 1;
-      while (set.has(t + step * len) && straightAxis(this.rails[t + step * len]!) === axis) len++;
+      while (linked(t + step * (len - 1), t + step * len)) len++;
       best = Math.max(best, len);
     }
     return best;

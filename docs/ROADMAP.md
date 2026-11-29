@@ -105,6 +105,7 @@ Indhold:
 - Træk-for-at-bygge spor ($200/felt) med forhåndsvisning, broer og overkørsler – også over byernes gader.
 - Banegårde på 2–6 lige felter (opland 4, alle varer); parallelle perroner bliver én banegård.
   Også for enden af et spor, og trukket ud på bar jord lægges sporet med.
+  Eksisterende banegårde kan udvides med ét felt ad gangen.
 - Togdepot (maks. 8 tog). Kestrel + 1–11 vogne med samme vare; toget skal passe til perronerne.
   Vogne kan tilføjes og fjernes på et tog i drift: toget skifter dem i depotet.
 - Reservation af hele vejen til næste ledige perron; tog venter, hvis sporet er optaget.

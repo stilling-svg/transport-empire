@@ -52,8 +52,14 @@ export function planRail(state: RoadState, path: readonly number[]): RoadPlan {
         else if (water === WaterKind.River) fail('Track cannot cross a road bridge');
         else if (rails[i] !== 0 && straightAxis(rails[i]!) !== axis) fail('No junctions on level crossings');
       } else if (state.stopAt[i]! >= 0) {
-        // Through a station: only along its platform.
-        if (!straight || straightAxis(rails[i]!) !== axis) fail('Track can only run along the platform');
+        // Through a station, or starting at the end of one: only along its platform.
+        const dir = straight ? 0 : dirBetween(width, i, prev >= 0 ? prev : next);
+        const along = straight ? axis : dir !== 0 ? axisOf(dir) : 0;
+        const own = rails[i]!;
+        const ownAxis = own === 0 ? along : (own & (DIRS[0]!.bit | DIRS[2]!.bit)) !== 0 ? 1 : 2;
+        if (along === 0 || ownAxis !== along || (straight && straightAxis(own) !== 0 && straightAxis(own) !== axis)) {
+          fail('Track can only run along the platform');
+        }
       }
 
       if (water === WaterKind.River) {
@@ -123,42 +129,133 @@ export interface StationPlan {
   cost: number;
 }
 
+/** Bits of the two directions along an axis (1 = N–S, 2 = E–W). */
+function axisBits(axis: number): number {
+  return axis === 1 ? DIRS[0]!.bit | DIRS[2]!.bit : DIRS[1]!.bit | DIRS[3]!.bit;
+}
+
+/** True when tile `i` is part of a train station (platforms never sit on roads). */
+function isPlatform(state: RoadState, i: number): boolean {
+  return i >= 0 && i < state.stopAt.length && state.stopAt[i]! >= 0 && state.rails[i] !== 0 && state.roads[i] === 0;
+}
+
+/** The axis of an existing platform tile (its track always runs along one axis). */
+function platformAxis(state: RoadState, i: number): number {
+  const bits = state.rails[i]!;
+  return (bits & axisBits(1)) !== 0 ? 1 : 2;
+}
+
+/** Neighbour of `i` one step in direction `d`, or -1 off the map. */
+function step(width: number, height: number, i: number, d: (typeof DIRS)[number]): number {
+  const x = (i % width) + d.dx;
+  const y = Math.floor(i / width) + d.dy;
+  return x < 0 || y < 0 || x >= width || y >= height ? -1 : y * width + x;
+}
+
 /**
  * Plans a platform: 2–6 tiles in a straight line, on existing straight track,
  * on the last tile of a line, or on bare land where the track is laid as well.
+ * A single tile is enough to extend an existing station.
  */
 export function planStation(state: RoadState, tiles: readonly number[]): StationPlan {
   const stationCost = tiles.length * costs.stationPerTile;
+  const fail = (reason: string): StationPlan => ({ ok: false, reason, track: null, trackCost: 0, stationCost, cost: 0 });
   const check = checkPlatform(state, tiles);
-  if ('reason' in check) return { ok: false, reason: check.reason, track: null, trackCost: 0, stationCost, cost: 0 };
-  const track = planRail(state, tiles);
-  if (!track.ok) return { ok: false, reason: track.reason, track: null, trackCost: 0, stationCost, cost: 0 };
+  if ('reason' in check) return fail(check.reason);
+  // Track along the new tiles, plus a link to the platform it extends in line.
+  const path = [...tiles];
+  if (check.extends >= 0) {
+    if (dirBetween(state.map.width, check.extends, tiles[0]!) !== 0) path.unshift(check.extends);
+    else path.push(check.extends);
+  }
+  if (path.length < 2) return { ok: true, track: { ok: true, tiles: [], cost: 0, links: [] }, trackCost: 0, stationCost, cost: stationCost };
+  const track = planRail(state, path);
+  if (!track.ok) return fail(track.reason ?? 'Cannot lay track here');
   return { ok: true, track, trackCost: track.cost, stationCost, cost: track.cost + stationCost };
 }
 
 /**
- * Checks a straight row of 2–6 tiles for a platform. Each tile must have
- * straight track along the row, be the end of such a track, or have no track
- * yet. Returns the axis (1 = N–S, 2 = E–W) or a reason why not.
+ * Checks a straight row of tiles for a platform. Each tile must have straight
+ * track along the row, be the end of such a track, or have no track yet. A new
+ * station needs 2–6 tiles; extending a station needs just one. In-line
+ * platforms may not grow past 6 tiles. Returns the axis (1 = N–S, 2 = E–W)
+ * and the platform tile it extends in line (-1 if none), or a reason why not.
  */
-export function checkPlatform(state: RoadState, tiles: readonly number[]): { axis: number } | { reason: string } {
+export function checkPlatform(
+  state: RoadState,
+  tiles: readonly number[],
+): { axis: number; extends: number } | { reason: string } {
   const { map, rails } = state;
-  const { width } = map;
-  if (tiles.length < MIN_STATION) return { reason: `Drag along at least ${MIN_STATION} tiles` };
+  const { width, height } = map;
+  if (tiles.length === 0) return { reason: 'Drag over the tiles for the platform' };
   if (tiles.length > MAX_STATION) return { reason: `Platforms can be at most ${MAX_STATION} tiles long` };
-  const d = dirBetween(width, tiles[0]!, tiles[1]!);
-  if (d === 0) return { reason: 'Drag in a straight line' };
-  const axis = axisOf(d);
-  const axisBits = axis === 1 ? DIRS[0]!.bit | DIRS[2]!.bit : DIRS[1]!.bit | DIRS[3]!.bit;
+
+  // Which axis? From the drag, else from the tile's own track, else from the
+  // station next to it.
+  let axis = 0;
+  if (tiles.length >= 2) {
+    const d = dirBetween(width, tiles[0]!, tiles[1]!);
+    if (d === 0) return { reason: 'Drag in a straight line' };
+    axis = axisOf(d);
+  } else {
+    const i = tiles[0]!;
+    const own = rails[i]!;
+    if (own !== 0) axis = (own & axisBits(1)) !== 0 ? 1 : 2;
+    else {
+      // Bare land: extend a platform in line (a parallel tile would have no track).
+      for (const d of DIRS) {
+        const n = step(width, height, i, d);
+        if (n >= 0 && isPlatform(state, n) && platformAxis(state, n) === axisOf(d.bit)) {
+          axis = axisOf(d.bit);
+          break;
+        }
+      }
+      if (axis === 0) {
+        const nextTo = DIRS.some((d) => isPlatform(state, step(width, height, i, d)));
+        return {
+          reason: nextTo
+            ? 'Lay track here first – a single tile beside a platform needs its own track'
+            : `A new station needs at least ${MIN_STATION} tiles`,
+        };
+      }
+    }
+  }
+
+  const bits = axisBits(axis);
   for (let k = 0; k < tiles.length; k++) {
     const i = tiles[k]!;
-    if (k > 0 && dirBetween(width, tiles[k - 1]!, i) !== d) return { reason: 'Platforms must be straight' };
-    if ((rails[i]! & ~axisBits) !== 0) return { reason: 'Platforms need straight track without junctions' };
+    if (k > 0 && dirBetween(width, tiles[k - 1]!, i) !== dirBetween(width, tiles[0]!, tiles[1]!)) {
+      return { reason: 'Platforms must be straight' };
+    }
+    if ((rails[i]! & ~bits) !== 0) return { reason: 'Platforms need straight track without junctions' };
     if (state.roads[i] !== 0) return { reason: 'Not on a level crossing' };
     if (map.water[i] !== WaterKind.None) return { reason: 'Not on a bridge' };
     if (state.stopAt[i]! >= 0) return { reason: 'There is already a platform here' };
   }
-  return { axis };
+
+  // Platforms already in line at either end, and whether the new tiles touch a station.
+  const along = DIRS.filter((d) => (d.bit & bits) !== 0);
+  const set = new Set(tiles);
+  let inLine = 0;
+  let extendsTile = -1;
+  for (const d of along) {
+    for (const end of tiles) {
+      const n = step(width, height, end, d);
+      if (n < 0 || set.has(n) || !isPlatform(state, n) || platformAxis(state, n) !== axis) continue;
+      if (extendsTile < 0) extendsTile = n;
+      let m = n;
+      while (m >= 0 && isPlatform(state, m) && platformAxis(state, m) === axis) {
+        inLine++;
+        m = step(width, height, m, d);
+      }
+    }
+  }
+  if (tiles.length + inLine > MAX_STATION) {
+    return { reason: `Platforms can be at most ${MAX_STATION} tiles long` };
+  }
+  const touches = tiles.some((i) => DIRS.some((d) => isPlatform(state, step(width, height, i, d))));
+  if (tiles.length < MIN_STATION && !touches) return { reason: `A new station needs at least ${MIN_STATION} tiles` };
+  return { axis, extends: extendsTile };
 }
 
 /** Neighbouring tiles of a platform that could belong to the same station. */

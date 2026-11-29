@@ -160,7 +160,11 @@ på bar jord (sporet lægges automatisk) eller langs et lige spor, også på
 sporets sidste felter. Trækker man videre ud på bar jord, lægges sporet
 automatisk med, og man betaler for både spor og perron. En ny perron
 lige ved siden af (eller i forlængelse af) en banegård bliver en del af den, så
-en banegård med to parallelle perroner også fungerer som vigespor.
+en banegård med to parallelle perroner også fungerer som vigespor. En ny banegård
+kræver mindst 2 felter, men en eksisterende kan udvides med ét felt ad gangen:
+i forlængelse af perronen (sporet lægges med) eller ved siden af på et felt, der
+allerede har spor. En perron må højst være 6 felter lang. Spor kan bygges videre
+ud fra enden af en perron.
 
 ### 5.2 Køretøjer (fiktive navne)
 

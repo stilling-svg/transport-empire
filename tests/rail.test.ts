@@ -98,6 +98,42 @@ describe('stations', () => {
     expect(w.placeStation(row(w.map, 6, 2, 4)).ok).toBe(false);
   });
 
+  it('can be extended one tile at a time', () => {
+    const w = new World(flatMap(W, 16));
+    w.finance.money = 1e6;
+    expect(w.placeStation([6 * W + 5]).ok).toBe(false); // a new station needs 2 tiles
+    expect(w.placeStation(row(w.map, 6, 5, 6)).ok).toBe(true);
+    // In line on bare land: track is laid and linked to the platform.
+    const res = w.placeStation([6 * W + 7]);
+    expect(res.ok).toBe(true);
+    expect(res.cost).toBe(1500 + 200);
+    expect(w.stops.size).toBe(1);
+    const st = [...w.stops.values()][0]!;
+    expect(st.tiles.length).toBe(3);
+    expect(w.longestPlatform(st)).toBe(3);
+    expect(w.placeStation([6 * W + 4]).ok).toBe(true);
+    expect(w.longestPlatform(st)).toBe(4);
+    // Beside the platform it needs its own track first.
+    expect(w.placeStation([7 * W + 5]).ok).toBe(false);
+    w.buildRail(row(w.map, 7, 3, 9));
+    expect(w.placeStation([7 * W + 5]).ok).toBe(true);
+    expect(st.tiles.length).toBe(5);
+    // No longer than 6 tiles in line.
+    expect(w.placeStation([6 * W + 8]).ok).toBe(true);
+    expect(w.placeStation([6 * W + 9]).ok).toBe(true);
+    expect(w.longestPlatform(st)).toBe(6);
+    expect(w.placeStation([6 * W + 10]).reason).toBe('Platforms can be at most 6 tiles long');
+    expect(w.placeStation([6 * W + 3]).ok).toBe(false);
+  });
+
+  it('let track start at the end of a platform', () => {
+    const w = new World(flatMap(W, 16));
+    expect(w.placeStation(row(w.map, 6, 5, 7)).ok).toBe(true);
+    expect(w.planRail(row(w.map, 6, 7, 12)).ok).toBe(true);
+    expect(w.planRail(row(w.map, 6, 2, 5)).ok).toBe(true);
+    expect(w.planRail(col(w.map, 6, 6, 9)).ok).toBe(false); // not out of the side
+  });
+
   it('join a parallel platform next to them', () => {
     const w = new World(flatMap(W, 16));
     w.buildRail(row(w.map, 6, 1, 20));

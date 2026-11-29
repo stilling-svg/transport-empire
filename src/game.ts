@@ -347,8 +347,9 @@ export class Game {
           `Platform · ${this.dragPath.length} tiles · ${formatMoney(plan.stationCost)}${track}`,
           'ok',
         );
-      } else if (this.dragPath.length < 2) this.toolbar.showHint('Keep dragging in a straight line');
-      else this.toolbar.showHint(plan.reason ?? 'Cannot build a platform here', 'error');
+      } else if (this.dragPath.length < 2 && plan.reason?.startsWith('A new station')) {
+        this.toolbar.showHint('Keep dragging – a new station needs 2–6 tiles');
+      } else this.toolbar.showHint(plan.reason ?? 'Cannot build a platform here', 'error');
     } else if (tool === 'demolish') {
       this.overlay.showTiles(this.world, this.dragPath, PREVIEW_BAD);
     } else if (this.tapTile >= 0) {
