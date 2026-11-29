@@ -49,6 +49,33 @@ describe('stations', () => {
     expect(w.placeStation(row(w.map, 6, 3, 5)).ok).toBe(false); // already a platform
   });
 
+  it('can sit on the last tiles of a line', () => {
+    const w = new World(flatMap(W, 16));
+    w.buildRail(row(w.map, 6, 2, 12));
+    expect(w.placeStation(row(w.map, 6, 2, 4)).ok).toBe(true);
+    expect(w.placeStation(row(w.map, 6, 10, 12)).ok).toBe(true);
+  });
+
+  it('lay their own track when dragged past the end of a line', () => {
+    const w = new World(flatMap(W, 16));
+    w.finance.money = 1e6;
+    w.buildRail(row(w.map, 6, 2, 10));
+    const before = w.finance.money;
+    const res = w.placeStation(row(w.map, 6, 10, 13)); // 1 tile of track + 3 new
+    expect(res.ok).toBe(true);
+    expect(res.cost).toBe(3 * 200 + 4 * 1500);
+    expect(before - w.finance.money).toBe(res.cost);
+    for (let x = 10; x <= 13; x++) expect(w.rails[6 * W + x]).not.toBe(0);
+    // Undo removes both the platform and the new track.
+    expect(w.undo()).toBe(true);
+    expect(w.rails[6 * W + 12]).toBe(0);
+    expect(w.stopAt[6 * W + 11]).toBe(-1);
+    // A platform on bare land is fine too, but not across a junction.
+    expect(w.placeStation(row(w.map, 9, 2, 4)).ok).toBe(true);
+    w.buildRail(col(w.map, 3, 6, 8));
+    expect(w.placeStation(row(w.map, 6, 2, 4)).ok).toBe(false);
+  });
+
   it('join a parallel platform next to them', () => {
     const w = new World(flatMap(W, 16));
     w.buildRail(row(w.map, 6, 1, 20));
@@ -226,5 +253,82 @@ describe('performance', () => {
     for (let t = 0; t < 30 * TICKS_PER_DAY; t++) w.step();
     expect(performance.now() - start).toBeLessThan(3000);
     expect(w.vehicles.filter((v) => v.model === 'train' && v.arrivals > 0).length).toBeGreaterThan(0);
+  });
+});
+
+/** A line with terminus stations on its very last tiles, built by dragging past the end. */
+function terminusLine(): World {
+  const map = flatMap(W, 16);
+  addIndustry(map, 'coal_mine', 2, 2);
+  addIndustry(map, 'power_station', 20, 2);
+  const w = new World(map);
+  w.finance.money = 1e7;
+  w.buildRail(row(map, 6, 4, 21));
+  expect(w.placeStation(row(map, 6, 1, 4)).ok).toBe(true);
+  expect(w.placeStation(row(map, 6, 21, 24)).ok).toBe(true);
+  expect(w.placeDepot(5 * W + 12, 'rail').ok).toBe(true);
+  w.buildRail([5 * W + 12, 6 * W + 12]);
+  return w;
+}
+
+describe('terminus stations', () => {
+  it('are served by a train going back and forth', () => {
+    const w = terminusLine();
+    const [mine, plant] = stationIds(w);
+    const t = w.buyTrain(0, 'coal', 5)!;
+    expect(w.setRoute(t.id, [{ stopId: mine, fullLoad: true }, plant]).ok).toBe(true);
+    runDays(w, 200);
+    expect(t.arrivals).toBeGreaterThanOrEqual(4);
+    expect(w.delivered.coal ?? 0).toBeGreaterThan(100);
+  });
+});
+
+describe('changing wagons', () => {
+  it('happens in the depot while the train keeps its route', () => {
+    const w = coalLine();
+    const [mine, plant] = stationIds(w);
+    const t = w.buyTrain(0, 'coal', 2)!;
+    w.setRoute(t.id, [mine, plant]);
+    runDays(w, 10);
+    const price = t.price;
+    expect(w.changeWagons(t.id, 5).ok).toBe(true);
+    expect(t.wagons).toBe(2); // not yet: it must reach the depot first
+    let days = 0;
+    while (t.wagons === 2 && days < 120) {
+      runDays(w, 1);
+      days++;
+    }
+    expect(t.wagons).toBe(5);
+    expect(t.pendingWagons).toBe(5);
+    expect(t.capacity).toBe(150);
+    expect(t.price).toBe(price + 3 * 5000);
+    // Back on its route afterwards.
+    const arrivals = t.arrivals;
+    runDays(w, 80);
+    expect(t.arrivals).toBeGreaterThan(arrivals);
+    expect(t.orders.length).toBe(2);
+  });
+
+  it('removes wagons for 75 % of their price and keeps the load within capacity', () => {
+    const w = coalLine();
+    const t = w.buyTrain(0, 'coal', 4)!;
+    const money = w.finance.money;
+    expect(w.changeWagons(t.id, 1).ok).toBe(true); // idle in the depot: at once
+    expect(t.wagons).toBe(1);
+    expect(t.capacity).toBe(30);
+    expect(w.finance.money - money).toBe(3 * 5000 * 0.75);
+  });
+
+  it('refuses a length the platforms cannot take, and can be cancelled', () => {
+    const w = coalLine();
+    const [mine, plant] = stationIds(w);
+    const t = w.buyTrain(0, 'coal', 2)!;
+    w.setRoute(t.id, [mine, plant]);
+    expect(w.changeWagons(t.id, MAX_WAGONS).ok).toBe(false); // platforms are 4 tiles
+    expect(w.changeWagons(t.id, 7).ok).toBe(true);
+    expect(t.pendingWagons).toBe(7);
+    expect(w.changeWagons(t.id, 2).ok).toBe(true);
+    expect(t.pendingWagons).toBe(2);
+    expect(w.changeWagons(t.id, 0).ok).toBe(false);
   });
 });

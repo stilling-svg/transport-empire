@@ -106,9 +106,34 @@ export function planRail(state: RoadState, path: readonly number[]): RoadPlan {
   return { ok, tiles, cost, links: ok ? links : [], reason };
 }
 
+/** What building a platform along `tiles` involves. */
+export interface StationPlan {
+  ok: boolean;
+  reason?: string;
+  /** Track to lay first (tiles without track, e.g. beyond the end of a line). */
+  track: RoadPlan | null;
+  trackCost: number;
+  stationCost: number;
+  cost: number;
+}
+
 /**
- * Checks a straight row of 2–6 track tiles for a platform. Returns the
- * axis (1 = N–S, 2 = E–W) or a reason why not.
+ * Plans a platform: 2–6 tiles in a straight line, on existing straight track,
+ * on the last tile of a line, or on bare land where the track is laid as well.
+ */
+export function planStation(state: RoadState, tiles: readonly number[]): StationPlan {
+  const stationCost = tiles.length * costs.stationPerTile;
+  const check = checkPlatform(state, tiles);
+  if ('reason' in check) return { ok: false, reason: check.reason, track: null, trackCost: 0, stationCost, cost: 0 };
+  const track = planRail(state, tiles);
+  if (!track.ok) return { ok: false, reason: track.reason, track: null, trackCost: 0, stationCost, cost: 0 };
+  return { ok: true, track, trackCost: track.cost, stationCost, cost: track.cost + stationCost };
+}
+
+/**
+ * Checks a straight row of 2–6 tiles for a platform. Each tile must have
+ * straight track along the row, be the end of such a track, or have no track
+ * yet. Returns the axis (1 = N–S, 2 = E–W) or a reason why not.
  */
 export function checkPlatform(state: RoadState, tiles: readonly number[]): { axis: number } | { reason: string } {
   const { map, rails } = state;
@@ -116,12 +141,13 @@ export function checkPlatform(state: RoadState, tiles: readonly number[]): { axi
   if (tiles.length < MIN_STATION) return { reason: `Drag along at least ${MIN_STATION} tiles of straight track` };
   if (tiles.length > MAX_STATION) return { reason: `Platforms can be at most ${MAX_STATION} tiles long` };
   const d = dirBetween(width, tiles[0]!, tiles[1]!);
-  if (d === 0) return { reason: 'Drag along the track' };
+  if (d === 0) return { reason: 'Drag in a straight line' };
   const axis = axisOf(d);
+  const axisBits = axis === 1 ? DIRS[0]!.bit | DIRS[2]!.bit : DIRS[1]!.bit | DIRS[3]!.bit;
   for (let k = 0; k < tiles.length; k++) {
     const i = tiles[k]!;
     if (k > 0 && dirBetween(width, tiles[k - 1]!, i) !== d) return { reason: 'Platforms must be straight' };
-    if (straightAxis(rails[i]!) !== axis) return { reason: 'Platforms need straight track without junctions' };
+    if ((rails[i]! & ~axisBits) !== 0) return { reason: 'Platforms need straight track without junctions' };
     if (state.roads[i] !== 0) return { reason: 'Not on a level crossing' };
     if (map.water[i] !== WaterKind.None) return { reason: 'Not on a bridge' };
     if (state.stopAt[i]! >= 0) return { reason: 'There is already a platform here' };

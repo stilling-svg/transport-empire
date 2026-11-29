@@ -222,6 +222,37 @@ function roadVehicleOn(world: World, tile: number): boolean {
 }
 
 // ---------------------------------------------------------------------------
+// Changing wagons
+
+/**
+ * Adds or removes wagons while a train stands in its depot. New wagons are
+ * paid in full; removed wagons are sold like vehicles (75 %).
+ */
+export function applyWagonChange(world: World, v: Vehicle): void {
+  const target = v.pendingWagons;
+  if (v.model !== 'train' || target === v.wagons) return;
+  const wagon = WAGONS[wagonTypeFor(v.cargo)];
+  const diff = target - v.wagons;
+  if (diff > 0) {
+    const cost = diff * wagon.price;
+    if (!world.finance.canAfford(cost)) {
+      v.pendingWagons = v.wagons;
+      world.addNews(`Not enough money to add wagons to ${v.name}`, 'bad', v.tile);
+      return;
+    }
+    world.finance.spend('purchases', cost);
+    v.price += cost;
+  } else {
+    const value = -diff * wagon.price;
+    world.finance.spend('purchases', -Math.round(value * economy.sellValueFraction));
+    v.price -= value;
+  }
+  v.wagons = target;
+  v.capacity = trainCapacity(v.cargo, target);
+  v.load = Math.min(v.load, v.capacity);
+  if (v.load === 0) v.loadFrom = -1;
+}
+
 // Moving
 
 export function updateTrain(world: World, v: Vehicle): void {
@@ -234,6 +265,7 @@ export function updateTrain(world: World, v: Vehicle): void {
       v.lastServiceDay = world.day;
       v.goingToDepot = false;
       v.serviceRequested = false;
+      applyWagonChange(world, v);
       if (!planTrain(world, v)) v.state = v.orders.length >= 2 ? 'lost' : 'idle';
       return;
     case 'loading': {

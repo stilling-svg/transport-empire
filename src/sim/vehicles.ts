@@ -132,6 +132,12 @@ function enterDepot(v: Vehicle): void {
 export function sendForService(world: World, v: Vehicle): boolean {
   if (!world.depots.has(v.depotId)) return false;
   v.serviceRequested = true;
+  if (v.model === 'train') {
+    // A train keeps its reserved path; it heads for the depot when it next
+    // departs, or at once if it is waiting for free track.
+    if (v.state === 'lost') v.goingToDepot = true;
+    return true;
+  }
   if (v.state === 'driving' || v.state === 'lost') {
     v.goingToDepot = true;
     planToTarget(world, v);

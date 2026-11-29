@@ -22,7 +22,7 @@ const HINTS: Record<Tool, string> = {
   truckstop: 'Loading bay for freight · tap a straight road or a road end near an industry or town',
   depot: 'Tap an empty tile next to a road to build a depot',
   rail: 'Drag along the tiles to lay track · cross roads at right angles',
-  station: 'Drag along a straight track, 2–6 tiles, to build a station',
+  station: 'Drag 2–6 tiles in a straight line along a track or past its end to build a station',
   raildepot: 'Tap an empty tile at the end of a track to build a train depot',
   demolish: 'Drag over your roads, track, stops or depots to remove them',
 };

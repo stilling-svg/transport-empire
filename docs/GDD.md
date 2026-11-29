@@ -153,7 +153,9 @@ byer lægger kun gods ved stop, som et køretøj med den vare har i sin rute.
 Vejkøretøjer venter, når et tog er inden for 3 felter; et tog venter, hvis et
 vejkøretøj holder på overkørslen.
 
-**Banegårde:** en perron bygges ved at trække langs et lige spor. En ny perron
+**Banegårde:** en perron bygges ved at trække langs et lige spor, også på
+sporets sidste felter. Trækker man videre ud på bar jord, lægges sporet
+automatisk med, og man betaler for både spor og perron. En ny perron
 lige ved siden af (eller i forlængelse af) en banegård bliver en del af den, så
 en banegård med to parallelle perroner også fungerer som vigespor.
 
@@ -180,6 +182,11 @@ samme vare. Toget fylder 1 felt pr. 2 vogne (lokomotivet medregnet) og skal
 kunne holde ved den længste perron på hver station i ruten. Indtil videre findes
 kun Kestrel; Falcon og Swift låses op med årstallet i milepæl 5. Tog kører 30 %
 langsommere op ad bakke.
+
+**Flere eller færre vogne:** i togets panel vælges et nyt antal vogne. Toget
+kører selv til sit depot (som ved service), får vognene skiftet og fortsætter sin
+rute. Nye vogne betales fuldt; fjernede vogne sælges for 75 %. Toget skal stadig
+passe til perronerne på ruten, og overskydende last forsvinder.
 
 Køretøjer har en levetid på 25 år. Derefter går de oftere i stykker (afsnit 12).
 

@@ -19,9 +19,7 @@ import { LEDGER_KEYS, LEDGER_LABELS, ledgerTotal, type Ledger } from './sim/fina
 import { DEPOT_CAPACITY, SERVICE_INTERVAL_DAYS, industryName, vehicleAgeYears } from './sim/events.ts';
 import type { Order, Vehicle } from './sim/types.ts';
 import { MODELS, stopKindFor, type RoadModelId } from './sim/vehicles.ts';
-import { checkPlatform } from './sim/rails.ts';
 import { MAX_WAGONS, WAGONS, trainCapacity, trainLength, trainPrice, wagonTypeFor } from './sim/trains.ts';
-import costs from './data/costs.json' with { type: 'json' };
 import type { ActionResult } from './sim/world.ts';
 import { World } from './sim/world.ts';
 import { extendPath } from './ui/dragPath.ts';
@@ -341,16 +339,16 @@ export class Game {
         );
       } else this.toolbar.showHint(plan.reason ?? 'Cannot build here', 'error');
     } else if (tool === 'station') {
-      const check = checkPlatform(this.world, this.dragPath);
-      const ok = !('reason' in check);
-      this.overlay.showTiles(this.world, this.dragPath, ok ? PREVIEW_OK : PREVIEW_BAD);
-      if (ok) {
+      const plan = this.world.planStation(this.dragPath);
+      this.overlay.showTiles(this.world, this.dragPath, plan.ok ? PREVIEW_OK : PREVIEW_BAD);
+      if (plan.ok) {
+        const track = plan.trackCost > 0 ? ` + track ${formatMoney(plan.trackCost)}` : '';
         this.toolbar.showHint(
-          `Platform · ${this.dragPath.length} tiles · ${formatMoney(this.dragPath.length * costs.stationPerTile)}`,
+          `Platform · ${this.dragPath.length} tiles · ${formatMoney(plan.stationCost)}${track}`,
           'ok',
         );
-      } else if (this.dragPath.length < 2) this.toolbar.showHint('Keep dragging along the track');
-      else this.toolbar.showHint(check.reason, 'error');
+      } else if (this.dragPath.length < 2) this.toolbar.showHint('Keep dragging in a straight line');
+      else this.toolbar.showHint(plan.reason ?? 'Cannot build a platform here', 'error');
     } else if (tool === 'demolish') {
       this.overlay.showTiles(this.world, this.dragPath, PREVIEW_BAD);
     } else if (this.tapTile >= 0) {
@@ -722,6 +720,9 @@ export class Game {
           title: v.name,
           lines: [
             ...(v.model === 'train' ? [this.world.trainDescription(v)] : []),
+            ...(v.model === 'train' && v.pendingWagons !== v.wagons
+              ? [`🔧 Gets ${v.pendingWagons} wagons at its next depot visit`]
+              : []),
             `${cargoName(v.cargo)} · ${amount(v.cargo, v.load)} of ${amount(v.cargo, v.capacity)} · ${vehicleStatus(this.world, v)}`,
             `Reliability ${Math.round(v.reliability * 100)} % · ${v.breakdowns} breakdowns · service in ${nextService} days · ${Math.floor(vehicleAgeYears(this.world, v))} years old`,
             `Profit this year ${signed(v.profitThisYear)} · last year ${signed(v.profitLastYear)}`,
@@ -729,6 +730,9 @@ export class Game {
           ],
           actions: [
             { label: 'Edit route', primary: true, onClick: () => this.startRouteEdit(v.id, true) },
+            ...(v.model === 'train'
+              ? [{ label: 'Change wagons', onClick: () => this.chooseNewWagons(v.id) }]
+              : []),
             {
               label: 'Send for service',
               disabled: v.goingToDepot || v.state === 'servicing',
@@ -756,6 +760,56 @@ export class Game {
     };
     this.selectTool('view');
     render();
+  }
+
+  /** Wagon count for a train that already runs: changed at its depot. */
+  private chooseNewWagons(vehicleId: number): void {
+    const v = this.world.vehicles.find((x) => x.id === vehicleId);
+    if (!v || v.model !== 'train') return;
+    const wagon = WAGONS[wagonTypeFor(v.cargo)];
+    const shortest = Math.min(
+      ...v.orders.map((o) => {
+        const st = this.world.stops.get(o.stopId);
+        return st ? this.world.longestPlatform(st) : Infinity;
+      }),
+    );
+    const actions = [];
+    for (let n = 1; n <= MAX_WAGONS; n++) {
+      const diff = n - v.wagons;
+      const money =
+        diff > 0
+          ? `pay ${formatMoney(diff * wagon.price)}`
+          : diff < 0
+            ? `get ${formatMoney(Math.round(-diff * wagon.price * 0.75))}`
+            : 'now';
+      const fits = trainLength(n) <= shortest;
+      actions.push({
+        label: `${n === v.pendingWagons ? '✓ ' : ''}${n} wagon${n > 1 ? 's' : ''} · ${trainLength(n)} tiles · ${money}`,
+        primary: n === v.pendingWagons,
+        disabled: !fits || (diff > 0 && !this.world.finance.canAfford(diff * wagon.price)),
+        onClick: () => {
+          const res = this.world.changeWagons(v.id, n);
+          const text = !res.ok
+            ? (res.reason ?? 'Not possible')
+            : diff === 0
+              ? `${v.name} keeps ${n} wagons`
+              : v.wagons === n
+                ? `${v.name} now has ${n} wagons`
+                : `${v.name} drives to its depot to get ${n} wagons`;
+          this.toolbar.showHint(text, res.ok ? 'ok' : 'error', true);
+          this.showVehicle(v.id);
+        },
+      });
+    }
+    actions.push({ label: 'Back', primary: false, disabled: false, onClick: () => this.showVehicle(v.id) });
+    this.showPanel({
+      title: `Wagons for ${v.name}`,
+      lines: [
+        `Now ${v.wagons} × ${wagon.name.toLowerCase()}. The train drives to its depot to change them, then carries on with its route.`,
+        `New wagons cost ${formatMoney(wagon.price)} each; removed wagons are sold for 75 %. Greyed out: too long for the platforms on the route.`,
+      ],
+      actions,
+    });
   }
 
   // -------------------------------------------------------------------------

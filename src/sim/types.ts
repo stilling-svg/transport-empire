@@ -78,6 +78,8 @@ export interface Vehicle {
   serviceRequested: boolean;
   /** Trains: number of wagons behind the locomotive. 0 for road vehicles. */
   wagons: number;
+  /** Trains: wagon count to switch to at the next depot visit (= wagons when nothing is pending). */
+  pendingWagons: number;
   /** Trains: tiles behind the head, nearest first (the rest of the train). */
   trail: number[];
   /** Trains: ticks spent waiting for a free path; warns once when stuck. */

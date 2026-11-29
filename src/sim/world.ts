@@ -13,11 +13,13 @@ import { DIRS, RoadOwner, TICKS_PER_DAY } from './constants.ts';
 import { industryInfo, newIndustryStats, produceDaily, stopCatchment } from './economy.ts';
 import { DEPOT_CAPACITY, dailyVehicleEvents, monthlyEvents } from './events.ts';
 import { Finance } from './finance.ts';
-import { checkPlatform, planRail, stationNeighbours } from './rails.ts';
+import { planRail, planStation, stationNeighbours, type StationPlan } from './rails.ts';
 import { buildTownRoads, isStraightRoad, planRoad, straightAxis, type RoadPlan } from './roads.ts';
 import {
   MAX_WAGONS,
   WAGONS,
+  applyWagonChange,
+  inDepot,
   planTrain,
   releaseAhead,
   releaseAll,
@@ -285,16 +287,28 @@ export class World {
    * Turns 2–6 tiles of straight track into a platform. A platform right next
    * to (or in line with) an existing station joins that station.
    */
+  planStation(tiles: readonly number[]): StationPlan {
+    return planStation(this, tiles);
+  }
+
   placeStation(tiles: readonly number[]): ActionResult {
-    const check = checkPlatform(this, tiles);
-    if ('reason' in check) return { ok: false, cost: 0, reason: check.reason };
-    const cost = tiles.length * costs.stationPerTile;
+    const plan = planStation(this, tiles);
+    if (!plan.ok) return { ok: false, cost: 0, reason: plan.reason };
+    const cost = plan.cost;
     if (!this.finance.canAfford(cost)) return { ok: false, cost, reason: NOT_ENOUGH_MONEY };
     const { width, height } = this.map;
     const join = stationNeighbours(width, height, tiles)
       .map((n) => this.stopAt[n]!)
       .find((id) => id >= 0 && this.stops.get(id)?.kind === 'rail');
     this.saveUndo(cost);
+    // Lay any missing track first (a platform dragged past the end of a line).
+    for (const [i, bit] of plan.track!.links) {
+      this.rails[i] = this.rails[i]! | bit;
+      this.dirty.add(i);
+    }
+    for (const t of tiles) {
+      if (this.map.water[t] === WaterKind.None) this.map.terrain[t] = Terrain.Grass;
+    }
     let stop: Stop;
     if (join !== undefined) {
       stop = this.stops.get(join)!;
@@ -545,6 +559,7 @@ export class World {
       goingToDepot: false,
       serviceRequested: false,
       wagons: 0,
+      pendingWagons: 0,
       trail: [],
       stuckTicks: 0,
       stuckNotified: false,
@@ -594,6 +609,7 @@ export class World {
       goingToDepot: false,
       serviceRequested: false,
       wagons: n,
+      pendingWagons: n,
       trail: [],
       stuckTicks: 0,
       stuckNotified: false,
@@ -601,6 +617,40 @@ export class World {
     this.vehicles.push(v);
     this.finance.spend('purchases', price);
     return v;
+  }
+
+  /**
+   * Asks for a train to get `wagons` wagons. A train on its route drives to
+   * its depot and is changed there; a train standing in its depot is changed
+   * at once. Asking for the current number cancels a pending change.
+   */
+  changeWagons(vehicleId: number, wagons: number): ActionResult {
+    const v = this.vehicles.find((x) => x.id === vehicleId);
+    if (!v || v.model !== 'train') return { ok: false, cost: 0, reason: 'Only trains have wagons' };
+    const n = Math.round(wagons);
+    if (n < 1 || n > MAX_WAGONS) return { ok: false, cost: 0, reason: `A train has 1–${MAX_WAGONS} wagons` };
+    if (n === v.wagons) {
+      v.pendingWagons = n;
+      return { ok: true, cost: 0 };
+    }
+    const need = trainLength(n);
+    for (const o of v.orders) {
+      const stop = this.stops.get(o.stopId);
+      if (stop && this.longestPlatform(stop) < need) {
+        return { ok: false, cost: 0, reason: `${n} wagons need ${need}-tile platforms – ${stop.name} is too short` };
+      }
+    }
+    const price = WAGONS[wagonTypeFor(v.cargo)].price;
+    const cost = Math.max(0, n - v.wagons) * price;
+    if (!this.finance.canAfford(cost)) return { ok: false, cost, reason: NOT_ENOUGH_MONEY };
+    if (!this.depots.has(v.depotId)) return { ok: false, cost: 0, reason: 'This train has no depot' };
+    v.pendingWagons = n;
+    if (inDepot(this, v) && (v.state === 'idle' || v.state === 'servicing' || v.state === 'lost')) {
+      if (v.state !== 'servicing') applyWagonChange(this, v);
+      return { ok: true, cost };
+    }
+    sendForService(this, v);
+    return { ok: true, cost };
   }
 
   /** A short description of a train: "Kestrel + 4 open wagons". */
@@ -648,7 +698,7 @@ export class World {
       .filter((o) => this.stops.get(o.stopId)?.kind === kind);
     if (orders.length < 2) return { ok: false, cost: 0, reason: 'Choose at least two stops' };
     if (v.model === 'train') {
-      const len = trainLength(v.wagons);
+      const len = trainLength(Math.max(v.wagons, v.pendingWagons));
       for (const o of orders) {
         const st = this.stops.get(o.stopId)!;
         if (this.longestPlatform(st) < len) {
