@@ -102,7 +102,7 @@ Færdig når:
 **Mål:** Tog fragter gods og passagerer over længere afstande.
 
 Indhold:
-- Træk-for-at-bygge spor ($200/felt) med forhåndsvisning, broer og overkørsler i ret vinkel.
+- Træk-for-at-bygge spor ($200/felt) med forhåndsvisning, broer og overkørsler – også over byernes gader.
 - Banegårde på 2–6 lige felter (opland 4, alle varer); parallelle perroner bliver én banegård.
   Også for enden af et spor, og trukket ud på bar jord lægges sporet med.
 - Togdepot (maks. 8 tog). Kestrel + 1–11 vogne med samme vare; toget skal passe til perronerne.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { generateMap } from '../src/mapgen/generator.ts';
-import { TICKS_PER_DAY } from '../src/sim/constants.ts';
+import { RoadOwner, TICKS_PER_DAY } from '../src/sim/constants.ts';
 import { MAX_WAGONS, inDepot, trainLength } from '../src/sim/trains.ts';
 import { World } from '../src/sim/world.ts';
 import { buildCoalRailway } from './bot.ts';
@@ -29,6 +29,28 @@ describe('track', () => {
     w.buildRail(row(w.map, 10, 2, 12));
     expect(w.planRoad(col(w.map, 5, 8, 12)).ok).toBe(true);
     expect(w.planRoad(row(w.map, 10, 4, 8)).ok).toBe(false);
+  });
+
+  it('crosses the end of a street and town streets in a generated map', () => {
+    const w = new World(flatMap(W, 16));
+    w.buildRoad(col(w.map, 7, 2, 6)); // the street ends at (7,6)
+    const plan = w.planRail(row(w.map, 6, 2, 12));
+    expect(plan.ok).toBe(true);
+    expect(w.planRail(col(w.map, 7, 1, 4)).reason).toBe('Track cannot run along a road');
+    // Real towns: every town street tile that has free land on both sides
+    // across the street can be crossed.
+    let crossable = 0;
+    for (let seed = 1; seed <= 5; seed++) {
+      const g = new World(generateMap(`town-${seed}`, { size: 'medium' }));
+      const { width } = g.map;
+      for (let i = 0; i < g.roads.length; i++) {
+        if (g.roads[i] === 0 || g.roadOwner[i] !== RoadOwner.Town) continue;
+        const free = (j: number) => g.roads[j] === 0 && g.map.occupant[j] === 0 && g.map.water[j] === 0;
+        if (free(i - 1) && free(i + 1) && g.planRail([i - 1, i, i + 1]).ok) crossable++;
+        if (free(i - width) && free(i + width) && g.planRail([i - width, i, i + width]).ok) crossable++;
+      }
+    }
+    expect(crossable).toBeGreaterThan(20);
   });
 
   it('cannot be too steep', () => {

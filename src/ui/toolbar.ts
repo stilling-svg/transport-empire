@@ -21,8 +21,8 @@ const HINTS: Record<Tool, string> = {
   busstop: 'Bus stop for passengers and mail · tap a straight road or the end of a road',
   truckstop: 'Loading bay for freight · tap a straight road or a road end near an industry or town',
   depot: 'Tap an empty tile next to a road to build a depot',
-  rail: 'Drag along the tiles to lay track · cross roads at right angles',
-  station: 'Drag 2–6 tiles in a straight line along a track or past its end to build a station',
+  rail: 'Drag along the tiles to lay track · cross roads and town streets straight over',
+  station: 'Drag 2–6 tiles in a straight line – on empty land or along a track – to build a station',
   raildepot: 'Tap an empty tile at the end of a track to build a train depot',
   demolish: 'Drag over your roads, track, stops or depots to remove them',
 };

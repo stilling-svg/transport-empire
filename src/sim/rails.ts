@@ -41,10 +41,16 @@ export function planRail(state: RoadState, path: readonly number[]): RoadPlan {
       if (map.occupant[i] === Occupant.Town && state.roads[i] === 0) fail('Houses are in the way');
 
       if (state.roads[i] !== 0) {
-        const roadAxis = straightAxis(state.roads[i]!);
-        if (!straight || roadAxis === 0 || roadAxis === axis || state.stopAt[i]! >= 0 || rails[i] !== 0 && straightAxis(rails[i]!) !== axis) {
-          fail('Track can only cross a straight road at a right angle');
-        }
+        // Level crossing: the track runs straight over the road tile. The road
+        // may be a junction or a bend (town streets), but must cross the track,
+        // not just run along it.
+        const road = state.roads[i]!;
+        const across = axis === 1 ? road & (DIRS[1]!.bit | DIRS[3]!.bit) : road & (DIRS[0]!.bit | DIRS[2]!.bit);
+        if (!straight) fail('Track must run straight across a road');
+        else if (across === 0) fail('Track cannot run along a road');
+        else if (state.stopAt[i]! >= 0) fail('A road stop is in the way');
+        else if (water === WaterKind.River) fail('Track cannot cross a road bridge');
+        else if (rails[i] !== 0 && straightAxis(rails[i]!) !== axis) fail('No junctions on level crossings');
       } else if (state.stopAt[i]! >= 0) {
         // Through a station: only along its platform.
         if (!straight || straightAxis(rails[i]!) !== axis) fail('Track can only run along the platform');
@@ -138,7 +144,7 @@ export function planStation(state: RoadState, tiles: readonly number[]): Station
 export function checkPlatform(state: RoadState, tiles: readonly number[]): { axis: number } | { reason: string } {
   const { map, rails } = state;
   const { width } = map;
-  if (tiles.length < MIN_STATION) return { reason: `Drag along at least ${MIN_STATION} tiles of straight track` };
+  if (tiles.length < MIN_STATION) return { reason: `Drag along at least ${MIN_STATION} tiles` };
   if (tiles.length > MAX_STATION) return { reason: `Platforms can be at most ${MAX_STATION} tiles long` };
   const d = dirBetween(width, tiles[0]!, tiles[1]!);
   if (d === 0) return { reason: 'Drag in a straight line' };

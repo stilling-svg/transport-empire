@@ -149,11 +149,14 @@ postvogne); læssepladser tager gods (lastbiler). Gods har ingen bestemt
 destination: det betales ved ethvert stop, hvor varen modtages. Industrier og
 byer lægger kun gods ved stop, som et køretøj med den vare har i sin rute.
 
-**Overkørsler:** vej og spor må krydse hinanden i ret vinkel på et lige stykke.
-Vejkøretøjer venter, når et tog er inden for 3 felter; et tog venter, hvis et
+**Overkørsler:** spor må køre lige hen over en vej, også over byernes gader,
+gadeender, sving og kryds, så længe sporet krydser vejen og ikke kører langs den.
+Huse er stadig i vejen, og spor kan ikke krydse en vejbro eller et vejstop. En vej
+bygget hen over et spor skal krydse lige i ret vinkel. Vejkøretøjer venter, når et tog er inden for 3 felter; et tog venter, hvis et
 vejkøretøj holder på overkørslen.
 
-**Banegårde:** en perron bygges ved at trække langs et lige spor, også på
+**Banegårde:** en perron bygges ved at trække 2–6 felter i en lige linje, enten
+på bar jord (sporet lægges automatisk) eller langs et lige spor, også på
 sporets sidste felter. Trækker man videre ud på bar jord, lægges sporet
 automatisk med, og man betaler for både spor og perron. En ny perron
 lige ved siden af (eller i forlængelse af) en banegård bliver en del af den, så
