@@ -83,7 +83,7 @@ Færdig når:
 - [x] Ingen negative hændelser det første år (test på 3 kort)
 - [ ] Ejeren har afprøvet køretøjspanel, ruteredigering og nyheder på iPhone
 
-## Ekstra – Terræntyper og startskærm 🟨 (venter på test på iPhone)
+## Ekstra – Terræntyper og startskærm ✅
 **Mål:** Spilleren vælger, hvordan verden skal se ud.
 
 Indhold:
@@ -96,7 +96,7 @@ Indhold:
 Færdig når:
 - [x] Alle korttyper og 150 tilfældige blandinger giver gyldige kort (test)
 - [x] Målte terrænandele ligger tæt på de valgte (test)
-- [ ] Ejeren har prøvet startskærmen og korttyperne på iPhone
+- [x] Ejeren har prøvet startskærmen og korttyperne på iPhone
 
 ## Milepæl 4 – Jernbane og tog ⬜
 **Mål:** Tog fragter gods og passagerer over længere afstande.
