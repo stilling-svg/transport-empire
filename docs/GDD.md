@@ -180,6 +180,7 @@ samme vare. Toget fylder 1 felt pr. 2 vogne (lokomotivet medregnet) og skal
 kunne holde ved den længste perron på hver station i ruten. Indtil videre findes
 kun Kestrel; Falcon og Swift låses op med årstallet i milepæl 5. Tog kører 30 %
 langsommere op ad bakke.
+
 Køretøjer har en levetid på 25 år. Derefter går de oftere i stykker (afsnit 12).
 
 ### 5.3 Ruter og ordrer
