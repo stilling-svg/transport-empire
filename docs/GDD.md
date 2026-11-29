@@ -18,28 +18,45 @@ regelsæt, så opdateres dette dokument først.
 
 ## 2. Spilstart og indstillinger
 
-Når spilleren starter et nyt spil, vælger hun/han:
+Når spilleren åbner spillet (eller vælger "New game…" i Map-menuen), vises
+startskærmen. Et delt link med seed starter direkte på det kort.
 
 | Indstilling | Valg | Standard |
 | --- | --- | --- |
+| Korttype | 🌳 Tempereret · 🏜 Ørken · 🌴 Jungle · 🏔 Bjerge · 🏝 Øer · ✏️ Custom | Tempereret |
+| Terræn i % (skydere) | Vand, bjerge, skov, jungle, ørken; græs er resten | efter korttype |
 | Kortstørrelse | Small 64x64 · Medium 128x128 · Large 256x256 | Medium |
-| Sværhedsgrad | Easy · Normal · Hard | Normal |
-| Vandmængde | Low · Medium · High | Medium |
-| Terræn | Flat · Hilly · Mountainous | Hilly |
+| Sværhedsgrad | Easy · Normal · Hard (kommer i milepæl 5) | Normal |
 | Antal byer | Few · Normal · Many | Normal |
-| Seed | Tilfældigt eller indtastet | Tilfældigt |
+| Seed | Tilfældigt (🎲) eller indtastet | Tilfældigt |
 
-Seedet vises i spillet og kan kopieres, så spillere kan dele kort.
+Korttyperne (andel af hele kortet i %):
+
+| Korttype | Vand | Bjerge | Skov | Jungle | Ørken | Græs |
+| --- | --- | --- | --- | --- | --- | --- |
+| Tempereret | 22 | 8 | 20 | 0 | 0 | 50 |
+| Ørken | 8 | 10 | 2 | 0 | 55 | 25 |
+| Jungle | 18 | 6 | 10 | 45 | 0 | 21 |
+| Bjerge | 15 | 40 | 20 | 0 | 0 | 25 |
+| Øer | 55 | 5 | 15 | 5 | 0 | 20 |
+
+Grænser: højst 60 % vand og højst 85 % i alt uden græs. Flyttes én skyder over
+grænsen, bliver de andre mindre. Søer og floder kommer oven i vandet, så målt vand
+kan være lidt højere. Seed, korttype og terræn gemmes i linket.
 
 ## 3. Kortgenerering
 
 ### 3.1 Pipeline
 1. **Seed** → én seedet RNG (fx mulberry32 eller sfc32). Samme seed og samme
    indstillinger giver altid præcis det samme kort.
-2. **Højdekort:** lagdelt simplex-støj (fBm), heltalshøjder 0–15.
-3. **Vand:** felter under havniveau bliver hav. Søer dannes i lavninger. Floder
-   løber fra højt terræn mod havet.
-4. **Terræn:** græs, ujævnt land, klipper på stejlt terræn og skov i klynger.
+2. **Højdekort:** lagdelt simplex-støj (fBm). Felterne rangeres efter højde: de
+   laveste (vand-%) bliver hav, de højeste (bjerg-%) bliver bjerge i højde 6–15,
+   resten lavland i højde 1–5.
+3. **Vand:** havet hænger sammen med kanten. Søer dannes i lavninger. Floder løber
+   fra højt terræn mod havet (flere på våde kort, færre i ørken).
+4. **Terræn:** lavlandet fordeles efter "fugtighed": det tørreste bliver ørken, det
+   vådeste jungle, derefter skov i klynger; resten er græs og ujævnt land.
+   Øer forbindes med fastlandet med smalle landtanger.
 5. **Byer:** placeres på fladt land nær vand og med god afstand til hinanden.
 6. **Industrier:** placeres efter terræn (miner i bakker, skov i skovområder,
    gårde på sletter) og nær relevante aftagere.
@@ -55,7 +72,9 @@ Seedet vises i spillet og kan kopieres, så spillere kan dele kort.
 | Ujævnt land | 1,2 | |
 | Landbrugsjord | 1,5 | Skal ryddes |
 | Skov | 1,0 + rydning $50/felt | Rydning nær en by koster omdømme (afsnit 6.4) |
-| Klipper/bjerge | 3,0 | Stejlt og dyrt |
+| Klipper/bjerge | 3,0 | Stejlt og dyrt; sne på toppene |
+| Ørken | 1,2 | Sand. Ingen gårde eller skove; byer undgår ørken |
+| Jungle | 1,0 + rydning $100/felt | Tæt skov; skovindustrier ligger gerne her; ingen gårde |
 | Vand | Kræver bro | Landtransport kan ikke krydse vand uden bro |
 
 **Hældning:** at bygge på skrånende felter koster ×1,5. Tog kører 30 % langsommere

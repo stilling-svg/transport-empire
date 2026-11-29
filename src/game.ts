@@ -4,8 +4,7 @@
  */
 import type { Application } from 'pixi.js';
 import { generateMap } from './mapgen/generator.ts';
-import { randomSeedString } from './mapgen/rng.ts';
-import { DEFAULT_SETTINGS, Occupant, Terrain, WaterKind, type MapSize } from './mapgen/types.ts';
+import { Occupant, Terrain, WaterKind, completeSettings, type MapSettings } from './mapgen/types.ts';
 import { Camera, type PointerTool } from './render/camera.ts';
 import { pickTile, tileCenter } from './render/iso.ts';
 import { MapRenderer } from './render/mapRenderer.ts';
@@ -25,6 +24,7 @@ import { World } from './sim/world.ts';
 import { extendPath } from './ui/dragPath.ts';
 import { Hud, formatDate, formatMoney } from './ui/hud.ts';
 import { Panel } from './ui/panel.ts';
+import { writeSettings } from './ui/settingsUrl.ts';
 import { Toolbar, type Tool } from './ui/toolbar.ts';
 
 const TERRAIN_NAMES: Record<number, string> = {
@@ -116,8 +116,7 @@ export class Game {
     });
 
     this.hud = new Hud(hud, {
-      onGenerate: (seed, size) => this.newWorld(seed, size),
-      onNewRandom: (size) => this.newWorld(randomSeedString(), size),
+      onNewGame: () => this.openSetup(),
       onSpeed: (s) => this.setSpeed(s),
       onRotate: (dir) => this.rotate(dir),
       onMoney: () => this.showFinances(),
@@ -138,10 +137,22 @@ export class Game {
     requestAnimationFrame(this.frame);
   }
 
-  newWorld(seed: string, size: MapSize): void {
+  /** Called by the new game screen (wired up in main.ts). */
+  onNewGameRequested: (() => void) | null = null;
+
+  private openSetup(): void {
+    this.onNewGameRequested?.();
+  }
+
+  /** Settings of the map being played, for the new game screen. */
+  get currentSettings(): MapSettings {
+    return this.world ? this.world.map.settings : completeSettings();
+  }
+
+  newWorld(seed: string, settings: MapSettings): void {
     const t0 = performance.now();
     try {
-      const map = generateMap(seed, { ...DEFAULT_SETTINGS, size });
+      const map = generateMap(seed, settings);
       const ms = performance.now() - t0;
       this.world = new World(map);
       this.renderer.setWorld(this.world, this.rotation);
@@ -157,9 +168,10 @@ export class Game {
       this.selectTool('view');
       this.camera.fit(this.renderer.bounds);
       this.hud.showMap(map, ms);
+      this.setSpeed(1);
       const url = new URL(window.location.href);
-      url.searchParams.set('seed', seed);
-      url.searchParams.set('size', size);
+      url.search = '';
+      writeSettings(url.searchParams, seed, map.settings);
       window.history.replaceState(null, '', url);
       this.updateRotationParam();
     } catch (err) {

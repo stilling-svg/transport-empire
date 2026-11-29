@@ -326,3 +326,140 @@ button:disabled {
 .headline[data-kind='bad'] {
   border-color: #ff3b30;
 }
+
+/* ---- New game screen ---- */
+.setup {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: rgba(10, 18, 24, 0.72);
+  padding: calc(env(safe-area-inset-top) + 12px) 10px calc(env(safe-area-inset-bottom) + 12px);
+  box-sizing: border-box;
+}
+
+.setup[hidden] {
+  display: none;
+}
+
+.setup-card {
+  width: min(520px, 100%);
+  background: #1f2e3a;
+  border: 1px solid #4a5d6b;
+  border-radius: 14px;
+  padding: 12px 14px 14px;
+}
+
+.setup-card h2 {
+  margin: 4px 0 8px;
+  font-size: 20px;
+}
+
+.setup-label {
+  margin: 12px 0 6px;
+  font-size: 13px;
+  color: #b9c4cc;
+}
+
+.presets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.preset {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 56px;
+  font-size: 13px;
+  border-radius: 10px;
+  border: 1px solid #4a5d6b;
+  background: #2a3b48;
+}
+
+.preset .icon {
+  font-size: 22px;
+}
+
+.preset.active {
+  background: #c9a227;
+  border-color: #c9a227;
+  color: #1d2b36;
+  font-weight: 700;
+}
+
+.preset.custom {
+  opacity: 0.6;
+}
+
+.preset.custom.active {
+  opacity: 1;
+}
+
+.sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.slider {
+  display: grid;
+  grid-template-columns: 8.5em 1fr 3.5em;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  min-height: 40px;
+}
+
+.slider input[type='range'] {
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  accent-color: #c9a227;
+}
+
+.slider-value,
+.slider-rest {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.slider.grass {
+  color: #b9c4cc;
+  grid-template-columns: 8.5em 1fr;
+}
+
+.setup-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+  margin-top: 12px;
+}
+
+.setup-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: #b9c4cc;
+}
+
+.setup-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.setup-actions .primary {
+  flex: 1;
+}

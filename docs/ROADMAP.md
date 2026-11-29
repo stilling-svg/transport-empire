@@ -83,6 +83,21 @@ Færdig når:
 - [x] Ingen negative hændelser det første år (test på 3 kort)
 - [ ] Ejeren har afprøvet køretøjspanel, ruteredigering og nyheder på iPhone
 
+## Ekstra – Terræntyper og startskærm 🟨 (venter på test på iPhone)
+**Mål:** Spilleren vælger, hvordan verden skal se ud.
+
+Indhold:
+- Ørken, jungle og bjerge med sne (GDD 3.2) – både udseende og gameplay.
+- Startskærm med korttyper (tempereret, ørken, jungle, bjerge, øer) og skydere i % (GDD 2).
+- Øer forbindes med landtanger, så alle kort kan spilles.
+- Note: én verden med blandet terræn og de samme industrier – ikke separate klimaer
+  (de står stadig under "Efter v1.0"). En lille udgave af startskærmen fra milepæl 6.
+
+Færdig når:
+- [x] Alle korttyper og 150 tilfældige blandinger giver gyldige kort (test)
+- [x] Målte terrænandele ligger tæt på de valgte (test)
+- [ ] Ejeren har prøvet startskærmen og korttyperne på iPhone
+
 ## Milepæl 4 – Jernbane og tog ⬜
 **Mål:** Tog fragter gods og passagerer over længere afstande.
 

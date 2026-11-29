@@ -1,13 +1,15 @@
 /**
- * Entry point: sets up PixiJS and hands over to the Game controller.
- * Rendering happens only when something changes or vehicles move,
- * which saves battery on phones.
+ * Entry point: sets up PixiJS, the game and the new game screen.
+ * A link with a seed starts that map straight away; otherwise the new game
+ * screen is shown on top of a sample map.
  */
 import { Application } from 'pixi.js';
 import { Game } from './game.ts';
 import { randomSeedString } from './mapgen/rng.ts';
-import { MAP_DIMENSIONS, type MapSize } from './mapgen/types.ts';
+import { completeSettings } from './mapgen/types.ts';
 import { BACKGROUND } from './render/palette.ts';
+import { readSettings } from './ui/settingsUrl.ts';
+import { SetupScreen } from './ui/setup.ts';
 
 async function start(): Promise<void> {
   const host = document.getElementById('game')!;
@@ -28,13 +30,22 @@ async function start(): Promise<void> {
     document.getElementById('toolbar')!,
     document.getElementById('panel')!,
   );
+  const setup = new SetupScreen(document.getElementById('setup')!, (seed, settings) =>
+    game.newWorld(seed, settings),
+  );
+  game.onNewGameRequested = () => setup.open(game.currentSettings, true);
 
   const params = new URLSearchParams(window.location.search);
   const rot = Number(params.get('rot'));
   if (rot === 1 || rot === 2 || rot === 3) game.rotation = rot;
-  const sizeParam = params.get('size');
-  const size: MapSize = sizeParam && sizeParam in MAP_DIMENSIONS ? (sizeParam as MapSize) : 'medium';
-  game.newWorld(params.get('seed') || randomSeedString(), size);
+  const linked = readSettings(params);
+  if (linked) {
+    game.newWorld(linked.seed, linked.settings);
+  } else {
+    // A sample map behind the new game screen.
+    game.newWorld(randomSeedString(), completeSettings());
+    setup.open(completeSettings(), false);
+  }
 }
 
 void start();

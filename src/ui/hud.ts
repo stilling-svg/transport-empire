@@ -5,8 +5,8 @@ import { formatDate } from '../sim/calendar.ts';
 export { formatDate };
 
 export interface HudHandlers {
-  onGenerate: (seed: string, size: MapSize) => void;
-  onNewRandom: (size: MapSize) => void;
+  /** Opens the new game screen. */
+  onNewGame: () => void;
   onSpeed: (speed: number) => void;
   /** +1 turns the map clockwise, -1 anticlockwise. */
   onRotate: (dir: 1 | -1) => void;
@@ -29,8 +29,6 @@ export function formatMoney(amount: number): string {
 }
 
 export class Hud {
-  private readonly seedInput: HTMLInputElement;
-  private readonly sizeSelect: HTMLSelectElement;
   private readonly info: HTMLElement;
   private readonly copyButton: HTMLButtonElement;
   private readonly dateEl: HTMLElement;
@@ -62,23 +60,12 @@ export class Hud {
       <details class="mapbar">
         <summary>Map</summary>
         <div class="bar">
-          <label class="field">Seed
-            <input id="seed" type="text" inputmode="text" autocomplete="off" spellcheck="false" />
-          </label>
-          <button id="go" type="button">Go</button>
-          <select id="size" aria-label="Map size">
-            <option value="small">${SIZE_LABEL.small}</option>
-            <option value="medium">${SIZE_LABEL.medium}</option>
-            <option value="large">${SIZE_LABEL.large}</option>
-          </select>
-          <button id="new" type="button" class="primary">New map</button>
+          <button id="new" type="button" class="primary">New game…</button>
           <button id="copy" type="button">Copy link</button>
         </div>
         <div class="info" id="info"></div>
       </details>
     `;
-    this.seedInput = root.querySelector('#seed')!;
-    this.sizeSelect = root.querySelector('#size')!;
     this.info = root.querySelector('#info')!;
     this.copyButton = root.querySelector('#copy')!;
     this.dateEl = root.querySelector('#date')!;
@@ -90,21 +77,10 @@ export class Hud {
     this.headline.addEventListener('click', handlers.onNews);
     this.speedButtons = [...root.querySelectorAll<HTMLButtonElement>('.speed')];
 
-    const size = (): MapSize => this.sizeSelect.value as MapSize;
-    const go = (): void => {
-      const seed = this.seedInput.value.trim();
-      if (seed) handlers.onGenerate(seed, size());
-      else handlers.onNewRandom(size());
-    };
-    root.querySelector('#go')!.addEventListener('click', go);
-    this.seedInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        this.seedInput.blur();
-        go();
-      }
+    root.querySelector('#new')!.addEventListener('click', () => {
+      (root.querySelector('.mapbar') as HTMLDetailsElement).open = false;
+      handlers.onNewGame();
     });
-    root.querySelector('#new')!.addEventListener('click', () => handlers.onNewRandom(size()));
-    this.sizeSelect.addEventListener('change', go);
     this.copyButton.addEventListener('click', () => void this.copyLink());
     root.querySelector('#rot-left')!.addEventListener('click', () => handlers.onRotate(-1));
     root.querySelector('#rot-right')!.addEventListener('click', () => handlers.onRotate(1));
@@ -114,11 +90,10 @@ export class Hud {
   }
 
   showMap(map: GameMap, ms: number): void {
-    this.seedInput.value = map.seed;
-    this.sizeSelect.value = map.settings.size;
+    const type = map.settings.preset === 'custom' ? 'Custom' : map.settings.preset[0]!.toUpperCase() + map.settings.preset.slice(1);
     const retry = map.attempts > 1 ? ` · regenerated as “${map.usedSeed}”` : '';
     this.mapInfo =
-      `${SIZE_LABEL[map.settings.size]} · ${map.towns.length} towns · ` +
+      `Seed “${map.seed}” · ${type} · ${SIZE_LABEL[map.settings.size]} · ${map.towns.length} towns · ` +
       `${map.industries.length} industries · ${Math.round(ms)} ms${retry}`;
     this.info.textContent = this.mapInfo;
   }
