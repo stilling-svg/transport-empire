@@ -251,7 +251,8 @@ button:disabled {
 
 .tools {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   gap: 4px;
   background: rgba(20, 30, 38, 0.92);
   border-radius: 14px;
@@ -269,6 +270,14 @@ button:disabled {
   font-size: 11px;
   border: none;
   background: transparent;
+}
+
+.tool[hidden] {
+  display: none;
+}
+
+.tool.mode {
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .tool .icon {

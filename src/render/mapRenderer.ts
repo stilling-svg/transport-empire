@@ -32,6 +32,11 @@ import {
   TREE_COLOR,
   TRUCK_STOP_COLOR,
   WATER_COLORS,
+  PLATFORM_COLOR,
+  RAIL_COLOR,
+  SLEEPER_COLOR,
+  STATION_COLOR,
+  TRAIN_DEPOT_COLOR,
   CACTUS_COLOR,
   PALM_COLOR,
   SNOW_COLOR,
@@ -254,21 +259,31 @@ export class MapRenderer {
 
     g.poly([px, py, px + hw, py + hh, px, py + TILE_H, px - hw, py + hh]).fill(top);
 
-    if (road !== 0) {
-      this.drawRoad(g, px, py, road, water === WaterKind.River);
-      if (world.stopAt[i]! >= 0) {
-        const stop = world.stops.get(world.stopAt[i]!);
-        if (stop?.kind === 'truck') {
+    const rail = view.maskToView(world.rails[i]!);
+    if (road !== 0 || rail !== 0) {
+      const stop = world.stopAt[i]! >= 0 ? world.stops.get(world.stopAt[i]!) : undefined;
+      const depot = world.depotAt[i]! >= 0 ? world.depots.get(world.depotAt[i]!) : undefined;
+      if (stop?.kind === 'rail') {
+        // Platform: a pale slab under the track.
+        g.poly([px, py + 2, px + hw - 3, py + hh, px, py + TILE_H - 2, px - hw + 3, py + hh]).fill(PLATFORM_COLOR);
+      }
+      if (road !== 0) this.drawRoad(g, px, py, road, water === WaterKind.River);
+      if (rail !== 0) this.drawRail(g, px, py, rail, water === WaterKind.River && road === 0);
+      if (stop?.kind === 'rail') {
+        drawBlock(g, px - 8, py + hh - 4, 3, 1.5, 9, STATION_COLOR, shade(STATION_COLOR, 1.3));
+      } else if (stop) {
+        if (stop.kind === 'truck') {
           // Loading bay: a low shelter on the roadside.
           drawBlock(g, px + 7, py + hh - 1, 4, 2, 5, TRUCK_STOP_COLOR, shade(TRUCK_STOP_COLOR, 1.25));
         } else {
           drawBlock(g, px + 7, py + hh - 1, 2.5, 1.25, 9, STOP_COLOR, shade(STOP_COLOR, 1.2));
         }
       }
-      if (world.depotAt[i]! >= 0) {
-        drawBlock(g, px, py + hh, hw * 0.75, hh * 0.75, 12, DEPOT_COLOR, shade(DEPOT_COLOR, 1.25));
+      if (depot) {
+        const c = depot.kind === 'rail' ? TRAIN_DEPOT_COLOR : DEPOT_COLOR;
+        drawBlock(g, px, py + hh, hw * 0.75, hh * 0.75, 12, c, shade(c, 1.25));
       }
-      return; // nothing else grows on a road
+      return; // nothing else grows on a road or track
     }
 
     if (terrain === Terrain.Farmland) {
@@ -378,6 +393,36 @@ export class MapRenderer {
           .lineTo(px + ex - nx, py + ey - ny)
           .stroke({ width: 1, color: shade(BRIDGE_COLOR, 0.6) });
       }
+    }
+  }
+
+  /** Two steel rails with sleepers from the tile centre to each connected edge. */
+  private drawRail(g: Graphics, px: number, py: number, bits: number, bridge: boolean): void {
+    const cx = px;
+    const cy = py + TILE_H / 2;
+    for (const d of DIRS) {
+      if ((bits & d.bit) === 0) continue;
+      const [ex, ey] = EDGE_MID[d.bit]!;
+      const ux = px + ex - cx;
+      const uy = py + ey - cy;
+      // Sideways: towards the middle of a neighbouring edge.
+      const side = d.bit === 1 || d.bit === 4 ? 2 : 1;
+      const [sx0, sy0] = EDGE_MID[side]!;
+      const sx = (px + sx0 - cx) * 0.3;
+      const sy = (py + sy0 - cy) * 0.3;
+      if (bridge) {
+        g.poly([cx - sx * 1.6, cy - sy * 1.6, cx + ux - sx * 1.6, cy + uy - sy * 1.6, cx + ux + sx * 1.6, cy + uy + sy * 1.6, cx + sx * 1.6, cy + sy * 1.6]).fill(BRIDGE_COLOR);
+      }
+      for (const t of [0.15, 0.5, 0.85]) {
+        g.moveTo(cx + ux * t - sx * 1.5, cy + uy * t - sy * 1.5)
+          .lineTo(cx + ux * t + sx * 1.5, cy + uy * t + sy * 1.5)
+          .stroke({ width: 1.5, color: SLEEPER_COLOR });
+      }
+      g.moveTo(cx - sx, cy - sy)
+        .lineTo(cx + ux - sx, cy + uy - sy)
+        .moveTo(cx + sx, cy + sy)
+        .lineTo(cx + ux + sx, cy + uy + sy)
+        .stroke({ width: 1, color: RAIL_COLOR });
     }
   }
 

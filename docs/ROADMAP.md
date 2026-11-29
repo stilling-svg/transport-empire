@@ -98,19 +98,24 @@ Færdig når:
 - [x] Målte terrænandele ligger tæt på de valgte (test)
 - [x] Ejeren har prøvet startskærmen og korttyperne på iPhone
 
-## Milepæl 4 – Jernbane og tog ⬜
+## Milepæl 4 – Jernbane og tog 🟨 (venter på test på iPhone)
 **Mål:** Tog fragter gods og passagerer over længere afstande.
 
 Indhold:
-- Træk-for-at-bygge spor, broer, banegårde og togdepot.
-- Lokomotiver og vogne fra GDD 5.2. Tog sammensættes i depotet.
-- Strækningsreservation, så tog ikke støder sammen.
-- Hældning påvirker fart (GDD 3.2).
+- Træk-for-at-bygge spor ($200/felt) med forhåndsvisning, broer og overkørsler i ret vinkel.
+- Banegårde på 2–6 lige felter (opland 4, alle varer); parallelle perroner bliver én banegård.
+- Togdepot (maks. 8 tog). Kestrel + 1–11 vogne med samme vare; toget skal passe til perronerne.
+- Reservation af hele vejen til næste ledige perron; tog venter, hvis sporet er optaget.
+  Mødesteder via banegårde med to perroner. Nyhed, hvis et tog sidder fast i 30 dage.
+- 30 % langsommere op ad bakke, vending ved endestationer, nedbrud og service.
+- Værktøjslinjen skifter mellem 🚗 vej og 🚂 jernbane.
+- Ikke med: diagonaler, signaler, elektrificering, oplåsning af nye lokomotiver (milepæl 5).
 
 Færdig når:
-- [ ] To tog kan dele en strækning uden at gå i baglås (test)
-- [ ] Et kultog fra mine til kraftværk giver overskud
-- [ ] 60 fps med 200 køretøjer i alt på medium-kort
+- [x] To tog kan dele en strækning uden at gå i baglås (test)
+- [x] Et kultog fra mine til kraftværk giver overskud (bot-test på 3 kort)
+- [x] Simulationen klarer 200 køretøjer i alt på et medium-kort (test)
+- [ ] Ejeren har prøvet spor, banegård, togdepot og tog på iPhone (60 fps)
 
 ## Milepæl 5 – Byvækst, tilskud, mål og konkurs ⬜
 **Mål:** Et komplet spil, som kan vindes og tabes.

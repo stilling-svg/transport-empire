@@ -7,7 +7,8 @@ import type { World } from '../sim/world.ts';
 import { HEIGHT_STEP, TILE_H, TILE_W, drawBlock } from './iso.ts';
 import type { ViewRect } from './mapRenderer.ts';
 import type { MapView } from './view.ts';
-import { BUS_BODY, BUS_ROOF, VAN_BODY, shadeFor } from './palette.ts';
+import { BUS_BODY, BUS_ROOF, LOCO_COLOR, VAN_BODY, shadeFor } from './palette.ts';
+import { inDepot } from '../sim/trains.ts';
 
 /** How far to the right of the centre line buses drive, in tiles. */
 const LANE_OFFSET = 0.17;
@@ -37,11 +38,11 @@ export class VehicleRenderer {
       let g = this.sprites.get(bus.id);
       if (!g) {
         g = new Graphics();
-        drawVehicle(g, bus);
+        if (bus.model !== 'train') drawVehicle(g, bus);
         this.layer.addChild(g);
         this.sprites.set(bus.id, g);
       }
-      const p = busPosition(world, mapView, bus);
+      const p = bus.model === 'train' ? drawTrain(g, world, mapView, bus) : busPosition(world, mapView, bus);
       const s = slot.get(bus.id) ?? 0;
       if (s > 0) {
         p.x += 7 * s;
@@ -68,6 +69,7 @@ export class VehicleRenderer {
       const visible =
         bus.state !== 'idle' &&
         bus.state !== 'servicing' &&
+        !(bus.model === 'train' && inDepot(world, bus)) &&
         p.x >= view.x - 20 &&
         p.x <= view.x + view.width + 20 &&
         p.y >= view.y - 20 &&
@@ -102,6 +104,7 @@ export class VehicleRenderer {
     let bestD = radius;
     for (const v of world.vehicles) {
       if (v.state === 'idle' || v.state === 'servicing') continue;
+      if (v.model === 'train' && inDepot(world, v)) continue;
       const p = this.positions.get(v.id);
       if (!p) continue;
       const d = Math.hypot(p.x - wx, p.y - wy);
@@ -159,4 +162,63 @@ export function busPosition(
     y: (u + v) * (TILE_H / 2) - h * HEIGHT_STEP,
     depth: u + v,
   };
+}
+
+/** Distance between two cars of a train, in tiles (two cars per tile). */
+const CAR_SPACING = 0.5;
+
+/**
+ * Redraws a train as a locomotive plus wagons spaced along its head and trail
+ * tiles. The graphics sit at the origin; returns the head's screen position.
+ */
+function drawTrain(g: Graphics, world: World, mapView: MapView, v: Vehicle): { x: number; y: number; depth: number } {
+  const { width } = world.map;
+  const a = v.path[v.pathIndex] ?? v.tile;
+  const b = v.state === 'driving' ? (v.path[v.pathIndex + 1] ?? a) : a;
+  const t = v.state === 'driving' ? v.progress : 0;
+  // Chain of tile centres from the front of the train backwards.
+  const chain: number[] = [b, a, ...v.trail];
+  const toScreen = (tx: number, ty: number, h: number) => {
+    const { u, v: vv } = mapView.pointToView(tx + 0.5, ty + 0.5);
+    return { x: (u - vv) * (TILE_W / 2), y: (u + vv) * (TILE_H / 2) - h * HEIGHT_STEP, depth: u + vv };
+  };
+  const tileXYH = (i: number) => {
+    const x = i % width;
+    return { x, y: (i - x) / width, h: world.map.heights[i]! };
+  };
+  /** Point `dist` tiles behind the head along the chain. */
+  const along = (dist: number) => {
+    // First segment (b→a) has the head at fraction t from a towards b.
+    let seg = 0;
+    let remaining = dist + (1 - t);
+    while (seg < chain.length - 2 && remaining > 1) {
+      remaining -= 1;
+      seg++;
+    }
+    const p = tileXYH(chain[seg]!);
+    const q = tileXYH(chain[seg + 1] ?? chain[seg]!);
+    const f = Math.min(1, remaining);
+    return toScreen(p.x + (q.x - p.x) * f, p.y + (q.y - p.y) * f, p.h + (q.h - p.h) * f);
+  };
+  const cargo = Number(cargoInfo(v.cargo).color);
+  const head = along(0);
+  g.clear();
+  // Draw from the back so nearer cars overlap correctly enough.
+  const cars: Array<{ x: number; y: number; depth: number; loco: boolean }> = [];
+  for (let k = 0; k <= v.wagons; k++) {
+    const p = along(k * CAR_SPACING);
+    cars.push({ ...p, loco: k === 0 });
+  }
+  cars.sort((c1, c2) => c1.depth - c2.depth);
+  for (const c of cars) {
+    const x = c.x - head.x;
+    const y = c.y - head.y;
+    if (c.loco) {
+      drawBlock(g, x, y, 5, 2.5, 7, LOCO_COLOR, shadeFor(LOCO_COLOR, 1.4));
+      drawBlock(g, x, y - 7, 1, 0.5, 3, 0x222222, 0x444444);
+    } else {
+      drawBlock(g, x, y, 4.5, 2.2, 5, cargo, shadeFor(cargo, 1.3));
+    }
+  }
+  return head;
 }

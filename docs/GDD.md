@@ -135,10 +135,10 @@ Byer bygger nye huse og veje automatisk. De river aldrig spillerens anlæg ned.
 | Anlæg | Pris pr. felt (på græs) | Note |
 | --- | --- | --- |
 | Vej | $100 | Byernes egne veje må bruges gratis |
-| Jernbane | $200 | Lige stykker og diagonaler |
+| Jernbane | $200 | Lige stykker og 90°-sving (diagonaler kommer efter v1.0) |
 | Bro (vej/bane) | $1.000 | Spænder over vand eller dale, maks. 10 felter |
 | Busstoppested / læsseplads | $800 | Opland 3 felter; på lige vej eller for enden af en vej |
-| Banegård | $1.500 pr. perronfelt | Opland 4 felter, 2–6 felter lang |
+| Banegård | $1.500 pr. perronfelt | Opland 4 felter, 2–6 felter på lige spor; tager alle varer |
 | Depot (vej/tog) | $1.000 | Her købes og vedligeholdes køretøjer; maks. 8 køretøjer pr. depot |
 
 **Opland:** En station kan kun hente fra og levere til industrier og huse
@@ -148,6 +148,14 @@ inden for sit opland.
 postvogne); læssepladser tager gods (lastbiler). Gods har ingen bestemt
 destination: det betales ved ethvert stop, hvor varen modtages. Industrier og
 byer lægger kun gods ved stop, som et køretøj med den vare har i sin rute.
+
+**Overkørsler:** vej og spor må krydse hinanden i ret vinkel på et lige stykke.
+Vejkøretøjer venter, når et tog er inden for 3 felter; et tog venter, hvis et
+vejkøretøj holder på overkørslen.
+
+**Banegårde:** en perron bygges ved at trække langs et lige spor. En ny perron
+lige ved siden af (eller i forlængelse af) en banegård bliver en del af den, så
+en banegård med to parallelle perroner også fungerer som vigespor.
 
 ### 5.2 Køretøjer (fiktive navne)
 
@@ -166,6 +174,12 @@ byer lægger kun gods ved stop, som et køretøj med den vare har i sin rute.
 | Lukket godsvogn | Vogn | 1930 | 25 t fødevarer/planker | – | $7.000 | $400 |
 
 Elektriske lokomotiver kører på almindelige spor i MVP (ingen elektrificering).
+
+**Tog (milepæl 4):** et tog er ét lokomotiv plus 1–11 vogne, som alle kører med
+samme vare. Toget fylder 1 felt pr. 2 vogne (lokomotivet medregnet) og skal
+kunne holde ved den længste perron på hver station i ruten. Indtil videre findes
+kun Kestrel; Falcon og Swift låses op med årstallet i milepæl 5. Tog kører 30 %
+langsommere op ad bakke.
 Køretøjer har en levetid på 25 år. Derefter går de oftere i stykker (afsnit 12).
 
 ### 5.3 Ruter og ordrer
@@ -174,9 +188,11 @@ Køretøjer har en levetid på 25 år. Derefter går de oftere i stykker (afsnit
   kortet. Ruten kan redigeres: stop kan tilføjes, fjernes og sættes til fuld last.
 - Hver ordre kan sættes til **"Vent på fuld last"**.
 - Køretøjer finder vej med A* på vej- og sporgrafen.
-- **Tog i MVP:** et tog reserverer strækningen mellem to stationer eller sidespor,
-  før det kører ind på den. Der er ingen signaler, som spilleren placerer selv.
-  Rigtige signaler kommer efter v1.0.
+- **Tog i MVP:** et tog reserverer hele vejen til næste ledige perron, før det
+  kører. Er sporet optaget, venter toget. To tog kan dele et enkeltspor, hvis der
+  er en banegård med to perroner, hvor de kan mødes. Sidder et tog fast i 30
+  dage, kommer der en nyhed. Ved endestationer vender toget. Der er ingen
+  signaler, som spilleren placerer selv; rigtige signaler kommer efter v1.0.
 - Vejkøretøjer kan overhale og møde hinanden. De kører ikke gennem hinanden.
   (Milepæl 3: køretøjer holder kø bag hinanden i samme vognbane; overhaling kommer
   senere. Højst 2 køretøjer læsser ved et stop ad gangen.)
@@ -239,7 +255,9 @@ Lån optages og tilbagebetales i trin af $10.000.
 ## 8. Styring og UI (touch først)
 
 - **Tilstande:** Se · Vej · Jernbane · Station · Depot · Nedrivning. Tilstanden
-  vælges i en værktøjslinje nederst, hvor tommelfingeren når.
+  vælges i en værktøjslinje nederst, hvor tommelfingeren når. En knap 🚗/🚂
+  skifter mellem vejværktøjer (vej, busstop, læsseplads, depot) og
+  jernbaneværktøjer (spor, banegård, togdepot).
 - **Se-tilstand:** træk med én finger for at panorere, knib for at zoome, tryk
   for at se info om et felt, et køretøj eller en by.
 - **Byggetilstande:** træk med fingeren for at bygge. En gennemsigtig

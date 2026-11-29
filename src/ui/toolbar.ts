@@ -1,13 +1,17 @@
 /** Bottom tool bar, within thumb reach, plus a one-line hint above it. */
 
-export type Tool = 'view' | 'road' | 'busstop' | 'truckstop' | 'depot' | 'demolish';
+export type Tool = 'view' | 'road' | 'busstop' | 'truckstop' | 'depot' | 'rail' | 'station' | 'raildepot' | 'demolish';
+export type Mode = 'road' | 'rail';
 
-const TOOLS: Array<{ id: Tool; label: string; icon: string }> = [
+const TOOLS: Array<{ id: Tool; label: string; icon: string; mode?: Mode }> = [
   { id: 'view', label: 'View', icon: '✋' },
-  { id: 'road', label: 'Road', icon: '🛣' },
-  { id: 'busstop', label: 'Bus stop', icon: '🚏' },
-  { id: 'truckstop', label: 'Freight', icon: '📦' },
-  { id: 'depot', label: 'Depot', icon: '🏠' },
+  { id: 'road', label: 'Road', icon: '🛣', mode: 'road' },
+  { id: 'busstop', label: 'Bus stop', icon: '🚏', mode: 'road' },
+  { id: 'truckstop', label: 'Freight', icon: '📦', mode: 'road' },
+  { id: 'depot', label: 'Depot', icon: '🏠', mode: 'road' },
+  { id: 'rail', label: 'Track', icon: '🛤', mode: 'rail' },
+  { id: 'station', label: 'Station', icon: '🚉', mode: 'rail' },
+  { id: 'raildepot', label: 'Train depot', icon: '🏭', mode: 'rail' },
   { id: 'demolish', label: 'Demolish', icon: '✖' },
 ];
 
@@ -17,7 +21,10 @@ const HINTS: Record<Tool, string> = {
   busstop: 'Bus stop for passengers and mail · tap a straight road or the end of a road',
   truckstop: 'Loading bay for freight · tap a straight road or a road end near an industry or town',
   depot: 'Tap an empty tile next to a road to build a depot',
-  demolish: 'Drag over your roads, stops or depots to remove them',
+  rail: 'Drag along the tiles to lay track · cross roads at right angles',
+  station: 'Drag along a straight track, 2–6 tiles, to build a station',
+  raildepot: 'Tap an empty tile at the end of a track to build a train depot',
+  demolish: 'Drag over your roads, track, stops or depots to remove them',
 };
 
 export class Toolbar {
@@ -25,12 +32,15 @@ export class Toolbar {
   private readonly undoButton: HTMLButtonElement;
   private readonly hint: HTMLElement;
   private tool: Tool = 'view';
+  private mode: Mode = 'road';
+  private readonly modeButton: HTMLButtonElement;
   private hintTimer = 0;
 
   constructor(root: HTMLElement, onTool: (tool: Tool) => void, onUndo: () => void) {
     root.innerHTML = `
       <div class="hint" id="hint"></div>
       <div class="tools">
+        <button type="button" class="tool mode" id="mode"><span class="icon">🚗</span><span>Road</span></button>
         ${TOOLS.map(
           (t) =>
             `<button type="button" class="tool" data-tool="${t.id}"><span class="icon">${t.icon}</span><span>${t.label}</span></button>`,
@@ -46,6 +56,14 @@ export class Toolbar {
       b.addEventListener('click', () => onTool(id));
     }
     this.undoButton.addEventListener('click', onUndo);
+    this.modeButton = root.querySelector('#mode')!;
+    this.modeButton.addEventListener('click', () => {
+      this.setMode(this.mode === 'road' ? 'rail' : 'road');
+      // A tool from the other mode makes no sense any more.
+      const info = TOOLS.find((t) => t.id === this.tool);
+      if (info?.mode && info.mode !== this.mode) onTool('view');
+    });
+    this.setMode('road');
     this.setTool('view');
   }
 
@@ -57,6 +75,17 @@ export class Toolbar {
     this.tool = tool;
     for (const [id, b] of this.buttons) b.classList.toggle('active', id === tool);
     this.showHint(HINTS[tool]);
+  }
+
+  /** Switches the tool bar between road tools (🚗) and rail tools (🚂). */
+  setMode(mode: Mode): void {
+    this.mode = mode;
+    this.modeButton.innerHTML =
+      mode === 'road' ? '<span class="icon">🚗</span><span>Road</span>' : '<span class="icon">🚂</span><span>Rail</span>';
+    for (const t of TOOLS) {
+      const b = this.buttons.get(t.id);
+      if (b) b.hidden = t.mode !== undefined && t.mode !== mode;
+    }
   }
 
   setUndoEnabled(enabled: boolean): void {

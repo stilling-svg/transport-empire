@@ -17,8 +17,11 @@ import { RoadOwner, TICKS_PER_DAY } from './sim/constants.ts';
 import { industryInfo, stopAccepts, stopSupplies } from './sim/economy.ts';
 import { LEDGER_KEYS, LEDGER_LABELS, ledgerTotal, type Ledger } from './sim/finance.ts';
 import { DEPOT_CAPACITY, SERVICE_INTERVAL_DAYS, industryName, vehicleAgeYears } from './sim/events.ts';
-import type { ModelId, Order, Vehicle } from './sim/types.ts';
-import { MODELS } from './sim/vehicles.ts';
+import type { Order, Vehicle } from './sim/types.ts';
+import { MODELS, stopKindFor, type RoadModelId } from './sim/vehicles.ts';
+import { checkPlatform } from './sim/rails.ts';
+import { MAX_WAGONS, WAGONS, trainCapacity, trainLength, trainPrice, wagonTypeFor } from './sim/trains.ts';
+import costs from './data/costs.json' with { type: 'json' };
 import type { ActionResult } from './sim/world.ts';
 import { World } from './sim/world.ts';
 import { extendPath } from './ui/dragPath.ts';
@@ -42,6 +45,9 @@ const WATER_NAMES: Record<number, string> = {
   [WaterKind.Lake]: 'Lake',
   [WaterKind.River]: 'River',
 };
+const STOP_KIND_NAMES = { bus: 'bus stops', truck: 'loading bays', rail: 'train stations' } as const;
+const ALL_CARGO: CargoId[] = ['passengers', 'mail', 'coal', 'grain', 'wood', 'food', 'planks'];
+
 const VEHICLE_STATE: Record<string, string> = {
   idle: 'in the depot, no route',
   driving: 'driving',
@@ -57,6 +63,7 @@ function vehicleStatus(world: World, v: Vehicle): string {
     const stop = world.stops.get(v.orders[v.orderIndex]?.stopId ?? -1);
     return stop ? `driving to ${stop.name}` : 'driving';
   }
+  if (v.model === 'train' && v.state === 'lost') return 'waiting for free track';
   return VEHICLE_STATE[v.state] ?? v.state;
 }
 const cargoName = (c: CargoId): string => cargoInfo(c).name;
@@ -282,7 +289,7 @@ export class Game {
       move: (x, y) => {
         const t = this.pick(x, y);
         const tool = this.toolbar.current;
-        if (tool === 'road' || tool === 'demolish') {
+        if (tool === 'road' || tool === 'rail' || tool === 'station' || tool === 'demolish') {
           extendPath(this.dragPath, t, this.world.map.width);
           this.previewDrag();
         } else if (t !== this.tapTile) {
@@ -295,6 +302,9 @@ export class Game {
         const tool = this.toolbar.current;
         let result: ActionResult | null = null;
         if (tool === 'road') result = this.world.buildRoad(this.dragPath);
+        else if (tool === 'rail') result = this.world.buildRail(this.dragPath);
+        else if (tool === 'station') result = this.world.placeStation(this.dragPath);
+        else if (tool === 'raildepot' && this.tapTile >= 0) result = this.world.placeDepot(this.tapTile, 'rail');
         else if (tool === 'demolish' && this.dragPath.length > 0) result = this.world.demolish(this.dragPath);
         else if (tool === 'busstop' && this.tapTile >= 0) result = this.world.placeStop(this.tapTile, 'bus');
         else if (tool === 'truckstop' && this.tapTile >= 0) result = this.world.placeStop(this.tapTile, 'truck');
@@ -317,18 +327,30 @@ export class Game {
 
   private previewDrag(): void {
     const tool = this.toolbar.current;
-    if (tool === 'road') {
-      const plan = this.world.planRoad(this.dragPath);
+    if (tool === 'road' || tool === 'rail') {
+      const plan = tool === 'road' ? this.world.planRoad(this.dragPath) : this.world.planRail(this.dragPath);
+      const what = tool === 'road' ? 'Road' : 'Track';
       this.overlay.showPlan(this.world, plan);
       const bridges = plan.tiles.filter((t) => t.bridge).length;
-      if (this.dragPath.length < 2) this.toolbar.showHint('Keep dragging to lay the road');
+      if (this.dragPath.length < 2) this.toolbar.showHint(`Keep dragging to lay the ${what.toLowerCase()}`);
       else if (plan.ok) {
         const extra = bridges > 0 ? ` · ${bridges} bridge tile${bridges > 1 ? 's' : ''}` : '';
         this.toolbar.showHint(
-          `Road · ${this.dragPath.length} tiles${extra} · ${formatMoney(plan.cost)}`,
+          `${what} · ${this.dragPath.length} tiles${extra} · ${formatMoney(plan.cost)}`,
           'ok',
         );
       } else this.toolbar.showHint(plan.reason ?? 'Cannot build here', 'error');
+    } else if (tool === 'station') {
+      const check = checkPlatform(this.world, this.dragPath);
+      const ok = !('reason' in check);
+      this.overlay.showTiles(this.world, this.dragPath, ok ? PREVIEW_OK : PREVIEW_BAD);
+      if (ok) {
+        this.toolbar.showHint(
+          `Platform · ${this.dragPath.length} tiles · ${formatMoney(this.dragPath.length * costs.stationPerTile)}`,
+          'ok',
+        );
+      } else if (this.dragPath.length < 2) this.toolbar.showHint('Keep dragging along the track');
+      else this.toolbar.showHint(check.reason, 'error');
     } else if (tool === 'demolish') {
       this.overlay.showTiles(this.world, this.dragPath, PREVIEW_BAD);
     } else if (this.tapTile >= 0) {
@@ -344,6 +366,9 @@ export class Game {
         busstop: 'Bus stop built',
         truckstop: 'Loading bay built',
         depot: 'Depot built',
+        rail: 'Track built',
+        station: 'Station built',
+        raildepot: 'Train depot built',
         demolish: 'Removed',
         view: '',
       }[tool];
@@ -461,7 +486,10 @@ export class Game {
     }
     const water = map.water[tile]!;
     const lines = [`Height ${map.heights[tile]}`];
-    if (world.roads[tile] !== 0) lines.push(water === WaterKind.River ? 'Road bridge' : 'Road');
+    const hasRail = world.rails[tile] !== 0;
+    if (world.roads[tile] !== 0) {
+      lines.push(hasRail ? 'Level crossing' : water === WaterKind.River ? 'Road bridge' : 'Road');
+    } else if (hasRail) lines.push(water === WaterKind.River ? 'Railway bridge' : 'Railway track');
     this.showPanel({
       title: water !== WaterKind.None ? WATER_NAMES[water]! : TERRAIN_NAMES[map.terrain[tile]!]!,
       lines,
@@ -487,7 +515,11 @@ export class Game {
         {
           title: stop.name,
           lines: [
-            stop.kind === 'bus' ? 'Bus stop' : 'Loading bay',
+            stop.kind === 'bus'
+              ? 'Bus stop'
+              : stop.kind === 'truck'
+                ? 'Loading bay'
+                : `Train station · all cargo · longest platform ${this.world.longestPlatform(stop)} tiles (trains up to ${this.world.longestPlatform(stop) * 2 - 1} wagons)`,
             `Waiting: ${waiting.length ? waiting.join(', ') : 'nothing'}`,
             `Supplies: ${supplies.length ? supplies.map(cargoName).join(', ') : 'nothing nearby'}`,
             `Accepts: ${accepts.length ? accepts.map(cargoName).join(', ') : 'nothing nearby'}`,
@@ -529,13 +561,17 @@ export class Game {
   // Depots and vehicles
 
   private showDepot(depotId: number): void {
+    if (this.world.depots.get(depotId)?.kind === 'rail') {
+      this.showTrainDepot(depotId);
+      return;
+    }
     const render = (): void => {
       if (!this.world.depots.has(depotId)) {
         this.closePanel();
         return;
       }
       const list = this.world.vehiclesIn(depotId);
-      const buy = (model: ModelId): { label: string; onClick: () => void; primary?: boolean; disabled?: boolean } => ({
+      const buy = (model: RoadModelId): { label: string; onClick: () => void; primary?: boolean; disabled?: boolean } => ({
         label: `${MODELS[model].name} ${formatMoney(MODELS[model].price)}`,
         primary: model === 'bus',
         disabled: this.world.buyProblem(depotId, model) !== null,
@@ -576,7 +612,87 @@ export class Game {
     });
   }
 
-  private buy(depotId: number, model: ModelId, cargo?: CargoId): void {
+  private showTrainDepot(depotId: number): void {
+    const render = (): void => {
+      if (!this.world.depots.has(depotId)) {
+        this.closePanel();
+        return;
+      }
+      const list = this.world.vehiclesIn(depotId);
+      const full = list.length >= DEPOT_CAPACITY;
+      this.showPanel(
+        {
+          title: `Train depot · ${list.length} / ${DEPOT_CAPACITY} trains`,
+          lines: [
+            full
+              ? 'This depot is full. Build another train depot to buy more trains.'
+              : 'A train is a Kestrel locomotive plus wagons that all carry one cargo. It must fit the platforms it calls at.',
+          ],
+          actions: [
+            {
+              label: `Buy train from ${formatMoney(trainPrice('passengers', 1))}`,
+              primary: true,
+              disabled: this.world.buyProblem(depotId, 'train') !== null,
+              onClick: () => this.chooseTrainCargo(depotId),
+            },
+            ...list.map((v) => ({
+              label: `${v.brokenTicks > 0 ? '⚠ ' : ''}${v.name}`,
+              onClick: () => this.showVehicle(v.id),
+            })),
+          ],
+        },
+        render,
+      );
+    };
+    render();
+  }
+
+  private chooseTrainCargo(depotId: number): void {
+    this.showPanel({
+      title: 'What should the train carry?',
+      lines: ['All wagons carry the same cargo.'],
+      actions: [
+        ...ALL_CARGO.map((c) => ({
+          label: `${cargoName(c)} · ${WAGONS[wagonTypeFor(c)].name.toLowerCase()}`,
+          onClick: () => this.chooseWagons(depotId, c),
+        })),
+        { label: 'Back', onClick: () => this.showTrainDepot(depotId) },
+      ],
+    });
+  }
+
+  private chooseWagons(depotId: number, cargo: CargoId): void {
+    const actions = [];
+    for (let n = 1; n <= MAX_WAGONS; n++) {
+      const price = trainPrice(cargo, n);
+      actions.push({
+        label: `${n} wagon${n > 1 ? 's' : ''} · ${trainLength(n)} tiles · ${amount(cargo, trainCapacity(cargo, n))} · ${formatMoney(price)}`,
+        primary: n === 3,
+        disabled: this.world.buyProblem(depotId, 'train', price) !== null,
+        onClick: () => this.buyTrain(depotId, cargo, n),
+      });
+    }
+    actions.push({ label: 'Back', primary: false, disabled: false, onClick: () => this.chooseTrainCargo(depotId) });
+    this.showPanel({
+      title: `How many ${WAGONS[wagonTypeFor(cargo)].name.toLowerCase()}s?`,
+      lines: ['A train takes 1 tile per 2 cars (locomotive included). Longer trains carry more but need longer platforms.'],
+      actions,
+    });
+  }
+
+  private buyTrain(depotId: number, cargo: CargoId, wagons: number): void {
+    const price = trainPrice(cargo, wagons);
+    const problem = this.world.buyProblem(depotId, 'train', price);
+    const v = problem ? null : this.world.buyTrain(depotId, cargo, wagons);
+    if (!v) {
+      this.toolbar.showHint(problem ?? 'Cannot buy that here', 'error', true);
+      return;
+    }
+    this.toolbar.showHint(`Bought ${v.name} for ${formatMoney(v.price)}`, 'ok', true);
+    this.startRouteEdit(v.id, false);
+  }
+
+  private buy(depotId: number, model: RoadModelId, cargo?: CargoId): void {
     const problem = this.world.buyProblem(depotId, model);
     const v = problem ? null : this.world.buyVehicle(depotId, model, cargo);
     if (!v) {
@@ -605,6 +721,7 @@ export class Game {
         {
           title: v.name,
           lines: [
+            ...(v.model === 'train' ? [this.world.trainDescription(v)] : []),
             `${cargoName(v.cargo)} · ${amount(v.cargo, v.load)} of ${amount(v.cargo, v.capacity)} · ${vehicleStatus(this.world, v)}`,
             `Reliability ${Math.round(v.reliability * 100)} % · ${v.breakdowns} breakdowns · service in ${nextService} days · ${Math.floor(vehicleAgeYears(this.world, v))} years old`,
             `Profit this year ${signed(v.profitThisYear)} · last year ${signed(v.profitLastYear)}`,
@@ -665,7 +782,7 @@ export class Game {
       return;
     }
     if (!this.world.stopFits(stopId, v.model)) {
-      const need = MODELS[v.model].stop === 'bus' ? 'bus stops' : 'loading bays';
+      const need = STOP_KIND_NAMES[stopKindFor(v.model)];
       this.toolbar.showHint(`${v.name} can only use ${need}`, 'error', true);
       return;
     }
@@ -713,7 +830,7 @@ export class Game {
       this.cancelRouteEdit();
       return;
     }
-    const kind = MODELS[v.model].stop === 'bus' ? 'bus stops' : 'loading bays';
+    const kind = STOP_KIND_NAMES[stopKindFor(v.model)];
     this.showPanel({
       title: `Route for ${v.name}`,
       onClose: () => this.cancelRouteEdit(),
