@@ -2,6 +2,7 @@
  * "New game" screen: map type, terrain sliders in %, map size, towns and seed.
  */
 import { randomSeedString } from '../mapgen/rng.ts';
+import { DEADLINE_YEAR, difficultyRules } from '../sim/rules.ts';
 import {
   MIX_KEYS,
   MIX_LIMITS,
@@ -9,6 +10,7 @@ import {
   completeSettings,
   grassShare,
   normalizeMix,
+  type Difficulty,
   type MapSettings,
   type MixKey,
   type PresetId,
@@ -22,6 +24,23 @@ const PRESET_LABELS: Array<{ id: Exclude<PresetId, 'custom'>; icon: string; name
   { id: 'mountains', icon: '🏔', name: 'Mountains' },
   { id: 'islands', icon: '🏝', name: 'Islands' },
 ];
+
+const DIFFICULTY_LABELS: Array<{ id: Difficulty; icon: string; name: string }> = [
+  { id: 'easy', icon: '🙂', name: 'Easy' },
+  { id: 'normal', icon: '💼', name: 'Normal' },
+  { id: 'hard', icon: '🔥', name: 'Hard' },
+  { id: 'sandbox', icon: '🏖', name: 'Sandbox' },
+];
+
+/** One line about money and the goal for a difficulty. */
+function difficultyNote(d: Difficulty): string {
+  const r = difficultyRules(d);
+  const k = (n: number) => (n >= 1e6 ? `$${n / 1e6}M` : `$${n / 1000}k`);
+  const money = `Start with ${k(r.startMoney)}, loans up to ${k(r.maxLoan)} at ${Math.round(r.interestRate * 100)} %.`;
+  return r.goal > 0
+    ? `${money} Goal: ${k(r.goal)} total profit by ${DEADLINE_YEAR}.`
+    : `${money} No goal and no deadline – just build.`;
+}
 
 const MIX_LABELS: Record<MixKey, string> = {
   water: '🌊 Water',
@@ -101,6 +120,14 @@ export class SetupScreen {
             </select>
           </label>
         </div>
+        <div class="setup-label">Difficulty</div>
+        <div class="presets difficulty">
+          ${DIFFICULTY_LABELS.map(
+            (d) =>
+              `<button type="button" class="preset${s.difficulty === d.id ? ' active' : ''}" data-difficulty="${d.id}"><span class="icon">${d.icon}</span>${d.name}</button>`,
+          ).join('')}
+        </div>
+        <div class="setup-note" id="setup-goal">${difficultyNote(s.difficulty)}</div>
         <div class="setup-row">
           <label>Seed
             <input id="setup-seed" type="text" autocomplete="off" spellcheck="false" value="${this.seed}" />
@@ -120,6 +147,15 @@ export class SetupScreen {
         this.settings.preset = id;
         this.settings.mix = { ...PRESETS[id] };
         this.render(canCancel);
+      });
+    }
+    for (const b of this.root.querySelectorAll<HTMLButtonElement>('[data-difficulty]')) {
+      b.addEventListener('click', () => {
+        this.settings.difficulty = b.dataset.difficulty as Difficulty;
+        for (const o of this.root.querySelectorAll<HTMLButtonElement>('[data-difficulty]')) {
+          o.classList.toggle('active', o === b);
+        }
+        this.root.querySelector('#setup-goal')!.textContent = difficultyNote(this.settings.difficulty);
       });
     }
     for (const input of this.root.querySelectorAll<HTMLInputElement>('input[data-mix]')) {

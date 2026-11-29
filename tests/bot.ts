@@ -2,7 +2,9 @@
  * A very simple computer player used by tests: it builds one truck line from
  * a coal mine to a power station and runs it.
  */
-import { Occupant, WaterKind } from '../src/mapgen/types.ts';
+import { Occupant, WaterKind, type IndustryType } from '../src/mapgen/types.ts';
+import type { CargoId } from '../src/sim/cargo.ts';
+import { isClosed } from '../src/sim/economy.ts';
 import { dirBetween } from '../src/sim/constants.ts';
 import { isStraightRoad } from '../src/sim/roads.ts';
 import { findBuildPath } from '../src/sim/roadPlanner.ts';
@@ -105,12 +107,25 @@ export function buildCoalLine(world: World, trucks = 2): BotLine | null {
   return null;
 }
 
+export interface RailwayOptions {
+  source: IndustryType;
+  target: IndustryType;
+  cargo: CargoId;
+  /** Industries already served by the bot (skipped as sources). */
+  used?: Set<number>;
+}
+
 /** Builds a coal railway: track, two 3-tile stations, a train depot and one train. */
-export function buildCoalRailway(world: World, wagons = 4): BotLine | null {
+export function buildCoalRailway(
+  world: World,
+  wagons = 4,
+  opts: RailwayOptions = { source: 'coal_mine', target: 'power_station', cargo: 'coal' },
+): BotLine | null {
   const { map } = world;
   const w = map.width;
-  const mines = map.industries.filter((i) => i.type === 'coal_mine');
-  const plants = map.industries.filter((i) => i.type === 'power_station');
+  const used = opts.used ?? new Set<number>();
+  const mines = map.industries.filter((i) => i.type === opts.source && !used.has(i.id) && !isClosed(world, i.id));
+  const plants = map.industries.filter((i) => i.type === opts.target && !isClosed(world, i.id));
   const pairs = mines
     .flatMap((m) => plants.map((p) => ({ m, p, d: Math.hypot(m.x - p.x, m.y - p.y) })))
     .filter((q) => q.d >= 15 && q.d <= 40)
@@ -169,16 +184,78 @@ export function buildCoalRailway(world: World, wagons = 4): BotLine | null {
           if (depotId >= 0) break;
         }
         if (depotId < 0) return null;
-        const t = world.buyTrain(depotId, 'coal', wagons);
+        const t = world.buyTrain(depotId, opts.cargo, wagons);
         if (!t) return null;
         const res = world.setRoute(t.id, [
           { stopId: sourceStop, fullLoad: true },
           { stopId: targetStop, fullLoad: false },
         ]);
         if (!res.ok) return null;
+        used.add(m.id);
         return { sourceStop, targetStop, trucks: [t.id], roadLength: path.length };
       }
     }
   }
   return null;
+}
+
+const CHAINS: RailwayOptions[] = [
+  { source: 'coal_mine', target: 'power_station', cargo: 'coal' },
+  { source: 'farm', target: 'food_factory', cargo: 'grain' },
+  { source: 'forest', target: 'sawmill', cargo: 'wood' },
+];
+
+/**
+ * A computer player that keeps expanding, like a sensible human would: it
+ * builds a freight railway whenever it can afford one, lengthens trains when
+ * cargo piles up and pays back its loan when rich. Used to balance the goals.
+ */
+export class ExpandingBot {
+  readonly lines: BotLine[] = [];
+  private readonly used = new Set<number>();
+  private lastBuildMonth = -99;
+  private failures = 0;
+  private month = 0;
+
+  private readonly world: World;
+
+  constructor(world: World) {
+    this.world = world;
+  }
+
+  /** Call once a month. */
+  monthly(): void {
+    const w = this.world;
+    const f = w.finance;
+    this.month++;
+    // Longer trains where cargo waits (3-tile platforms take 5 wagons).
+    for (const line of this.lines) {
+      const t = w.vehicles.find((v) => v.id === line.trucks[0]);
+      const stop = w.stops.get(line.sourceStop);
+      if (!t || !stop) continue;
+      const waiting = stop.waiting[t.cargo] ?? 0;
+      if (waiting > t.capacity && t.pendingWagons < 5 && f.money > 40000) w.changeWagons(t.id, t.pendingWagons + 1);
+    }
+    // A new line when there is money (borrowing if needed), at most twice a year.
+    const spare = f.money + (f.maxLoan - f.loan);
+    if (this.failures < 6 && this.month - this.lastBuildMonth >= 6 && spare > 160000) {
+      while (f.money < 150000 && f.borrow());
+      const before = w.vehicles.length;
+      let line: BotLine | null = null;
+      for (let k = 0; k < CHAINS.length && !line; k++) {
+        const chain = CHAINS[(this.lines.length + k) % CHAINS.length]!;
+        line = buildCoalRailway(w, 3, { ...chain, used: this.used });
+      }
+      if (line) {
+        this.lines.push(line);
+        this.lastBuildMonth = this.month;
+      } else {
+        this.failures++;
+        this.lastBuildMonth = this.month - 3;
+        if (w.vehicles.length === before) while (f.money > f.loanStep * 2 && f.repay());
+      }
+    }
+    // Pay back the loan when well off.
+    while (f.loan > 0 && f.money > 250000 && f.repay());
+  }
 }

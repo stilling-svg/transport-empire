@@ -134,6 +134,12 @@ button:active {
   color: #8ee59b;
 }
 
+.goal {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: #ffd27a;
+}
+
 .money.negative {
   color: #ff8a80;
 }
@@ -471,4 +477,10 @@ button:disabled {
 
 .setup-actions .primary {
   flex: 1;
+}
+
+.setup-note {
+  font-size: 13px;
+  color: #b9c4cc;
+  margin: 6px 0 10px;
 }

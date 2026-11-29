@@ -12,7 +12,8 @@
       "cargo": [
         "passengers"
       ],
-      "stop": "bus"
+      "stop": "bus",
+      "fromYear": 1930
     },
     "van": {
       "name": "Courier Van",
@@ -23,7 +24,8 @@
       "cargo": [
         "mail"
       ],
-      "stop": "bus"
+      "stop": "bus",
+      "fromYear": 1930
     },
     "truck": {
       "name": "Hauler Truck",
@@ -38,7 +40,20 @@
         "food",
         "planks"
       ],
-      "stop": "truck"
+      "stop": "truck",
+      "fromYear": 1930
+    },
+    "coach": {
+      "name": "Metro Coach",
+      "speedKmh": 90,
+      "capacity": 45,
+      "price": 25000,
+      "runningCost": 2000,
+      "cargo": [
+        "passengers"
+      ],
+      "stop": "bus",
+      "fromYear": 1965
     }
   },
   "trains": {
@@ -47,7 +62,22 @@
         "name": "Kestrel",
         "speedKmh": 80,
         "price": 50000,
-        "runningCost": 5000
+        "runningCost": 5000,
+        "fromYear": 1930
+      },
+      "falcon": {
+        "name": "Falcon",
+        "speedKmh": 120,
+        "price": 90000,
+        "runningCost": 7000,
+        "fromYear": 1955
+      },
+      "swift": {
+        "name": "Swift",
+        "speedKmh": 160,
+        "price": 140000,
+        "runningCost": 8000,
+        "fromYear": 1975
       }
     },
     "wagons": {

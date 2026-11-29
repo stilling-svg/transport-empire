@@ -1,0 +1,28 @@
+{
+  "growthPerMonth": {
+    "base": 0.0005,
+    "passengersOrMail": 0.0025,
+    "food": 0.0015,
+    "planks": 0.0015
+  },
+  "peoplePerHouse": 50,
+  "maxPeoplePerHouse": 100,
+  "maxHousesPerMonth": 2,
+  "maxRadius": 10,
+  "reputation": {
+    "start": 50,
+    "servedPerMonth": 2,
+    "drift": 1,
+    "treeCut": 3,
+    "treeCutRadius": 10,
+    "minForStations": 20
+  },
+  "subsidies": {
+    "offerChancePerMonth": 0.33,
+    "offerMonths": 12,
+    "awardMonths": 24,
+    "minDistance": 15,
+    "maxDistance": 60,
+    "maxOffers": 4
+  }
+}

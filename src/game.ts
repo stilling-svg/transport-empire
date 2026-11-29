@@ -13,13 +13,17 @@ import { PREVIEW_BAD, PREVIEW_OK } from './render/palette.ts';
 import { VehicleRenderer } from './render/vehicleRenderer.ts';
 import type { Rotation } from './render/view.ts';
 import { cargoInfo, type CargoId } from './sim/cargo.ts';
+import { dateOf } from './sim/calendar.ts';
 import { RoadOwner, TICKS_PER_DAY } from './sim/constants.ts';
+import { BANKRUPTCY_LOSE_MONTHS, DEADLINE_YEAR } from './sim/rules.ts';
+import { isAwarded, placeName, placeTile, type Subsidy } from './sim/subsidies.ts';
+import { MIN_REPUTATION_FOR_STATIONS, growthRate } from './sim/towns.ts';
 import { industryInfo, stopAccepts, stopSupplies } from './sim/economy.ts';
 import { LEDGER_KEYS, LEDGER_LABELS, ledgerTotal, type Ledger } from './sim/finance.ts';
 import { DEPOT_CAPACITY, SERVICE_INTERVAL_DAYS, industryName, vehicleAgeYears } from './sim/events.ts';
-import type { Order, Vehicle } from './sim/types.ts';
+import type { LocoId, Order, Vehicle } from './sim/types.ts';
 import { MODELS, stopKindFor, type RoadModelId } from './sim/vehicles.ts';
-import { MAX_WAGONS, WAGONS, trainCapacity, trainLength, trainPrice, wagonTypeFor } from './sim/trains.ts';
+import { LOCOS, LOCO_IDS, MAX_WAGONS, WAGONS, trainCapacity, trainLength, trainPrice, wagonTypeFor } from './sim/trains.ts';
 import type { ActionResult } from './sim/world.ts';
 import { World } from './sim/world.ts';
 import { extendPath } from './ui/dragPath.ts';
@@ -126,6 +130,8 @@ export class Game {
       onRotate: (dir) => this.rotate(dir),
       onMoney: () => this.showFinances(),
       onNews: () => this.showNews(),
+      onGoal: () => this.showGoal(),
+      onSubsidies: () => this.showSubsidies(),
     });
     this.toolbar = new Toolbar(
       toolbar,
@@ -197,14 +203,19 @@ export class Game {
         this.accumulator += (dt / 1000) * this.speed * TICKS_PER_DAY;
         const ticks = Math.min(Math.floor(this.accumulator), MAX_TICKS_PER_FRAME);
         this.accumulator -= Math.floor(this.accumulator);
-        for (let t = 0; t < ticks; t++) this.world.step();
+        for (let t = 0; t < ticks && this.world.status !== 'bankrupt'; t++) {
+          this.world.step();
+          if (this.world.gameEvents.length > 0) break;
+        }
       }
       if (this.renderer.refreshDirty()) this.needsRender = true;
       const view = this.camera.viewRect();
       this.renderer.update(view, this.camera.currentZoom);
       const busesVisible = this.vehicles.update(this.world, this.renderer.view, view);
       this.hud.setStatus(this.world.day, this.world.money);
+      this.hud.setGoal(this.goalBadge());
       this.checkNews();
+      this.checkGameEvents();
       if (this.world.labelsDirty) {
         this.world.labelsDirty = false;
         this.renderer.rebuildLabels();
@@ -473,14 +484,7 @@ export class Game {
             )
           : undefined;
     if (town) {
-      this.showPanel({
-        title: town.name,
-        lines: [
-          `Population ${town.population.toLocaleString('en-US')}`,
-          'Makes passengers and mail · wants food and planks',
-          'Town streets are free to use',
-        ],
-      });
+      this.showTown(town.id);
       return;
     }
     const water = map.water[tile]!;
@@ -572,7 +576,7 @@ export class Game {
       const list = this.world.vehiclesIn(depotId);
       const buy = (model: RoadModelId): { label: string; onClick: () => void; primary?: boolean; disabled?: boolean } => ({
         label: `${MODELS[model].name} ${formatMoney(MODELS[model].price)}`,
-        primary: model === 'bus',
+        primary: model === 'bus' && !this.world.isAvailable('coach') || model === 'coach',
         disabled: this.world.buyProblem(depotId, model) !== null,
         onClick: () => (model === 'truck' ? this.chooseTruckCargo(depotId) : this.buy(depotId, model)),
       });
@@ -589,6 +593,7 @@ export class Game {
           ],
           actions: [
             buy('bus'),
+            ...(this.world.isAvailable('coach') ? [buy('coach')] : []),
             buy('van'),
             buy('truck'),
             ...list.map((v) => ({
@@ -632,7 +637,7 @@ export class Game {
               label: `Buy train from ${formatMoney(trainPrice('passengers', 1))}`,
               primary: true,
               disabled: this.world.buyProblem(depotId, 'train') !== null,
-              onClick: () => this.chooseTrainCargo(depotId),
+              onClick: () => this.chooseLoco(depotId),
             },
             ...list.map((v) => ({
               label: `${v.brokenTicks > 0 ? '⚠ ' : ''}${v.name}`,
@@ -646,32 +651,53 @@ export class Game {
     render();
   }
 
-  private chooseTrainCargo(depotId: number): void {
+  /** Locomotive choice; skipped while only one is for sale. */
+  private chooseLoco(depotId: number): void {
+    const locos = LOCO_IDS.filter((l) => this.world.isAvailable(l));
+    if (locos.length === 1) {
+      this.chooseTrainCargo(depotId, locos[0]!);
+      return;
+    }
     this.showPanel({
-      title: 'What should the train carry?',
-      lines: ['All wagons carry the same cargo.'],
+      title: 'Which locomotive?',
+      lines: locos.map((l) => `${LOCOS[l].name}: ${LOCOS[l].speedKmh} km/h · ${formatMoney(LOCOS[l].runningCost)}/year to run`),
       actions: [
-        ...ALL_CARGO.map((c) => ({
-          label: `${cargoName(c)} · ${WAGONS[wagonTypeFor(c)].name.toLowerCase()}`,
-          onClick: () => this.chooseWagons(depotId, c),
+        ...locos.map((l, k) => ({
+          label: `${LOCOS[l].name} · ${LOCOS[l].speedKmh} km/h · ${formatMoney(LOCOS[l].price)}`,
+          primary: k === locos.length - 1,
+          onClick: () => this.chooseTrainCargo(depotId, l),
         })),
         { label: 'Back', onClick: () => this.showTrainDepot(depotId) },
       ],
     });
   }
 
-  private chooseWagons(depotId: number, cargo: CargoId): void {
+  private chooseTrainCargo(depotId: number, loco: LocoId = 'kestrel'): void {
+    this.showPanel({
+      title: 'What should the train carry?',
+      lines: ['All wagons carry the same cargo.'],
+      actions: [
+        ...ALL_CARGO.map((c) => ({
+          label: `${cargoName(c)} · ${WAGONS[wagonTypeFor(c)].name.toLowerCase()}`,
+          onClick: () => this.chooseWagons(depotId, c, loco),
+        })),
+        { label: 'Back', onClick: () => this.chooseLoco(depotId) },
+      ],
+    });
+  }
+
+  private chooseWagons(depotId: number, cargo: CargoId, loco: LocoId): void {
     const actions = [];
     for (let n = 1; n <= MAX_WAGONS; n++) {
-      const price = trainPrice(cargo, n);
+      const price = trainPrice(cargo, n, loco);
       actions.push({
         label: `${n} wagon${n > 1 ? 's' : ''} · ${trainLength(n)} tiles · ${amount(cargo, trainCapacity(cargo, n))} · ${formatMoney(price)}`,
         primary: n === 3,
         disabled: this.world.buyProblem(depotId, 'train', price) !== null,
-        onClick: () => this.buyTrain(depotId, cargo, n),
+        onClick: () => this.buyTrain(depotId, cargo, n, loco),
       });
     }
-    actions.push({ label: 'Back', primary: false, disabled: false, onClick: () => this.chooseTrainCargo(depotId) });
+    actions.push({ label: 'Back', primary: false, disabled: false, onClick: () => this.chooseTrainCargo(depotId, loco) });
     this.showPanel({
       title: `How many ${WAGONS[wagonTypeFor(cargo)].name.toLowerCase()}s?`,
       lines: ['A train takes 1 tile per 2 cars (locomotive included). Longer trains carry more but need longer platforms.'],
@@ -679,10 +705,10 @@ export class Game {
     });
   }
 
-  private buyTrain(depotId: number, cargo: CargoId, wagons: number): void {
-    const price = trainPrice(cargo, wagons);
+  private buyTrain(depotId: number, cargo: CargoId, wagons: number, loco: LocoId): void {
+    const price = trainPrice(cargo, wagons, loco);
     const problem = this.world.buyProblem(depotId, 'train', price);
-    const v = problem ? null : this.world.buyTrain(depotId, cargo, wagons);
+    const v = problem ? null : this.world.buyTrain(depotId, cargo, wagons, loco);
     if (!v) {
       this.toolbar.showHint(problem ?? 'Cannot buy that here', 'error', true);
       return;
@@ -980,6 +1006,166 @@ export class Game {
     const p = tileCenter(u, v, map.heights[tile]!);
     this.camera.centerOn(p.px, p.py);
     this.needsRender = true;
+  }
+
+  // -------------------------------------------------------------------------
+  // Goal, victory and bankruptcy
+
+  /** Short text for the top bar: progress towards the goal. */
+  private goalBadge(): string {
+    const w = this.world;
+    if (w.status === 'bankrupt') return '💀';
+    if (w.status === 'won') return '🏁 Won';
+    if (w.rules.goal <= 0 || w.status === 'free' || w.status === 'timeUp') return '🎯 Free';
+    const pct = Math.max(0, Math.floor((w.finance.totalProfit / w.rules.goal) * 100));
+    return `🎯 ${Math.min(pct, 99)}%`;
+  }
+
+  private showGoal(): void {
+    const render = (): void => {
+      const w = this.world;
+      const f = w.finance;
+      const year = dateOf(w.day).year;
+      const lines = [`Difficulty: ${w.rules.name}`, `Total profit so far: ${formatMoney(f.totalProfit)}`];
+      if (w.rules.goal > 0) {
+        lines.push(`Goal: ${formatMoney(w.rules.goal)} total profit by 1 Jan ${DEADLINE_YEAR}`);
+        if (w.status === 'playing') {
+          lines.push(`${DEADLINE_YEAR - year} years left · ${formatMoney(Math.max(0, w.rules.goal - f.totalProfit))} to go`);
+        }
+      } else lines.push('Sandbox: no goal and no deadline.');
+      if (w.status === 'won') lines.push('🏁 Goal reached – you are playing on freely.');
+      if (w.status === 'free' && w.rules.goal > 0) lines.push('You are playing on without a goal.');
+      lines.push(
+        'Total profit is all income minus all costs since the start (building and new vehicles count as costs).',
+        `Bankrupt: if you have no money and the loan is at its maximum for ${BANKRUPTCY_LOSE_MONTHS} months in a row.`,
+      );
+      if (w.brokeMonths > 0) lines.push(`⚠️ ${w.brokeMonths} month(s) without money – earn or cut costs!`);
+      this.showPanel({ title: '🎯 Goal', lines }, render);
+    };
+    this.selectTool('view');
+    render();
+  }
+
+  /** Shows victory, time up or bankruptcy once, and pauses the game. */
+  private checkGameEvents(): void {
+    const event = this.world.gameEvents.shift();
+    if (!event) return;
+    this.setSpeed(0);
+    this.selectTool('view');
+    const f = this.world.finance;
+    if (event === 'won') {
+      this.showPanel({
+        title: '🏁 You did it!',
+        lines: [
+          `Your company made ${formatMoney(f.totalProfit)} in total profit by ${formatDate(this.world.day)}.`,
+          'You can keep playing as long as you like.',
+        ],
+        actions: [
+          { label: 'Keep playing', primary: true, onClick: () => this.playOn() },
+          { label: 'New game…', onClick: () => this.openSetup() },
+        ],
+      });
+    } else if (event === 'timeUp') {
+      this.showPanel({
+        title: '⏰ Time is up',
+        lines: [
+          `It is ${DEADLINE_YEAR} and the goal of ${formatMoney(this.world.rules.goal)} was not reached (total profit ${formatMoney(f.totalProfit)}).`,
+          'You can keep playing without a goal, or start again.',
+        ],
+        actions: [
+          { label: 'Keep playing', primary: true, onClick: () => this.playOn() },
+          { label: 'New game…', onClick: () => this.openSetup() },
+        ],
+      });
+    } else {
+      this.showPanel({
+        title: '💀 Bankrupt',
+        lines: [
+          `For ${BANKRUPTCY_LOSE_MONTHS} months the company had no money and could not borrow more. The banks have taken over.`,
+          'The game is over. You can still look around the map.',
+        ],
+        actions: [{ label: 'New game…', primary: true, onClick: () => this.openSetup() }],
+      });
+    }
+  }
+
+  private playOn(): void {
+    this.world.playOn();
+    this.closePanel();
+    this.setSpeed(1);
+  }
+
+  // -------------------------------------------------------------------------
+  // Towns and subsidies
+
+  private showTown(townId: number): void {
+    const render = (): void => {
+      const w = this.world;
+      const town = w.map.towns[townId]!;
+      const s = w.townStats[townId]!;
+      const tick = (ok: boolean): string => (ok ? '✅' : '⬜');
+      const rep = Math.round(s.reputation);
+      const repWord = rep >= 80 ? 'excellent' : rep >= 60 ? 'good' : rep >= 40 ? 'fair' : rep >= MIN_REPUTATION_FOR_STATIONS ? 'poor' : 'very poor';
+      this.showPanel(
+        {
+          title: town.name,
+          lines: [
+            `Population ${town.population.toLocaleString('en-US')} · growing ${(growthRate(s) * 100).toFixed(2)} % a month`,
+            'Grows faster when last month it had:',
+            `${tick(s.pickedLastMonth > 0)} passengers or mail carried · ${tick(s.foodLastMonth > 0)} food · ${tick(s.planksLastMonth > 0)} planks`,
+            `Reputation ${rep} / 100 (${repWord})${rep < MIN_REPUTATION_FOR_STATIONS ? ' – no new stations allowed' : ''}`,
+            'Good service raises it; felling trees nearby lowers it.',
+            'Town streets are free to use',
+          ],
+        },
+        render,
+      );
+    };
+    this.selectTool('view');
+    render();
+  }
+
+  private showSubsidies(): void {
+    const render = (): void => {
+      const w = this.world;
+      const day = w.day;
+      const offers = w.subsidies.filter((s) => !isAwarded(s));
+      const won = w.subsidies.filter(isAwarded);
+      const months = (d: number): string => `${Math.max(0, Math.ceil((d - day) / 30))} months`;
+      const route = (s: Subsidy): string =>
+        `${cargoName(s.cargo)}: ${placeName(w, s.from)} → ${placeName(w, s.to)}`;
+      const lines = [
+        'Be the first to deliver on a route to win ×' + w.rules.subsidyMultiplier + ' pay on it for 2 years.',
+        offers.length ? '— On offer —' : 'No offers right now. New ones come every few months.',
+        ...offers.map((s) => `${route(s)} · offer ends in ${months(s.offerEndsDay)}`),
+        ...(won.length ? ['— Won —', ...won.map((s) => `🏆 ${route(s)} · ×${s.multiplier} for ${months(s.awardedUntilDay)}`)] : []),
+      ];
+      this.showPanel(
+        {
+          title: '🏆 Subsidies',
+          lines,
+          actions: w.subsidies.slice(0, 6).map((s) => ({
+            label: `Show: ${route(s)}`,
+            onClick: () => this.showSubsidyRoute(s),
+          })),
+        },
+        render,
+      );
+    };
+    this.selectTool('view');
+    render();
+  }
+
+  /** Marks both ends of a subsidy route and centres the map between them. */
+  private showSubsidyRoute(s: Subsidy): void {
+    const w = this.world;
+    const a = placeTile(w, s.from);
+    const b = placeTile(w, s.to);
+    const { width } = w.map;
+    const mid = Math.round(((a % width) + (b % width)) / 2) + Math.round((Math.floor(a / width) + Math.floor(b / width)) / 2) * width;
+    this.overlay.showTiles(w, [a, b], PREVIEW_OK);
+    this.jumpTo(mid);
+    this.toolbar.showHint(`${placeName(w, s.from)} → ${placeName(w, s.to)}`, 'info', true);
   }
 
   // -------------------------------------------------------------------------

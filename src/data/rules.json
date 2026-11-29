@@ -1,0 +1,45 @@
+{
+  "deadlineYear": 1960,
+  "difficulties": {
+    "easy": {
+      "name": "Easy",
+      "startMoney": 300000,
+      "maxLoan": 500000,
+      "interestRate": 0.03,
+      "payment": 1.25,
+      "subsidyMultiplier": 2,
+      "goal": 1000000
+    },
+    "normal": {
+      "name": "Normal",
+      "startMoney": 200000,
+      "maxLoan": 300000,
+      "interestRate": 0.05,
+      "payment": 1,
+      "subsidyMultiplier": 1.5,
+      "goal": 2000000
+    },
+    "hard": {
+      "name": "Hard",
+      "startMoney": 100000,
+      "maxLoan": 200000,
+      "interestRate": 0.08,
+      "payment": 0.8,
+      "subsidyMultiplier": 1.5,
+      "goal": 3000000
+    },
+    "sandbox": {
+      "name": "Sandbox",
+      "startMoney": 200000,
+      "maxLoan": 300000,
+      "interestRate": 0.05,
+      "payment": 1,
+      "subsidyMultiplier": 1.5,
+      "goal": 0
+    }
+  },
+  "bankruptcy": {
+    "warnMonths": [1, 3],
+    "loseMonths": 6
+  }
+}

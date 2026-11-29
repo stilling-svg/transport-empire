@@ -118,7 +118,8 @@ function industryMonth(world: World, grace: boolean): void {
       news(world, `${industryName(world, id)}: the extra production has ended`, 'info', industryTile(world, id), true);
     }
 
-    const served = s.transportedLastMonth > 0;
+    // Served: something was picked up here, or delivered here (factories, power stations).
+    const served = s.transportedLastMonth > 0 || s.receivedLastMonth > 0;
     s.unservedMonths = served ? 0 : s.unservedMonths + 1;
     const ratio = s.producedLastMonth > 0 ? s.transportedLastMonth / s.producedLastMonth : 0;
 

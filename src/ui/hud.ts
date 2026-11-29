@@ -14,6 +14,10 @@ export interface HudHandlers {
   onMoney: () => void;
   /** Tapping the news button or a headline opens the news archive. */
   onNews: () => void;
+  /** Tapping the goal shows progress towards it. */
+  onGoal: () => void;
+  /** Tapping the trophy shows subsidies. */
+  onSubsidies: () => void;
 }
 
 const SIZE_LABEL: Record<MapSize, string> = {
@@ -34,6 +38,8 @@ export class Hud {
   private readonly dateEl: HTMLElement;
   private readonly moneyEl: HTMLButtonElement;
   private readonly badge: HTMLElement;
+  private readonly goalEl: HTMLButtonElement;
+  private lastGoal = '';
   private readonly headline: HTMLButtonElement;
   private headlineTimer = 0;
   private readonly speedButtons: HTMLButtonElement[];
@@ -54,6 +60,8 @@ export class Hud {
           <button type="button" id="rot-right" aria-label="Rotate map clockwise">⟳</button>
         </span>
         <button type="button" class="money" id="money" aria-label="Finances"></button>
+        <button type="button" class="goal" id="goal" aria-label="Goal"></button>
+        <button type="button" class="newsbtn" id="subsbtn" aria-label="Subsidies">🏆</button>
         <button type="button" class="newsbtn" id="newsbtn" aria-label="News">📰<span class="badge" id="badge" hidden></span></button>
       </div>
       <button type="button" class="headline" id="headline" hidden></button>
@@ -72,6 +80,9 @@ export class Hud {
     this.moneyEl = root.querySelector('#money')!;
     this.moneyEl.addEventListener('click', handlers.onMoney);
     this.badge = root.querySelector('#badge')!;
+    this.goalEl = root.querySelector('#goal')!;
+    this.goalEl.addEventListener('click', handlers.onGoal);
+    root.querySelector('#subsbtn')!.addEventListener('click', handlers.onSubsidies);
     this.headline = root.querySelector('#headline')!;
     root.querySelector('#newsbtn')!.addEventListener('click', handlers.onNews);
     this.headline.addEventListener('click', handlers.onNews);
@@ -104,6 +115,13 @@ export class Hud {
 
   setSpeed(speed: number): void {
     for (const b of this.speedButtons) b.classList.toggle('active', Number(b.dataset.speed) === speed);
+  }
+
+  /** Short goal progress, e.g. "🎯 41%"; cheap to call every frame. */
+  setGoal(text: string): void {
+    if (text === this.lastGoal) return;
+    this.lastGoal = text;
+    this.goalEl.textContent = text;
   }
 
   /** Cheap to call every frame: only touches the DOM when the text changes. */

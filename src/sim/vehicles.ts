@@ -22,6 +22,8 @@ export interface ModelInfo {
   runningCost: number;
   cargo: CargoId[];
   stop: 'bus' | 'truck';
+  /** First year the model can be bought. */
+  fromYear: number;
 }
 
 export type RoadModelId = Exclude<ModelId, 'train'>;

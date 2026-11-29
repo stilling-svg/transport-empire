@@ -1,0 +1,271 @@
+/**
+ * Towns: growth with new houses and streets (GDD 4.3) and reputation (GDD 6.4).
+ *
+ * A town grows a little every month, faster when its passengers or mail are
+ * carried and when it gets food and planks. More people need more houses:
+ * houses are built next to the town's streets, and streets are extended when
+ * there is no room. Towns never build on anything the player owns.
+ */
+import costs from '../data/costs.json' with { type: 'json' };
+import data from '../data/towns.json' with { type: 'json' };
+import { Occupant, Terrain, WaterKind } from '../mapgen/types.ts';
+import type { CargoId } from './cargo.ts';
+import { DIRS, RoadOwner, dirBetween } from './constants.ts';
+import { stopCatchment } from './economy.ts';
+import type { World } from './world.ts';
+
+export const TOWN_RULES = data;
+export const MIN_REPUTATION_FOR_STATIONS: number = data.reputation.minForStations;
+
+export interface TownStats {
+  /** 0–100; under 20 the town allows no new stations. */
+  reputation: number;
+  /** Passengers and mail picked up in the town. */
+  pickedThisMonth: number;
+  pickedLastMonth: number;
+  foodThisMonth: number;
+  foodLastMonth: number;
+  planksThisMonth: number;
+  planksLastMonth: number;
+  /** Growth last month as a fraction (0.003 = 0.3 %). */
+  growthLastMonth: number;
+  /** Fractional people not yet counted. */
+  carry: number;
+}
+
+export function newTownStats(): TownStats {
+  return {
+    reputation: data.reputation.start,
+    pickedThisMonth: 0,
+    pickedLastMonth: 0,
+    foodThisMonth: 0,
+    foodLastMonth: 0,
+    planksThisMonth: 0,
+    planksLastMonth: 0,
+    growthLastMonth: 0,
+    carry: 0,
+  };
+}
+
+/** Records cargo picked up from or delivered to the towns around a stop. */
+export function recordTownCargo(world: World, towns: readonly number[], cargo: CargoId, amount: number, delivered: boolean): void {
+  for (const id of towns) {
+    const s = world.townStats[id];
+    if (!s) continue;
+    if (cargo === 'passengers' || cargo === 'mail') s.pickedThisMonth += amount;
+    else if (delivered && cargo === 'food') s.foodThisMonth += amount;
+    else if (delivered && cargo === 'planks') s.planksThisMonth += amount;
+  }
+}
+
+/** Monthly growth rate of a town from last month's service. */
+export function growthRate(s: TownStats): number {
+  const g = data.growthPerMonth;
+  return (
+    g.base +
+    (s.pickedLastMonth > 0 ? g.passengersOrMail : 0) +
+    (s.foodLastMonth > 0 ? g.food : 0) +
+    (s.planksLastMonth > 0 ? g.planks : 0)
+  );
+}
+
+/** Lowers the reputation of towns near a tile where trees were felled. */
+export function treesFelled(world: World, tile: number): void {
+  const { width } = world.map;
+  const x = tile % width;
+  const y = (tile - x) / width;
+  for (const town of world.map.towns) {
+    if (Math.abs(town.x - x) + Math.abs(town.y - y) > data.reputation.treeCutRadius) continue;
+    const s = world.townStats[town.id]!;
+    s.reputation = Math.max(0, s.reputation - data.reputation.treeCut);
+  }
+}
+
+/** Month end for all towns: roll statistics, reputation and growth. */
+export function monthlyTowns(world: World): void {
+  let built = false;
+  world.map.towns.forEach((town, id) => {
+    const s = world.townStats[id]!;
+    s.pickedLastMonth = s.pickedThisMonth;
+    s.foodLastMonth = s.foodThisMonth;
+    s.planksLastMonth = s.planksThisMonth;
+    s.pickedThisMonth = 0;
+    s.foodThisMonth = 0;
+    s.planksThisMonth = 0;
+
+    // Reputation: good service raises it; without service it drifts back to the start value.
+    const r = data.reputation;
+    const served = s.pickedLastMonth > 0 || s.foodLastMonth > 0 || s.planksLastMonth > 0;
+    if (served) s.reputation = Math.min(100, s.reputation + r.servedPerMonth);
+    else if (s.reputation < r.start) s.reputation = Math.min(r.start, s.reputation + r.drift);
+    else if (s.reputation > r.start) s.reputation = Math.max(r.start, s.reputation - r.drift);
+
+    // Growth, limited by room in the houses.
+    const rate = growthRate(s);
+    const houses = countHouses(world, id);
+    const room = houses * data.maxPeoplePerHouse;
+    s.carry += town.population * rate;
+    const add = Math.floor(s.carry);
+    s.carry -= add;
+    const before = town.population;
+    town.population = Math.min(Math.max(town.population, room), town.population + add);
+    s.growthLastMonth = before > 0 ? (town.population - before) / before : 0;
+
+    // New houses for the new people.
+    let need = Math.ceil(town.population / data.peoplePerHouse) - houses;
+    for (let k = 0; k < data.maxHousesPerMonth && need > 0; k++) {
+      if (!buildHouse(world, id)) {
+        if (!extendStreet(world, id) || !buildHouse(world, id)) break;
+      }
+      need--;
+      built = true;
+    }
+  });
+  if (built) {
+    for (const stop of world.stops.values()) Object.assign(stop, stopCatchment(world.map, stop));
+    world.labelsDirty = true;
+  }
+}
+
+/** Houses of a town (town tiles without a street). */
+function countHouses(world: World, townId: number): number {
+  const { occupant, occupantId } = world.map;
+  let n = 0;
+  const town = world.map.towns[townId]!;
+  const R = data.maxRadius + 2;
+  forArea(world, town.x, town.y, R, (i) => {
+    if (occupant[i] === Occupant.Town && occupantId[i] === townId && world.roads[i] === 0) n++;
+  });
+  return n;
+}
+
+function forArea(world: World, cx: number, cy: number, r: number, fn: (i: number, x: number, y: number) => void): void {
+  const { width, height } = world.map;
+  for (let y = Math.max(0, cy - r); y <= Math.min(height - 1, cy + r); y++) {
+    for (let x = Math.max(0, cx - r); x <= Math.min(width - 1, cx + r); x++) fn(y * width + x, x, y);
+  }
+}
+
+/** A tile the town may build on: empty land the player has not used. */
+function freeLand(world: World, i: number, centreHeight: number): boolean {
+  const { map } = world;
+  return (
+    map.occupant[i] === Occupant.None &&
+    map.water[i] === WaterKind.None &&
+    map.terrain[i] !== Terrain.Rock &&
+    map.terrain[i] !== Terrain.Farmland &&
+    world.roads[i] === 0 &&
+    world.rails[i] === 0 &&
+    world.stopAt[i]! < 0 &&
+    world.depotAt[i]! < 0 &&
+    Math.abs(map.heights[i]! - centreHeight) <= 2
+  );
+}
+
+function isTownStreet(world: World, i: number): boolean {
+  return world.roads[i] !== 0 && world.roadOwner[i] === RoadOwner.Town;
+}
+
+/** Builds one house next to a town street, as close to the centre as possible. */
+function buildHouse(world: World, townId: number): boolean {
+  const { map } = world;
+  const town = map.towns[townId]!;
+  const { width, height } = map;
+  const h0 = map.heights[town.y * width + town.x]!;
+  let best = -1;
+  let bestScore = Infinity;
+  forArea(world, town.x, town.y, data.maxRadius, (i, x, y) => {
+    if (!freeLand(world, i, h0)) return;
+    let street = false;
+    let blocksEnd = false;
+    for (const d of DIRS) {
+      const nx = x + d.dx;
+      const ny = y + d.dy;
+      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+      const n = ny * width + nx;
+      if (!isTownStreet(world, n)) continue;
+      street = true;
+      // Keep the tile straight ahead of a dead end free, so the street can grow.
+      if (world.roads[n] === d.bit) blocksEnd = true;
+    }
+    if (!street || blocksEnd || onGrid(town, x, y)) return;
+    // Closest to the centre first; a seeded tie-break keeps towns from looking too regular.
+    const score = Math.abs(x - town.x) + Math.abs(y - town.y) + world.townRng.next() * 0.9;
+    if (score < bestScore) {
+      bestScore = score;
+      best = i;
+    }
+  });
+  if (best < 0) return false;
+  if (map.terrain[best] === Terrain.Forest || map.terrain[best] === Terrain.Jungle || map.terrain[best] === Terrain.Desert) {
+    map.terrain[best] = Terrain.Grass;
+  }
+  map.occupant[best] = Occupant.Town;
+  map.occupantId[best] = townId;
+  world.townChanged(best);
+  return true;
+}
+
+/** Extends one of the town's streets by a tile outwards, onto free land. */
+function extendStreet(world: World, townId: number): boolean {
+  const { map } = world;
+  const town = map.towns[townId]!;
+  const { width, height } = map;
+  const h0 = map.heights[town.y * width + town.x]!;
+  let best = null as [number, number] | null;
+  let bestScore = Infinity;
+  forArea(world, town.x, town.y, data.maxRadius - 1, (i, x, y) => {
+    if (!isTownStreet(world, i) || world.rails[i] !== 0 || world.stopAt[i]! >= 0) return;
+    // Only streets that belong to this town (nearest town centre).
+    if (nearestTown(world, x, y) !== townId) return;
+    for (const d of DIRS) {
+      const nx = x + d.dx;
+      const ny = y + d.dy;
+      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+      const n = ny * width + nx;
+      if (!freeLand(world, n, h0)) continue;
+      if (Math.abs(map.heights[n]! - map.heights[i]!) > costs.maxRoadClimb) continue;
+      const outward = Math.abs(nx - town.x) + Math.abs(ny - town.y) > Math.abs(x - town.x) + Math.abs(y - town.y);
+      if (!outward) continue;
+      // New streets follow a grid of lines every 3 tiles, leaving 2x2 blocks for houses.
+      const alongGrid = d.dx !== 0 ? gridLine(ny - town.y) : gridLine(nx - town.x);
+      if (!alongGrid) continue;
+      const score = Math.abs(nx - town.x) + Math.abs(ny - town.y) + world.townRng.next() * 0.9;
+      if (score < bestScore) {
+        bestScore = score;
+        best = [i, n];
+      }
+    }
+  });
+  if (!best) return false;
+  const [a, b] = best;
+  world.roads[a] = world.roads[a]! | dirBetween(width, a, b);
+  world.roads[b] = world.roads[b]! | dirBetween(width, b, a);
+  world.roadOwner[b] = RoadOwner.Town;
+  map.terrain[b] = Terrain.Grass;
+  world.townChanged(a);
+  world.townChanged(b);
+  return true;
+}
+
+const GRID = 3;
+const gridLine = (offset: number): boolean => ((offset % GRID) + GRID) % GRID === 0;
+
+/** Tiles on the town's street grid are kept for streets (outside the old centre). */
+function onGrid(town: { x: number; y: number }, x: number, y: number): boolean {
+  const far = Math.max(Math.abs(x - town.x), Math.abs(y - town.y)) > 2;
+  return far && (gridLine(x - town.x) || gridLine(y - town.y));
+}
+
+function nearestTown(world: World, x: number, y: number): number {
+  let best = -1;
+  let bestD = Infinity;
+  for (const t of world.map.towns) {
+    const d = Math.abs(t.x - x) + Math.abs(t.y - y);
+    if (d < bestD) {
+      bestD = d;
+      best = t.id;
+    }
+  }
+  return best;
+}

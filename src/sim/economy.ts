@@ -10,6 +10,8 @@ import industries from '../data/industries.json' with { type: 'json' };
 import { Occupant, type GameMap, type IndustryType } from '../mapgen/types.ts';
 import { TOWN_ACCEPTS, cargoInfo, deliveryPayment, type CargoId } from './cargo.ts';
 import { TICKS_PER_DAY } from './constants.ts';
+import { subsidyMultiplier } from './subsidies.ts';
+import { recordTownCargo } from './towns.ts';
 import type { IndustryStats, Stop, Vehicle } from './types.ts';
 import type { World } from './world.ts';
 
@@ -182,6 +184,8 @@ export function newIndustryStats(production: number): IndustryStats {
     transportedThisMonth: 0,
     producedLastMonth: 0,
     transportedLastMonth: 0,
+    receivedThisMonth: 0,
+    receivedLastMonth: 0,
     production,
     unservedMonths: 0,
     closingIn: 0,
@@ -207,15 +211,20 @@ export function unloadAndLoad(world: World, v: Vehicle, stop: Stop): number {
     const ty = (stop.tile - tx) / w;
     const distance = Math.abs(fx - tx) + Math.abs(fy - ty);
     const days = (world.tick - v.loadTick) / TICKS_PER_DAY;
-    paid = Math.round(deliveryPayment(v.cargo, v.load, distance, days) * world.modifiers.payment);
+    const bonus = subsidyMultiplier(world, v, stop);
+    paid = Math.round(deliveryPayment(v.cargo, v.load, distance, days) * world.modifiers.payment * world.rules.payment * bonus);
     world.finance.earn(paid);
     v.profitThisYear += paid;
     // Processing industries in the catchment receive the delivered input.
     const factory = stop.industries.find(
       (id) => !isClosed(world, id) && industryInfo(world.map.industries[id]!.type).accepts.includes(v.cargo),
     );
-    if (factory !== undefined) world.industryStats[factory]!.stock += v.load;
+    if (factory !== undefined) {
+      world.industryStats[factory]!.stock += v.load;
+      world.industryStats[factory]!.receivedThisMonth += v.load;
+    }
     world.delivered[v.cargo] = (world.delivered[v.cargo] ?? 0) + v.load;
+    recordTownCargo(world, stop.towns, v.cargo, v.load, true);
     v.load = 0;
   }
   loadMore(world, v, stop);
@@ -240,4 +249,5 @@ export function loadMore(world: World, v: Vehicle, stop: Stop): void {
   }
   v.load += take;
   stop.waiting[v.cargo] = waiting - take;
+  recordTownCargo(world, stop.towns, v.cargo, take, false);
 }

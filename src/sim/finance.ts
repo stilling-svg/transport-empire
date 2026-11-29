@@ -28,15 +28,31 @@ export function ledgerTotal(l: Ledger): number {
   return l.income - l.running - l.maintenance - l.construction - l.purchases - l.interest;
 }
 
+/** Money and loan terms; they depend on the difficulty. */
+export interface FinanceTerms {
+  startMoney: number;
+  maxLoan: number;
+  interestRate: number;
+}
+
 export class Finance {
-  money: number = economy.startMoney;
+  money: number;
   loan = 0;
-  readonly maxLoan: number = economy.maxLoan;
+  readonly maxLoan: number;
+  readonly interestRate: number;
   readonly loanStep: number = economy.loanStep;
+  /** Income minus all costs since the start of the game (the goal in GDD 7). */
+  totalProfit = 0;
   thisMonth: Ledger = emptyLedger();
   lastMonth: Ledger = emptyLedger();
   thisYear: Ledger = emptyLedger();
   lastYear: Ledger = emptyLedger();
+
+  constructor(terms: FinanceTerms = { startMoney: economy.startMoney, maxLoan: economy.maxLoan, interestRate: economy.interestRate }) {
+    this.money = terms.startMoney;
+    this.maxLoan = terms.maxLoan;
+    this.interestRate = terms.interestRate;
+  }
 
   canAfford(cost: number): boolean {
     return cost <= this.money;
@@ -45,12 +61,14 @@ export class Finance {
   /** Records a cost (a negative amount records a refund). */
   spend(key: Exclude<LedgerKey, 'income'>, amount: number): void {
     this.money -= amount;
+    this.totalProfit -= amount;
     this.thisMonth[key] += amount;
     this.thisYear[key] += amount;
   }
 
   earn(amount: number): void {
     this.money += amount;
+    this.totalProfit += amount;
     this.thisMonth.income += amount;
     this.thisYear.income += amount;
   }
@@ -71,7 +89,7 @@ export class Finance {
 
   /** Monthly interest on the loan. */
   chargeInterest(): void {
-    if (this.loan > 0) this.spend('interest', Math.round((this.loan * economy.interestRate) / 12));
+    if (this.loan > 0) this.spend('interest', Math.round((this.loan * this.interestRate) / 12));
   }
 
   /** Starts a new month (and a new year when `newYear`). */

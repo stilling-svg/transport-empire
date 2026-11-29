@@ -1,9 +1,11 @@
 /** Map settings in the page address, so a shared link shows the same map. */
 import {
+  DIFFICULTIES,
   MAP_DIMENSIONS,
   MIX_KEYS,
   PRESETS,
   completeSettings,
+  type Difficulty,
   type MapSettings,
   type MapSize,
   type PresetId,
@@ -41,6 +43,7 @@ export function writeSettings(params: URLSearchParams, seed: string, s: MapSetti
   params.set('map', s.preset);
   if (s.preset === 'custom') params.set('mix', encodeMix(s.mix));
   else params.delete('mix');
+  params.set('level', s.difficulty);
 }
 
 /** Settings from an address, or null when it has no seed (then the setup screen is shown). */
@@ -51,6 +54,7 @@ export function readSettings(params: URLSearchParams): { seed: string; settings:
   const towns = params.get('towns');
   const map = params.get('map');
   const mix = decodeMix(params.get('mix') ?? '');
+  const level = params.get('level');
   const preset: PresetId | undefined =
     map && (map in PRESETS || map === 'custom') ? (map as PresetId) : undefined;
   return {
@@ -60,6 +64,7 @@ export function readSettings(params: URLSearchParams): { seed: string; settings:
       towns: towns === 'few' || towns === 'normal' || towns === 'many' ? (towns as TownAmount) : undefined,
       preset: preset === 'custom' && !mix ? 'temperate' : preset,
       mix: preset === 'custom' && mix ? mix : undefined,
+      difficulty: level && (DIFFICULTIES as readonly string[]).includes(level) ? (level as Difficulty) : undefined,
     }),
   };
 }

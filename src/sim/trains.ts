@@ -14,11 +14,20 @@ import { TICKS_PER_DAY, dirBetween } from './constants.ts';
 import { loadMore, unloadAndLoad } from './economy.ts';
 import { SERVICE_TICKS, needsService, servicedReliability } from './events.ts';
 import { findPathToAny } from './pathfinding.ts';
-import type { Vehicle } from './types.ts';
+import type { LocoId, Vehicle } from './types.ts';
 import type { World } from './world.ts';
 
 const T = vehicleData.trains;
-export const LOCOMOTIVE = T.locomotives.kestrel;
+export interface LocoInfo {
+  name: string;
+  speedKmh: number;
+  price: number;
+  runningCost: number;
+  fromYear: number;
+}
+export const LOCOS = T.locomotives as Record<LocoId, LocoInfo>;
+export const LOCO_IDS = Object.keys(LOCOS) as LocoId[];
+export const LOCOMOTIVE = LOCOS.kestrel;
 export type WagonType = keyof typeof T.wagons;
 export const WAGONS = T.wagons as Record<WagonType, { name: string; capacity: number; price: number; runningCost: number; cargo: CargoId[] }>;
 export const MAX_WAGONS = T.maxStationLength * T.carsPerTile - 1;
@@ -36,19 +45,18 @@ export function trainLength(wagons: number): number {
   return Math.ceil((1 + wagons) / T.carsPerTile);
 }
 
-export function trainPrice(cargo: CargoId, wagons: number): number {
-  return LOCOMOTIVE.price + wagons * WAGONS[wagonTypeFor(cargo)].price;
+export function trainPrice(cargo: CargoId, wagons: number, loco: LocoId = 'kestrel'): number {
+  return LOCOS[loco].price + wagons * WAGONS[wagonTypeFor(cargo)].price;
 }
 
 export function trainRunningCost(v: Vehicle): number {
-  return LOCOMOTIVE.runningCost + v.wagons * WAGONS[wagonTypeFor(v.cargo)].runningCost;
+  return LOCOS[v.loco].runningCost + v.wagons * WAGONS[wagonTypeFor(v.cargo)].runningCost;
 }
 
 export function trainCapacity(cargo: CargoId, wagons: number): number {
   return wagons * WAGONS[wagonTypeFor(cargo)].capacity;
 }
 
-const TILES_PER_DAY = LOCOMOTIVE.speedKmh * vehicleData.kmhToTilesPerDay;
 
 // ---------------------------------------------------------------------------
 // Reservations
@@ -304,7 +312,8 @@ export function updateTrain(world: World, v: Vehicle): void {
       // Wait at a level crossing until the road vehicle on it has left.
       if (world.roads[next] !== 0 && v.progress > 0.4 && roadVehicleOn(world, next)) return;
       const uphill = world.map.heights[next]! > world.map.heights[v.tile]!;
-      v.progress += (TILES_PER_DAY * (uphill ? T.uphillSpeedFactor : 1)) / TICKS_PER_DAY;
+      const tilesPerDay = LOCOS[v.loco].speedKmh * vehicleData.kmhToTilesPerDay;
+      v.progress += (tilesPerDay * (uphill ? T.uphillSpeedFactor : 1)) / TICKS_PER_DAY;
       const length = trainLength(v.wagons);
       while (v.progress >= 1) {
         v.progress -= 1;

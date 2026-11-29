@@ -12,7 +12,8 @@ regelsæt, så opdateres dette dokument først.
 - **Kerne-loop:** Spilleren aflæser kortet, bygger forbindelser, sætter køretøjer
   ind og tjener penge. Byer og industrier vokser af det, og pengene bruges til at
   udvide netværket.
-- **Et spil varer** 30–90 minutter afhængigt af mål og hastighed.
+- **Et spil varer** 30 spilår (1930–1960): ca. 3 timer ved 1x, 45 minutter ved 4x.
+  Man kan spille videre bagefter.
 - **Spilstart:** år 1930. Nye køretøjer bliver tilgængelige med tiden.
 - **Tid:** 1 spildag = 1 sekund ved 1x. 1 år ≈ 6 minutter ved 1x.
 
@@ -26,7 +27,7 @@ startskærmen. Et delt link med seed starter direkte på det kort.
 | Korttype | 🌳 Tempereret · 🏜 Ørken · 🌴 Jungle · 🏔 Bjerge · 🏝 Øer · ✏️ Custom | Tempereret |
 | Terræn i % (skydere) | Vand, bjerge, skov, jungle, ørken; græs er resten | efter korttype |
 | Kortstørrelse | Small 64x64 · Medium 128x128 · Large 256x256 | Medium |
-| Sværhedsgrad | Easy · Normal · Hard (kommer i milepæl 5) | Normal |
+| Sværhedsgrad | Easy · Normal · Hard · Sandbox (fri, uden mål) | Normal |
 | Antal byer | Few · Normal · Many | Normal |
 | Seed | Tilfældigt (🎲) eller indtastet | Tilfældigt |
 
@@ -128,6 +129,17 @@ En by vokser hurtigere, når den
 
 Byer bygger nye huse og veje automatisk. De river aldrig spillerens anlæg ned.
 
+**Sådan vokser en by (milepæl 5, tal i `src/data/towns.json`):**
+- Hver måned vokser indbyggertallet 0,05 %, plus 0,25 %, hvis byens passagerer
+  eller post blev hentet sidste måned, plus 0,15 % for fødevarer og 0,15 % for
+  planker leveret sidste måned (højst 0,6 % om måneden).
+- Der bor ca. 50 personer pr. hus, højst 100. Byen bygger op til 2 nye huse om
+  måneden ved siden af sine gader, så tæt på centrum som muligt. Er der ikke
+  plads, forlænger den en gade udad i et gitter med en gade for hvert 3. felt.
+- Byer bygger kun på fri jord (ikke klipper, landbrugsjord, vand eller noget,
+  spilleren ejer) og højst 10 felter fra centrum.
+- Byens panel viser indbyggertal, vækst og hvad byen mangler.
+
 ## 5. Transport
 
 ### 5.1 Infrastruktur
@@ -148,6 +160,9 @@ inden for sit opland.
 postvogne); læssepladser tager gods (lastbiler). Gods har ingen bestemt
 destination: det betales ved ethvert stop, hvor varen modtages. Industrier og
 byer lægger kun gods ved stop, som et køretøj med den vare har i sin rute.
+
+**Spor og huse:** spor river aldrig huse ned. Et spor kan krydse byens gader,
+men ikke køre gennem husene.
 
 **Overkørsler:** spor må køre lige hen over en vej, også over byernes gader,
 gadeender, sving og kryds, så længe sporet krydser vejen og ikke kører langs den.
@@ -183,6 +198,9 @@ ud fra enden af en perron.
 | Lukket godsvogn | Vogn | 1930 | 25 t fødevarer/planker | – | $7.000 | $400 |
 
 Elektriske lokomotiver kører på almindelige spor i MVP (ingen elektrificering).
+Årstallene er historiske: inden fristen i 1960 kommer kun Falcon (1955). Metro
+Coach og Swift kommer, hvis man spiller videre. Der kommer en nyhed, når et nyt
+køretøj kan købes, og man vælger lokomotiv, når der er flere at vælge imellem.
 
 **Tog (milepæl 4):** et tog er ét lokomotiv plus 1–11 vogne, som alle kører med
 samme vare. Toget fylder 1 felt pr. 2 vogne (lokomotivet medregnet) og skal
@@ -224,6 +242,7 @@ betaling = basistakst × mængde × afstand × tidsfaktor × tilskud × sværhed
   med høj følsomhed rammer gulvet på 0,25 efter 3 × grænsen, varer med lav
   følsomhed efter 6 × grænsen.
 - **tilskud** = 1,0 normalt, 1,5 eller 2,0 på en aktiv tilskudsrute.
+- **sværhedsmultiplikator** = 1,25 / 1,0 / 0,8 (Easy / Normal / Hard).
 - **betalingsfaktor** = 0,3 (balancetal i `src/data/economy.json`), så en lastbil- eller
   busrute tjener sig hjem på 1–5 år.
 
@@ -245,11 +264,18 @@ Lån optages og tilbagebetales i trin af $10.000.
 
 ### 6.4 Tilskud og omdømme
 - Hver 3. spilmåned (i gennemsnit) udlover en by eller industri et tilskud på en
-  bestemt rute (vare A → B). Tilbuddet gælder i 1 år.
-- Den, der først leverer på ruten, får ×1,5 i 2 år (×2,0 på Easy).
-- Hver by har et omdømme (0–100) over for spilleren. Fældning af skov nær byen og
-  nedrivning af huse sænker omdømmet. God betjening hæver det.
-  Under 20 må spilleren ikke bygge stationer i byen.
+  bestemt rute (vare A → B, 15–60 felter). Tilbuddet gælder i 1 år. Der er højst
+  4 åbne tilbud ad gangen.
+- Den, der først leverer på ruten, får ×1,5 i 2 år (×2,0 på Easy). Det gælder
+  leverancer, hvor godset er hentet ved en station med A i oplandet og afleveres
+  ved en station med B i oplandet.
+- Tilbud og vundne tilskud står i nyhederne og i panelet 🏆, hvor ruten kan vises
+  på kortet.
+- Hver by har et omdømme (0–100) over for spilleren, startende på 50. Hver måned
+  med betjening (passagerer/post hentet eller fødevarer/planker leveret) giver +2.
+  Uden betjening glider det 1 point om måneden tilbage mod 50. Hvert skovfelt, der
+  fældes inden for 10 felter af byens centrum, giver −3.
+  Under 20 må spilleren ikke bygge stationer eller stop med byen i oplandet.
 
 ## 7. Mål, sejr og nederlag
 
@@ -258,14 +284,24 @@ Lån optages og tilbagebetales i trin af $10.000.
 
 | Sværhedsgrad | Mål | Frist |
 | --- | --- | --- |
-| Easy | $1.000.000 | 1945 |
-| Normal | $2.000.000 | 1945 |
-| Hard | $3.000.000 | 1945 |
+| Easy | $1.000.000 | 1. jan. 1960 |
+| Normal | $2.000.000 | 1. jan. 1960 |
+| Hard | $3.000.000 | 1. jan. 1960 |
+
+Fortjenesten er alle indtægter minus alle udgifter siden start (byggeri og nye
+køretøjer tæller som udgifter). Målene er kalibreret med en simpel bot, der kun
+bygger godsbaner: den når Normal på 46 af 50 kort, Easy på næsten alle og Hard
+på omkring hvert fjerde. Top-baren viser fremskridtet (🎯 41 %), og et tryk viser
+detaljerne.
 
 - **Sejr:** målet er nået. Spilleren kan vælge at spille videre i fri tilstand.
+- **Tiden er gået:** er målet ikke nået 1. januar 1960, kan spilleren vælge at
+  spille videre uden mål eller starte et nyt spil.
 - **Nederlag (konkurs):** kassebeholdningen er negativ, og lånet er maksimalt.
   Spilleren advares efter 1 og 3 måneder. Efter 6 måneder i træk er spillet tabt.
-- **Fri sandkasse:** samme regler, men uden mål og frist.
+- **Fri sandkasse:** samme regler og penge som Normal, men uden mål og frist.
+- Når sejr, tid eller konkurs indtræffer, sættes spillet på pause, og et vindue
+  forklarer, hvad der er sket. Ved konkurs stopper spillet, men kortet kan ses.
 
 ## 8. Styring og UI (touch først)
 
@@ -338,6 +374,8 @@ overskrifter om året (ca. hvert 2. minut ved 1x).
 ### 12.2 Industrier lever
 - Produktion kan stige (12 % chance pr. måned, ×1,25, op til 4× start) ved god betjening og falder (×0,8, ned
   til ¼) ved dårlig betjening. Ubetjente industrier får lov at være i fred.
+- En industri tæller som betjent, når der hentes gods fra den, eller når den får
+  leveret gods (fabrikker og kraftværker).
 - En industri, der har været helt ubetjent i 36 måneder, kan (1,5 % pr. måned)
   varsle lukning om 3 måneder. Der går mindst 8 måneder mellem to varsler. Begynder spilleren at betjene den, aflyses lukningen.
   Den sidste industri af en slags lukker aldrig.

@@ -79,12 +79,17 @@ export function normalizeMix(input: TerrainMix, changed?: MixKey): TerrainMix {
   return mix;
 }
 
+/** Game difficulty (GDD 6.3 and 7); the map generator ignores it. */
+export type Difficulty = 'easy' | 'normal' | 'hard' | 'sandbox';
+export const DIFFICULTIES: readonly Difficulty[] = ['easy', 'normal', 'hard', 'sandbox'];
+
 export interface MapSettings {
   size: MapSize;
   towns: TownAmount;
   /** Which ready-made map type the mix came from ('custom' when edited). */
   preset: PresetId;
   mix: TerrainMix;
+  difficulty: Difficulty;
 }
 
 export const DEFAULT_SETTINGS: MapSettings = {
@@ -92,6 +97,7 @@ export const DEFAULT_SETTINGS: MapSettings = {
   towns: 'normal',
   preset: 'temperate',
   mix: { ...PRESETS.temperate },
+  difficulty: 'normal',
 };
 
 /** Fills in missing settings; a preset without a mix uses the preset's mix. */
@@ -103,6 +109,7 @@ export function completeSettings(partial: Partial<MapSettings> = {}): MapSetting
     towns: partial.towns ?? DEFAULT_SETTINGS.towns,
     preset,
     mix: normalizeMix(mix),
+    difficulty: partial.difficulty ?? DEFAULT_SETTINGS.difficulty,
   };
 }
 

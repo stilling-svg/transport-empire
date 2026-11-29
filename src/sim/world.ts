@@ -7,15 +7,20 @@ import economy from '../data/economy.json' with { type: 'json' };
 import events from '../data/events.json' with { type: 'json' };
 import { Rng } from '../mapgen/rng.ts';
 import { Occupant, Terrain, WaterKind, type GameMap } from '../mapgen/types.ts';
-import { monthIndex } from './calendar.ts';
+import { dateOf, monthIndex } from './calendar.ts';
 import type { CargoId, StopKind } from './cargo.ts';
 import { DIRS, RoadOwner, TICKS_PER_DAY, dirBetween } from './constants.ts';
 import { industryInfo, newIndustryStats, produceDaily, stopCatchment } from './economy.ts';
 import { DEPOT_CAPACITY, dailyVehicleEvents, monthlyEvents } from './events.ts';
 import { Finance } from './finance.ts';
+import { monthlySubsidies, type Subsidy } from './subsidies.ts';
+import { MIN_REPUTATION_FOR_STATIONS, monthlyTowns, newTownStats, treesFelled, type TownStats } from './towns.ts';
+import { checkGame, difficultyRules, type DifficultyRules, type GameEvent, type GameStatus } from './rules.ts';
 import { planRail, planStation, stationNeighbours, type StationPlan } from './rails.ts';
 import { buildTownRoads, isStraightRoad, planRoad, type RoadPlan } from './roads.ts';
 import {
+  LOCOS,
+  LOCO_IDS,
   MAX_WAGONS,
   WAGONS,
   applyWagonChange,
@@ -30,7 +35,7 @@ import {
   updateTrain,
   wagonTypeFor,
 } from './trains.ts';
-import type { Depot, IndustryStats, Modifiers, ModelId, NewsItem, NewsKind, Order, Stop, Vehicle } from './types.ts';
+import type { Depot, IndustryStats, LocoId, Modifiers, ModelId, NewsItem, NewsKind, Order, Stop, Vehicle } from './types.ts';
 import {
   MODELS,
   buildOccupancy,
@@ -78,9 +83,22 @@ export class World {
   readonly stops = new Map<number, Stop>();
   readonly depots = new Map<number, Depot>();
   readonly vehicles: Vehicle[] = [];
-  readonly finance = new Finance();
+  readonly finance: Finance;
+  /** Money terms, payment and goal for the chosen difficulty. */
+  readonly rules: DifficultyRules;
+  status: GameStatus = 'playing';
+  /** Months in a row with no money and no more loans (bankruptcy, GDD 7). */
+  brokeMonths = 0;
+  /** Results the UI has not shown yet (oldest first). */
+  readonly gameEvents: GameEvent[] = [];
   readonly industryStats: IndustryStats[];
   readonly townCarry: Array<{ passengers: number; mail: number }>;
+  readonly townStats: TownStats[];
+  /** Seeded randomness for town growth (separate, so events replay the same). */
+  readonly townRng: Rng;
+  readonly subsidies: Subsidy[] = [];
+  nextSubsidyId = 0;
+  readonly subsidyRng: Rng;
   /** Total amount delivered per cargo since the start (statistics and tests). */
   readonly delivered: Partial<Record<CargoId, number>> = {};
   /** Seeded source of all random events, so a seed replays the same way. */
@@ -106,6 +124,8 @@ export class World {
 
   constructor(map: GameMap) {
     this.map = map;
+    this.rules = difficultyRules(map.settings?.difficulty ?? 'normal');
+    this.finance = new Finance(this.rules);
     const n = map.width * map.height;
     this.roads = new Uint8Array(n);
     this.roadOwner = new Uint8Array(n);
@@ -117,6 +137,9 @@ export class World {
     this.initialIndustryCount = map.industries.length;
     this.eventRng = new Rng(`${map.usedSeed}#events`);
     this.townCarry = map.towns.map(() => ({ passengers: 0, mail: 0 }));
+    this.townStats = map.towns.map(() => newTownStats());
+    this.townRng = new Rng(`${map.usedSeed}#towns`);
+    this.subsidyRng = new Rng(`${map.usedSeed}#subsidies`);
     buildTownRoads(this);
   }
 
@@ -170,8 +193,10 @@ export class World {
     for (const s of this.industryStats) {
       s.producedLastMonth = s.producedThisMonth;
       s.transportedLastMonth = s.transportedThisMonth;
+      s.receivedLastMonth = s.receivedThisMonth;
       s.producedThisMonth = 0;
       s.transportedThisMonth = 0;
+      s.receivedThisMonth = 0;
     }
     if (newYear) {
       for (const v of this.vehicles) {
@@ -180,6 +205,70 @@ export class World {
       }
     }
     monthlyEvents(this);
+    if (newYear) this.announceNewVehicles();
+    monthlyTowns(this);
+    monthlySubsidies(this);
+    const result = checkGame(this);
+    if (result) this.gameEvents.push(result);
+  }
+
+  /**
+   * A town built on tile i: redraw it, and write the change into the undo
+   * snapshots so undoing a player action never removes town streets.
+   */
+  townChanged(i: number): void {
+    this.dirty.add(i);
+    for (const s of this.undoStack) {
+      s.roads[i] = this.roads[i]!;
+      s.roadOwner[i] = this.roadOwner[i]!;
+      s.terrain[i] = this.map.terrain[i]!;
+    }
+  }
+
+  /** Clears trees on a tile for building; felling near a town costs reputation. */
+  private clearForBuilding(i: number): void {
+    const t = this.map.terrain[i];
+    if (t === Terrain.Forest || t === Terrain.Jungle) treesFelled(this, i);
+    this.map.terrain[i] = Terrain.Grass;
+  }
+
+  /** A town near these tiles that refuses new stations, or null. */
+  private refusingTown(tiles: readonly number[], kind: StopKind): string | null {
+    const { towns } = stopCatchment(this.map, { kind, tiles } as Stop);
+    for (const id of towns) {
+      const rep = this.townStats[id]!.reputation;
+      if (rep < MIN_REPUTATION_FOR_STATIONS) {
+        return `${this.map.towns[id]!.name} refuses new stations (reputation ${Math.round(rep)})`;
+      }
+    }
+    return null;
+  }
+
+  /** The game year (1930 at the start). */
+  get year(): number {
+    return dateOf(this.day).year;
+  }
+
+  /** Whether a road vehicle model or locomotive can be bought this year. */
+  isAvailable(model: RoadModelId | LocoId): boolean {
+    const info = model in LOCOS ? LOCOS[model as LocoId] : MODELS[model as RoadModelId];
+    return this.year >= info.fromYear;
+  }
+
+  /** New Year: news about vehicles that can be bought from now on. */
+  private announceNewVehicles(): void {
+    const year = this.year;
+    for (const m of Object.keys(MODELS) as RoadModelId[]) {
+      if (MODELS[m].fromYear === year) this.addNews(`New vehicle: ${MODELS[m].name} is now for sale in road depots`, 'good');
+    }
+    for (const l of LOCO_IDS) {
+      if (LOCOS[l].fromYear === year) this.addNews(`New locomotive: ${LOCOS[l].name} (${LOCOS[l].speedKmh} km/h) is now for sale`, 'good');
+    }
+  }
+
+  /** After victory or time up: carry on without a goal (bankruptcy still applies). */
+  playOn(): void {
+    if (this.status === 'won' || this.status === 'timeUp') this.status = 'free';
   }
 
   addNews(text: string, kind: NewsKind, tile?: number, quiet = false): void {
@@ -252,7 +341,7 @@ export class World {
     }
     for (const t of plan.tiles) {
       // Building a road clears trees and fields.
-      if (this.map.water[t.index] === WaterKind.None) this.map.terrain[t.index] = Terrain.Grass;
+      if (this.map.water[t.index] === WaterKind.None) this.clearForBuilding(t.index);
       this.dirty.add(t.index);
     }
     this.finance.spend('construction', plan.cost);
@@ -275,7 +364,7 @@ export class World {
     }
     for (const t of plan.tiles) {
       if (this.map.water[t.index] === WaterKind.None && this.roads[t.index] === 0) {
-        this.map.terrain[t.index] = Terrain.Grass;
+        this.clearForBuilding(t.index);
       }
       this.dirty.add(t.index);
     }
@@ -295,6 +384,8 @@ export class World {
     const plan = planStation(this, tiles);
     if (!plan.ok) return { ok: false, cost: 0, reason: plan.reason };
     const cost = plan.cost;
+    const refused = this.refusingTown(tiles, 'rail');
+    if (refused) return { ok: false, cost: 0, reason: refused };
     if (!this.finance.canAfford(cost)) return { ok: false, cost, reason: NOT_ENOUGH_MONEY };
     const { width, height } = this.map;
     const join = stationNeighbours(width, height, tiles)
@@ -307,7 +398,7 @@ export class World {
       this.dirty.add(i);
     }
     for (const t of tiles) {
-      if (this.map.water[t] === WaterKind.None) this.map.terrain[t] = Terrain.Grass;
+      if (this.map.water[t] === WaterKind.None) this.clearForBuilding(t);
     }
     let stop: Stop;
     if (join !== undefined) {
@@ -449,6 +540,8 @@ export class World {
       return { ok: false, cost: 0, reason: 'Stops go on a straight piece of road or at the end of a road' };
     }
     const cost = kind === 'bus' ? costs.busStop : costs.truckStop;
+    const refused = this.refusingTown([i], kind);
+    if (refused) return { ok: false, cost: 0, reason: refused };
     if (!this.finance.canAfford(cost)) return { ok: false, cost, reason: NOT_ENOUGH_MONEY };
     this.saveUndo(cost);
     const id = this.nextStopId++;
@@ -501,7 +594,7 @@ export class World {
       const id = this.nextDepotId++;
       this.depots.set(id, { id, tile: i, kind });
       this.depotAt[i] = id;
-      map.terrain[i] = Terrain.Grass;
+      this.clearForBuilding(i);
       this.dirty.add(i);
       this.dirty.add(n);
       this.finance.spend('construction', price);
@@ -537,7 +630,7 @@ export class World {
   buyVehicle(depotId: number, model: RoadModelId = 'bus', cargo?: CargoId): Vehicle | null {
     const depot = this.depots.get(depotId);
     const info = MODELS[model];
-    if (!depot || this.buyProblem(depotId, model)) return null;
+    if (!depot || !this.isAvailable(model) || this.buyProblem(depotId, model)) return null;
     const carried = cargo && info.cargo.includes(cargo) ? cargo : info.cargo[0]!;
     const id = this.nextVehicleId++;
     const sameKind = this.vehicles.filter((v) => v.model === model).length;
@@ -545,6 +638,7 @@ export class World {
       id,
       name: `${info.name} ${sameKind + 1}`,
       model,
+      loco: 'kestrel',
       cargo: carried,
       capacity: info.capacity,
       depotId,
@@ -584,17 +678,18 @@ export class World {
   }
 
   /** Buys a train: a Kestrel locomotive and `wagons` wagons for one cargo. */
-  buyTrain(depotId: number, cargo: CargoId, wagons: number): Vehicle | null {
+  buyTrain(depotId: number, cargo: CargoId, wagons: number, loco: LocoId = 'kestrel'): Vehicle | null {
     const depot = this.depots.get(depotId);
     const n = Math.max(1, Math.min(MAX_WAGONS, Math.round(wagons)));
-    const price = trainPrice(cargo, n);
-    if (!depot || this.buyProblem(depotId, 'train', price)) return null;
+    const price = trainPrice(cargo, n, loco);
+    if (!depot || !this.isAvailable(loco) || this.buyProblem(depotId, 'train', price)) return null;
     const id = this.nextVehicleId++;
     const sameKind = this.vehicles.filter((v) => v.model === 'train').length;
     const v: Vehicle = {
       id,
       name: `Train ${sameKind + 1}`,
       model: 'train',
+      loco,
       cargo,
       capacity: trainCapacity(cargo, n),
       depotId,
@@ -670,7 +765,7 @@ export class World {
   /** A short description of a train: "Kestrel + 4 open wagons". */
   trainDescription(v: Vehicle): string {
     const w = WAGONS[wagonTypeFor(v.cargo)];
-    return `Kestrel + ${v.wagons} × ${w.name.toLowerCase()}`;
+    return `${LOCOS[v.loco].name} + ${v.wagons} × ${w.name.toLowerCase()}`;
   }
 
   /** Buys a bus (shorthand used by tests). */

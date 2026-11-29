@@ -120,18 +120,22 @@ Færdig når:
 - [x] Simulationen klarer 200 køretøjer i alt på et medium-kort (test)
 - [ ] Ejeren har prøvet spor, banegård, togdepot og tog på iPhone (60 fps)
 
-## Milepæl 5 – Byvækst, tilskud, mål og konkurs ⬜
+## Milepæl 5 – Byvækst, tilskud, mål og konkurs 🟨 (venter på test på iPhone)
 **Mål:** Et komplet spil, som kan vindes og tabes.
 
 Indhold:
-- Byvækst (GDD 4.3) og produktionsændringer (GDD 4.2).
-- Tilskud og omdømme (GDD 6.4).
-- Sværhedsgrader, mål, sejr og konkurs (GDD 7).
-- Nye køretøjer låses op med årstallet.
+- Sværhedsgrad på startskærmen: Easy, Normal, Hard og Sandbox (GDD 6.3).
+- Mål 1/2/3 mio. i fortjeneste inden 1960 (30 år), fremskridt i top-baren,
+  sejr, "tiden er gået" og konkurs med vinduer. Man kan spille videre (GDD 7).
+- Byvækst med nye huse og gader i et gitter. Byerne bygger aldrig på spillerens anlæg (GDD 4.3).
+- Tilskud med panel 🏆 og omdømme pr. by (GDD 6.4).
+- Nye køretøjer efter historiske årstal: Falcon 1955, Metro Coach 1965, Swift 1975.
+- Produktionsændringer fandtes allerede fra milepæl 3½. Fabrikker og kraftværker,
+  der får leveret gods, tæller nu som betjente, så de ikke lukker.
 
 Færdig når:
-- [ ] En bot-spiller kan nå målet på Normal på de fleste seeds (test på 50 seeds)
-- [ ] Konkurs og sejr udløses korrekt (test)
+- [x] En bot-spiller kan nå målet på Normal på de fleste seeds (46 af 50 kort, test)
+- [x] Konkurs og sejr udløses korrekt (test)
 - [ ] Ejeren har spillet et helt spil igennem og givet feedback
 
 ## Milepæl 6 – UI, gem/indlæs og tutorial ⬜

@@ -24,7 +24,9 @@ export interface Depot {
   kind: 'road' | 'rail';
 }
 
-export type ModelId = 'bus' | 'van' | 'truck' | 'train';
+export type ModelId = 'bus' | 'van' | 'truck' | 'coach' | 'train';
+/** Locomotive models (GDD 5.2). */
+export type LocoId = 'kestrel' | 'falcon' | 'swift';
 
 export interface Order {
   stopId: number;
@@ -78,6 +80,8 @@ export interface Vehicle {
   serviceRequested: boolean;
   /** Trains: number of wagons behind the locomotive. 0 for road vehicles. */
   wagons: number;
+  /** Trains: the locomotive (road vehicles: 'kestrel', unused). */
+  loco: LocoId;
   /** Trains: wagon count to switch to at the next depot visit (= wagons when nothing is pending). */
   pendingWagons: number;
   /** Trains: tiles behind the head, nearest first (the rest of the train). */
@@ -97,6 +101,9 @@ export interface IndustryStats {
   transportedThisMonth: number;
   producedLastMonth: number;
   transportedLastMonth: number;
+  /** Cargo delivered to the industry (factories and power stations). */
+  receivedThisMonth: number;
+  receivedLastMonth: number;
   /** Current monthly production (sources only); changes over time. */
   production: number;
   /** Months in a row with nothing transported. */

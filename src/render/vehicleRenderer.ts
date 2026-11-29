@@ -120,6 +120,7 @@ export class VehicleRenderer {
 /** Screen position of a bus: between two tile centres, shifted into the right-hand lane. */
 function drawVehicle(g: Graphics, v: Vehicle): void {
   if (v.model === 'bus') drawBlock(g, 0, 0, 6, 3, 6, BUS_BODY, BUS_ROOF);
+  else if (v.model === 'coach') drawBlock(g, 0, 0, 7.5, 3.5, 7, BUS_BODY, 0xffffff);
   else if (v.model === 'van') drawBlock(g, 0, 0, 5, 2.5, 5, VAN_BODY, shadeFor(VAN_BODY, 1.3));
   else {
     // Truck: grey cab plus a load box in the colour of its cargo.
