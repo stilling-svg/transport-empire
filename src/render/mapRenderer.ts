@@ -32,6 +32,9 @@ import {
   TREE_COLOR,
   TRUCK_STOP_COLOR,
   WATER_COLORS,
+  CACTUS_COLOR,
+  PALM_COLOR,
+  SNOW_COLOR,
   industryColor,
   industryName,
 } from './palette.ts';
@@ -218,10 +221,14 @@ export class MapRenderer {
     const hw = TILE_W / 2;
     const hh = TILE_H / 2;
 
+    // Mountain tops are covered in snow.
+    const snowy = terrain === Terrain.Rock && map.maxHeight >= 10 && h >= map.maxHeight - 2;
     let top =
       water !== WaterKind.None
         ? WATER_COLORS[water]!
-        : shade(TERRAIN_COLORS[terrain]!, 0.92 + h * 0.018);
+        : snowy
+          ? SNOW_COLOR
+          : shade(TERRAIN_COLORS[terrain]!, 0.92 + Math.min(h, 8) * 0.018);
     // Subtle checker variation so flat areas read as tiles.
     if ((x + y) % 2 === 0) top = shade(top, 1.03);
 
@@ -281,6 +288,34 @@ export class MapRenderer {
         const cx = px + ox;
         const cy = py + hh + oy;
         g.poly([cx, cy - 11, cx + 4, cy, cx - 4, cy]).fill(shade(TREE_COLOR, 0.9 + (t % 2) * 0.2));
+      }
+    }
+
+    if (terrain === Terrain.Jungle && map.occupant[i] === Occupant.None) {
+      // Dense jungle: several round, dark crowns.
+      const r = tileHash(x, y);
+      for (let t = 0; t < 4; t++) {
+        const ox = (((r >>> (t * 4)) & 15) - 7.5) * 1.0;
+        const oy = (((r >>> (t * 4 + 2)) & 7) - 3.5) * 0.9;
+        const cx = px + ox;
+        const cy = py + hh + oy;
+        g.rect(cx - 0.6, cy - 6, 1.2, 6).fill(0x5a3d22);
+        g.poly([cx - 5, cy - 7, cx, cy - 11, cx + 5, cy - 7, cx, cy - 4]).fill(shade(PALM_COLOR, 0.9 + (t % 2) * 0.25));
+      }
+    }
+
+    if (terrain === Terrain.Desert && map.occupant[i] === Occupant.None) {
+      const r = tileHash(x, y);
+      if (r % 5 === 0) {
+        // A lonely cactus.
+        const cx = px + ((r >>> 4) % 9) - 4;
+        const cy = py + hh + ((r >>> 8) % 5) - 2;
+        g.rect(cx - 1, cy - 8, 2, 8).fill(CACTUS_COLOR);
+        g.rect(cx - 4, cy - 6, 3, 1.5).fill(CACTUS_COLOR);
+        g.rect(cx - 4, cy - 8, 1.5, 3).fill(CACTUS_COLOR);
+      } else if (r % 3 === 0) {
+        // Ripples in the sand.
+        g.moveTo(px - 6, py + hh - 1).lineTo(px + 2, py + hh + 3).stroke({ width: 1, color: shade(top, 0.9) });
       }
     }
 

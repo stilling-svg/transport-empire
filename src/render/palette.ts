@@ -15,7 +15,13 @@ export const TERRAIN_COLORS: Record<number, number> = {
   [Terrain.Forest]: 0x4f8a3c,
   [Terrain.Rock]: 0x8e8b86,
   [Terrain.Water]: 0x2f6fa8,
+  [Terrain.Desert]: 0xdcc58a,
+  [Terrain.Jungle]: 0x2f7a35,
 };
+
+export const SNOW_COLOR = 0xeef3f6;
+export const CACTUS_COLOR = 0x5c8a3a;
+export const PALM_COLOR = 0x1d5a26;
 
 export const WATER_COLORS: Record<number, number> = {
   [WaterKind.Sea]: 0x2a62a0,

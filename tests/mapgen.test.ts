@@ -3,11 +3,16 @@ import { generateMap } from '../src/mapgen/generator.ts';
 import { Rng } from '../src/mapgen/rng.ts';
 import {
   MAP_DIMENSIONS,
+  PRESETS,
+  Terrain,
+  completeSettings,
+  normalizeMix,
+  type GameMap,
   type MapSettings,
   type MapSize,
-  type Relief,
+  type PresetId,
+  type TerrainMix,
   type TownAmount,
-  type WaterAmount,
 } from '../src/mapgen/types.ts';
 import { validateMap } from '../src/mapgen/validate.ts';
 
@@ -18,12 +23,28 @@ const SIZES: MapSize[] = ['small', 'medium', 'large'];
  * reporting progress, so the long tests hand control back now and then.
  */
 const breather = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
-const settingsFor = (size: MapSize): MapSettings => ({
-  size,
-  water: 'medium',
-  relief: 'hilly',
-  towns: 'normal',
-});
+const settingsFor = (size: MapSize): MapSettings => completeSettings({ size, towns: 'normal' });
+
+/** Measured terrain shares of a map in %. */
+function shares(map: GameMap): TerrainMix {
+  const n = map.terrain.length;
+  const c = { water: 0, mountains: 0, forest: 0, jungle: 0, desert: 0 };
+  for (let i = 0; i < n; i++) {
+    const t = map.terrain[i];
+    if (map.water[i]) c.water++;
+    else if (t === Terrain.Rock) c.mountains++;
+    else if (t === Terrain.Forest) c.forest++;
+    else if (t === Terrain.Jungle) c.jungle++;
+    else if (t === Terrain.Desert) c.desert++;
+  }
+  return {
+    water: (c.water / n) * 100,
+    mountains: (c.mountains / n) * 100,
+    forest: (c.forest / n) * 100,
+    jungle: (c.jungle / n) * 100,
+    desert: (c.desert / n) * 100,
+  };
+}
 
 describe('Rng', () => {
   it('is deterministic for the same seed', () => {
@@ -92,24 +113,59 @@ describe('generateMap', () => {
     });
   }
 
-  it('generates valid maps for every combination of settings', async () => {
-    const waters: WaterAmount[] = ['low', 'medium', 'high'];
-    const reliefs: Relief[] = ['flat', 'hilly', 'mountainous'];
+  it('generates valid maps for every map type, size and number of towns', async () => {
     const towns: TownAmount[] = ['few', 'normal', 'many'];
     for (const size of SIZES) {
-      for (const water of waters) {
-        for (const relief of reliefs) {
-          for (const town of towns) {
-            const seeds = size === 'large' ? 2 : 5;
-            await breather();
-            for (let s = 0; s < seeds; s++) {
-              const map = generateMap(`combo-${s}`, { size, water, relief, towns: town });
-              expect(validateMap(map)).toEqual([]);
-            }
+      for (const preset of Object.keys(PRESETS) as Exclude<PresetId, 'custom'>[]) {
+        for (const town of towns) {
+          await breather();
+          const seeds = size === 'large' ? 2 : 6;
+          for (let s = 0; s < seeds; s++) {
+            const map = generateMap(`combo-${s}`, { size, preset, towns: town });
+            expect(validateMap(map), `${size} ${preset} ${town} ${s}`).toEqual([]);
           }
         }
       }
     }
+  });
+
+  it('generates valid maps for random terrain mixes', async () => {
+    const rng = new Rng('random-mixes');
+    for (let s = 0; s < 150; s++) {
+      if (s % 10 === 0) await breather();
+      const mix = normalizeMix({
+        water: rng.int(0, 60),
+        mountains: rng.int(0, 70),
+        forest: rng.int(0, 60),
+        jungle: rng.int(0, 70),
+        desert: rng.int(0, 85),
+      });
+      const size = (['small', 'medium'] as const)[s % 2]!;
+      const map = generateMap(`mix-${s}`, { size, mix });
+      expect(validateMap(map), JSON.stringify(mix)).toEqual([]);
+    }
+  });
+
+  it('roughly matches the chosen terrain shares', () => {
+    for (const preset of Object.keys(PRESETS) as Exclude<PresetId, 'custom'>[]) {
+      const target = PRESETS[preset];
+      const got = shares(generateMap('shares', { size: 'medium', preset }));
+      // Lakes and rivers add a little water; everything else is close.
+      expect(got.water, `${preset} water`).toBeGreaterThanOrEqual(target.water - 3);
+      expect(got.water, `${preset} water`).toBeLessThanOrEqual(target.water + 12);
+      for (const k of ['mountains', 'forest', 'jungle', 'desert'] as const) {
+        expect(Math.abs(got[k] - target[k]), `${preset} ${k}`).toBeLessThanOrEqual(6);
+      }
+    }
+  });
+
+  it('keeps sliders within the limits', () => {
+    const m = normalizeMix({ water: 90, mountains: 50, forest: 40, jungle: 0, desert: 0 }, 'water');
+    expect(m.water).toBe(60);
+    expect(m.water + m.mountains + m.forest + m.jungle + m.desert).toBeLessThanOrEqual(85);
+    const d = normalizeMix({ water: 20, mountains: 20, forest: 20, jungle: 20, desert: 80 }, 'desert');
+    expect(d.desert).toBe(80);
+    expect(d.water + d.mountains + d.forest + d.jungle + d.desert).toBeLessThanOrEqual(85);
   });
 
   it('generates a large map in under 3 seconds', () => {

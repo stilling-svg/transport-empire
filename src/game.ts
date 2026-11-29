@@ -32,8 +32,10 @@ const TERRAIN_NAMES: Record<number, string> = {
   [Terrain.Rough]: 'Rough land',
   [Terrain.Farmland]: 'Farmland',
   [Terrain.Forest]: 'Forest',
-  [Terrain.Rock]: 'Rocks',
+  [Terrain.Rock]: 'Mountains / rocks',
   [Terrain.Water]: 'Water',
+  [Terrain.Desert]: 'Desert',
+  [Terrain.Jungle]: 'Jungle',
 };
 const WATER_NAMES: Record<number, string> = {
   [WaterKind.Sea]: 'Sea',

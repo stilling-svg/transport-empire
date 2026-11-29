@@ -10,8 +10,8 @@ import { fbm, createNoise2D } from './noise.ts';
 import { generateTownNames } from './names.ts';
 import { Rng } from './rng.ts';
 import {
-  DEFAULT_SETTINGS,
   MAP_DIMENSIONS,
+  completeSettings,
   Occupant,
   Terrain,
   WaterKind,
@@ -26,7 +26,8 @@ import { validateMap } from './validate.ts';
 
 export class MapGenerationError extends Error {}
 
-export function generateMap(seed: string, settings: MapSettings = DEFAULT_SETTINGS): GameMap {
+export function generateMap(seed: string, partial: Partial<MapSettings> = {}): GameMap {
+  const settings = completeSettings(partial);
   const maxAttempts = cfg.maxAttempts;
   let lastErrors: string[] = [];
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -50,13 +51,14 @@ function buildMap(seed: string, usedSeed: string, settings: MapSettings, seaRela
   const height = width;
   const n = width * height;
   const rng = new Rng(usedSeed);
-  const maxHeight = cfg.maxHeight[settings.relief];
+  const { mix } = settings;
+  const maxHeight = mix.mountains > 0 ? cfg.mountainMaxHeight : cfg.lowlandMaxHeight;
 
   const map: GameMap = {
     seed,
     usedSeed,
     attempts: 1,
-    settings: { ...settings },
+    settings: { ...settings, mix: { ...settings.mix } },
     width,
     height,
     maxHeight,
@@ -72,10 +74,12 @@ function buildMap(seed: string, usedSeed: string, settings: MapSettings, seaRela
   const elevationNoise = createNoise2D(rng);
   const forestNoise = createNoise2D(rng);
   const roughNoise = createNoise2D(rng);
+  const moistureNoise = createNoise2D(rng);
 
-  generateHeights(map, rng, elevationNoise, seaRelax);
+  const mountains = generateHeights(map, rng, elevationNoise, seaRelax);
   fillDepressionsAndMakeLakes(map, rng);
-  classifyTerrain(map, forestNoise, roughNoise);
+  classifyTerrain(map, mountains, forestNoise, roughNoise, moistureNoise);
+  connectIslands(map);
 
   const { labels, sizes } = labelLandmasses(width, height, map.water);
   const mainLand = largestLabel(sizes);
@@ -88,13 +92,18 @@ function buildMap(seed: string, usedSeed: string, settings: MapSettings, seaRela
 // ---------------------------------------------------------------------------
 // Heights and sea
 
+/**
+ * Heights from noise. The lowest `water` % becomes sea (if it touches the map
+ * edge), the highest `mountains` % becomes mountains. Returns the mountain mask.
+ */
 function generateHeights(
   map: GameMap,
   rng: Rng,
   noise: ReturnType<typeof createNoise2D>,
   seaRelax: number,
-): void {
+): Uint8Array {
   const { width, height, maxHeight } = map;
+  const { mix } = map.settings;
   const n = width * height;
   const raw = new Float32Array(n);
   // Feature size scales a little with the map so small maps still get variety.
@@ -116,22 +125,28 @@ function generateHeights(
     }
   }
 
-  // Sea threshold = quantile so the sea share matches the setting.
-  const sorted = Float32Array.from(raw).sort();
-  const seaFraction = cfg.seaFraction[map.settings.water] * seaRelax;
-  const threshold = sorted[Math.min(n - 1, Math.floor(n * seaFraction))]!;
-  const top = sorted[n - 1]!;
-  const exponent = cfg.reliefExponent[map.settings.relief];
-
+  // Rank every tile by elevation; shares then become exact quantiles.
+  const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => raw[a]! - raw[b]! || a - b);
+  const seaCount = Math.min(n - 1, Math.floor((n * mix.water * seaRelax) / 100));
+  const landCount = n - seaCount;
+  const mountainCount = Math.min(Math.floor(landCount * 0.9), Math.floor((n * mix.mountains) / 100));
+  const lowCount = landCount - mountainCount;
+  const lowMax = cfg.lowlandMaxHeight;
+  const mountains = new Uint8Array(n);
   const below = new Uint8Array(n);
-  for (let i = 0; i < n; i++) {
-    const v = raw[i]!;
-    if (v < threshold) {
+
+  for (let r = 0; r < n; r++) {
+    const i = order[r]!;
+    if (r < seaCount) {
       below[i] = 1;
       map.heights[i] = 0;
+    } else if (r < seaCount + lowCount) {
+      const t = (r - seaCount) / Math.max(1, lowCount);
+      map.heights[i] = Math.min(lowMax, 1 + Math.floor(Math.pow(t, 1.3) * lowMax));
     } else {
-      const t = top > threshold ? (v - threshold) / (top - threshold) : 0;
-      map.heights[i] = Math.min(maxHeight, 1 + Math.floor(Math.pow(t, exponent) * maxHeight));
+      const t = (r - seaCount - lowCount) / Math.max(1, mountainCount);
+      mountains[i] = 1;
+      map.heights[i] = Math.min(maxHeight, lowMax + 1 + Math.floor(Math.pow(t, 0.8) * (maxHeight - lowMax)));
     }
   }
 
@@ -162,6 +177,7 @@ function generateHeights(
       }
     }
   }
+  return mountains;
 }
 
 // ---------------------------------------------------------------------------
@@ -255,8 +271,10 @@ function fillDepressionsAndMakeLakes(map: GameMap, rng: Rng): void {
 
 function carveRivers(map: GameMap, rng: Rng, downstream: Int32Array): void {
   const { width, maxHeight } = map;
-  const count = Math.round(cfg.rivers[map.settings.size] * cfg.riverWaterFactor[map.settings.water]);
-  const minSourceHeight = Math.ceil(maxHeight * 0.55);
+  // More water means more rivers; a dry desert map gets few.
+  const wet = Math.min(1.5, Math.max(0.3, (map.settings.mix.water + map.settings.mix.jungle / 2) / 22));
+  const count = Math.round(cfg.rivers[map.settings.size] * wet);
+  const minSourceHeight = Math.max(2, Math.ceil(maxHeight * 0.45));
   const candidates: number[] = [];
   for (let i = 0; i < map.heights.length; i++) {
     if (map.water[i] === WaterKind.None && map.heights[i]! >= minSourceHeight) candidates.push(i);
@@ -287,12 +305,26 @@ function carveRivers(map: GameMap, rng: Rng, downstream: Int32Array): void {
 // ---------------------------------------------------------------------------
 // Terrain
 
+/**
+ * Terrain on dry land. Mountains become rock; the rest is split by "moisture":
+ * the driest `desert` % of the map becomes desert, the wettest `jungle` %
+ * jungle, then `forest` % forest in clusters; the remainder is grass.
+ */
 function classifyTerrain(
   map: GameMap,
+  mountains: Uint8Array,
   forestNoise: ReturnType<typeof createNoise2D>,
   roughNoise: ReturnType<typeof createNoise2D>,
+  moistureNoise: ReturnType<typeof createNoise2D>,
 ): void {
-  const { width, height, maxHeight } = map;
+  const { width, height } = map;
+  const { mix } = map.settings;
+  const n = width * height;
+  const moistScale = Math.max(24, width * 0.3);
+  const lowland: number[] = [];
+  const moisture = new Float32Array(n);
+  const forestiness = new Float32Array(n);
+
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = y * width + x;
@@ -300,28 +332,117 @@ function classifyTerrain(
         map.terrain[i] = Terrain.Water;
         continue;
       }
-      const h = map.heights[i]!;
-      let slope = 0;
+      if (mountains[i]) {
+        map.terrain[i] = Terrain.Rock;
+        continue;
+      }
+      map.terrain[i] = Terrain.Grass;
+      moisture[i] = fbm(moistureNoise, x / moistScale, y / moistScale, 3) + 0.15 * fbm(roughNoise, x / 9, y / 9, 2);
+      forestiness[i] = fbm(forestNoise, x / 18, y / 18, 3);
+      lowland.push(i);
+    }
+  }
+
+  // Quotas are shares of the whole map; shrink them if there is not enough land.
+  let desert = Math.round((n * mix.desert) / 100);
+  let jungle = Math.round((n * mix.jungle) / 100);
+  let forest = Math.round((n * mix.forest) / 100);
+  const wanted = desert + jungle + forest;
+  if (wanted > lowland.length) {
+    const f = lowland.length / wanted;
+    desert = Math.floor(desert * f);
+    jungle = Math.floor(jungle * f);
+    forest = Math.floor(forest * f);
+  }
+
+  const byMoisture = lowland.slice().sort((a, b) => moisture[a]! - moisture[b]! || a - b);
+  for (let k = 0; k < desert; k++) map.terrain[byMoisture[k]!] = Terrain.Desert;
+  for (let k = 0; k < jungle; k++) map.terrain[byMoisture[byMoisture.length - 1 - k]!] = Terrain.Jungle;
+  const middle = byMoisture
+    .slice(desert, byMoisture.length - jungle)
+    .sort((a, b) => forestiness[b]! - forestiness[a]! || a - b);
+  for (let k = 0; k < forest && k < middle.length; k++) map.terrain[middle[k]!] = Terrain.Forest;
+
+  // Steep spots become rock and some grass becomes rough land.
+  for (const i of lowland) {
+    if (map.terrain[i] !== Terrain.Grass) continue;
+    const x = i % width;
+    const y = (i - x) / width;
+    let slope = 0;
+    for (const [dx, dy] of DIR4) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+      const j = ny * width + nx;
+      if (map.water[j] !== WaterKind.None || mountains[j]) continue;
+      slope = Math.max(slope, Math.abs(map.heights[i]! - map.heights[j]!));
+    }
+    if (slope >= 2) map.terrain[i] = Terrain.Rock;
+    else if (fbm(roughNoise, x / 7, y / 7, 2) > 0.4) map.terrain[i] = Terrain.Rough;
+  }
+}
+
+/**
+ * Joins islands to the main land with narrow land bridges, so maps with lots
+ * of water stay playable (GDD 3.3: 70 % of the land must be connected).
+ */
+function connectIslands(map: GameMap): void {
+  const { width, height } = map;
+  for (let round = 0; round < 30; round++) {
+    const { labels, sizes } = labelLandmasses(width, height, map.water);
+    const main = largestLabel(sizes);
+    if (main < 0) return;
+    // Biggest island not yet connected.
+    let island = -1;
+    for (let l = 0; l < sizes.length; l++) {
+      if (l !== main && sizes[l]! >= cfg.minIslandToConnect && (island < 0 || sizes[l]! > sizes[island]!)) island = l;
+    }
+    if (island < 0) return;
+
+    // Breadth-first search from the island across open water to the main land.
+    const prev = new Int32Array(width * height).fill(-2);
+    const queue: number[] = [];
+    for (let i = 0; i < labels.length; i++) {
+      if (labels[i] === island) {
+        prev[i] = -1;
+        queue.push(i);
+      }
+    }
+    let reached = -1;
+    for (let q = 0; q < queue.length && reached < 0; q++) {
+      const i = queue[q]!;
+      const x = i % width;
+      const y = (i - x) / width;
       for (const [dx, dy] of DIR4) {
         const nx = x + dx;
         const ny = y + dy;
-        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+        if (nx < 1 || ny < 1 || nx >= width - 1 || ny >= height - 1) continue;
         const j = ny * width + nx;
-        if (map.water[j] !== WaterKind.None) continue;
-        slope = Math.max(slope, Math.abs(h - map.heights[j]!));
-      }
-      const rough = fbm(roughNoise, x / 7, y / 7, 2);
-      const forest = fbm(forestNoise, x / 18, y / 18, 3);
-      if (slope >= 2 || (maxHeight >= 10 && h >= maxHeight - 1 && rough > -0.2)) {
-        map.terrain[i] = Terrain.Rock;
-      } else if (forest > 0.22) {
-        map.terrain[i] = Terrain.Forest;
-      } else if (rough > 0.4) {
-        map.terrain[i] = Terrain.Rough;
-      } else {
-        map.terrain[i] = Terrain.Grass;
+        if (prev[j] !== -2) continue;
+        prev[j] = i;
+        if (labels[j] === main) {
+          reached = j;
+          break;
+        }
+        if (isPassable(map.water[j]!)) continue; // other islands: not through them
+        queue.push(j);
       }
     }
+    if (reached < 0) return;
+
+    // Turn the water on the way into a strip of land, sloping gently.
+    const path: number[] = [];
+    for (let i = prev[reached]!; i >= 0 && labels[i] !== island; i = prev[i]!) path.push(i);
+    const h0 = map.heights[reached]!;
+    let start = reached;
+    for (let i = prev[reached]!; i >= 0; i = prev[i]!) start = i;
+    const h1 = map.heights[start]!;
+    path.forEach((i, k) => {
+      const t = (k + 1) / (path.length + 1);
+      map.water[i] = WaterKind.None;
+      map.terrain[i] = Terrain.Grass;
+      map.heights[i] = Math.max(1, Math.round(h0 + (h1 - h0) * t));
+    });
   }
 }
 
@@ -356,6 +477,8 @@ function placeTowns(map: GameMap, rng: Rng, labels: Int32Array, mainLand: number
       if (!ok || hi - lo > 1) continue;
       let score = rng.next();
       if (nearWater(map, x, y, 6)) score += 0.5;
+      const t = map.terrain[y * width + x];
+      if (t === Terrain.Desert || t === Terrain.Jungle) score -= 0.6; // towns prefer green land
       if (hi === lo) score += 0.3;
       candidates.push({ x, y, score });
     }
@@ -424,7 +547,7 @@ function placeIndustries(map: GameMap, rng: Rng, labels: Int32Array, mainLand: n
       return d >= lo && d <= hi;
     });
 
-  const { width, height, maxHeight } = map;
+  const { width, height } = map;
   const tiles: number[] = [];
   for (let i = 0; i < width * height; i++) {
     const x = i % width;
@@ -437,12 +560,14 @@ function placeIndustries(map: GameMap, rng: Rng, labels: Int32Array, mainLand: n
     count: number,
     required: (p: Pt) => boolean,
     preferred: (p: Pt, x: number, y: number) => boolean,
+    /** Terrain this industry avoids unless there is no other way (pass 2). */
+    avoid: (x: number, y: number) => boolean = () => false,
   ): void => {
     const order = rng.shuffle(tiles.slice());
     for (let k = 0; k < count; k++) {
       let spot = -1;
       const same = of(type);
-      for (const pass of [0, 1]) {
+      for (const pass of [0, 1, 2]) {
         for (const i of order) {
           const x = i % width;
           const y = (i - x) / width;
@@ -450,6 +575,7 @@ function placeIndustries(map: GameMap, rng: Rng, labels: Int32Array, mainLand: n
           if (!canPlaceIndustry(map, labels, mainLand, x, y)) continue;
           if (same.some((o) => dist(o, p) < 12)) continue;
           if (!required(p)) continue;
+          if (pass < 2 && avoid(x, y)) continue;
           if (pass === 0 && !preferred(p, x, y)) continue;
           spot = i;
           break;
@@ -474,6 +600,13 @@ function placeIndustries(map: GameMap, rng: Rng, labels: Int32Array, mainLand: n
 
   const any = (): boolean => true;
   const nearTown = (p: Pt): boolean => withinOf(p, towns, 6, 22);
+  const onTerrain = (x: number, y: number, kinds: number[]): boolean => {
+    for (let dy = 0; dy < 2; dy++) {
+      for (let dx = 0; dx < 2; dx++) if (kinds.includes(map.terrain[(y + dy) * width + x + dx]!)) return true;
+    }
+    return false;
+  };
+  const hills = Math.ceil(cfg.lowlandMaxHeight * 0.6);
 
   // Acceptors first, then the sources that feed them.
   place('power_station', counts.power_station, any, (_p, x, y) => nearWater(map, x, y, 5));
@@ -483,19 +616,22 @@ function placeIndustries(map: GameMap, rng: Rng, labels: Int32Array, mainLand: n
     'coal_mine',
     counts.coal_mine,
     (p) => withinOf(p, of('power_station'), 10, reach),
-    (_p, x, y) => map.heights[y * width + x]! >= Math.ceil(maxHeight * 0.4),
+    (_p, x, y) => map.heights[y * width + x]! >= hills,
   );
   place(
     'farm',
     counts.farm,
     (p) => withinOf(p, of('food_factory'), 8, reach),
-    (_p, x, y) => map.heights[y * width + x]! <= Math.ceil(maxHeight * 0.6),
+    (_p, x, y) => map.heights[y * width + x]! <= hills,
+    // No farms in the desert or the jungle.
+    (x, y) => onTerrain(x, y, [Terrain.Desert, Terrain.Jungle]),
   );
   place(
     'forest',
     counts.forest,
     (p) => withinOf(p, of('sawmill'), 8, reach),
     (_p, x, y) => forestDensity(map, x, y, 3) >= 8,
+    (x, y) => onTerrain(x, y, [Terrain.Desert]),
   );
 }
 
@@ -537,7 +673,8 @@ function forestDensity(map: GameMap, x: number, y: number, r: number): number {
       const nx = x + dx;
       const ny = y + dy;
       if (nx < 0 || ny < 0 || nx >= map.width || ny >= map.height) continue;
-      if (map.terrain[ny * map.width + nx] === Terrain.Forest) count++;
+      const t = map.terrain[ny * map.width + nx];
+      if (t === Terrain.Forest || t === Terrain.Jungle) count++;
     }
   }
   return count;

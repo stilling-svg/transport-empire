@@ -38,6 +38,8 @@ const TERRAIN_MULT: Record<number, number> = {
   [Terrain.Farmland]: costs.terrainMultiplier.farmland,
   [Terrain.Forest]: costs.terrainMultiplier.forest,
   [Terrain.Rock]: costs.terrainMultiplier.rock,
+  [Terrain.Desert]: costs.terrainMultiplier.desert,
+  [Terrain.Jungle]: costs.terrainMultiplier.jungle,
 };
 
 /** Checks a path of 4-adjacent tiles and works out what building a road on it costs. */
@@ -90,6 +92,7 @@ export function planRoad(state: RoadState, path: readonly number[]): RoadPlan {
         const terrain = map.terrain[i]!;
         let c = costs.roadPerTile * (TERRAIN_MULT[terrain] ?? 1);
         if (terrain === Terrain.Forest) c += costs.forestClearing;
+        if (terrain === Terrain.Jungle) c += costs.jungleClearing;
         const sloped = [prev, next].some((n) => n >= 0 && map.heights[n] !== map.heights[i]);
         if (sloped) c *= costs.slopeMultiplier;
         tile.cost = Math.round(c);
@@ -142,7 +145,8 @@ export function buildTownRoads(state: RoadState): void {
     roads[b] = roads[b]! | dirBetween(width, b, a);
     for (const i of [a, b]) {
       if (roadOwner[i] === RoadOwner.None) roadOwner[i] = RoadOwner.Town;
-      if (map.terrain[i] === Terrain.Forest || map.terrain[i] === Terrain.Farmland) {
+      const t = map.terrain[i];
+      if (t === Terrain.Forest || t === Terrain.Farmland || t === Terrain.Jungle || t === Terrain.Desert) {
         map.terrain[i] = Terrain.Grass;
       }
     }

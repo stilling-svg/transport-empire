@@ -97,7 +97,7 @@ describe('demolish and undo', () => {
   });
 
   it('does not demolish town roads', () => {
-    const map = generateMap('town-roads', { size: 'small', water: 'medium', relief: 'hilly', towns: 'normal' });
+    const map = generateMap('town-roads', { size: 'small', towns: 'normal' });
     const w = new World(map);
     const town = map.towns[0]!;
     const centre = town.y * map.width + town.x;
@@ -161,6 +161,16 @@ describe('stops and depots', () => {
     w.setRoute(bus.id, [0, 1]);
     runDays(w, 40);
     expect(bus.arrivals).toBeGreaterThanOrEqual(4);
+  });
+
+  it('charges more for desert sand and jungle clearing', () => {
+    const map = flatMap();
+    map.terrain[5 * 16 + 3] = Terrain.Desert; // 120
+    map.terrain[5 * 16 + 4] = Terrain.Jungle; // 100 + 100 clearing
+    const w = new World(map);
+    expect(w.planRoad(row(map, 5, 2, 5)).cost).toBe(100 + 120 + 200 + 100);
+    w.buildRoad(row(map, 5, 2, 5));
+    expect(map.terrain[5 * 16 + 4]).toBe(Terrain.Grass);
   });
 
   it('builds roads across farmland', () => {
@@ -280,7 +290,7 @@ describe('buses', () => {
   });
 
   it('simulates 100 buses on a medium map quickly', () => {
-    const map = generateMap('perf', { size: 'medium', water: 'medium', relief: 'hilly', towns: 'normal' });
+    const map = generateMap('perf', { size: 'medium', towns: 'normal' });
     const w = new World(map);
     w.finance.money = 10_000_000;
     // Connect two towns' streets with stops on town roads.

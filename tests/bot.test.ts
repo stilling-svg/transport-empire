@@ -9,7 +9,7 @@ const SEEDS = ['bot-1', 'bot-2', 'bot-3', 'bot-4', 'bot-5'];
 describe('bot player', () => {
   for (const seed of SEEDS) {
     it(`earns money with a coal line over two years (${seed})`, async () => {
-      const map = generateMap(seed, { size: 'medium', water: 'medium', relief: 'hilly', towns: 'normal' });
+      const map = generateMap(seed, { size: 'medium', towns: 'normal' });
       const w = new World(map);
       const line = buildCoalLine(w, 2);
       expect(line, 'the bot found a place for a coal line').not.toBe(null);

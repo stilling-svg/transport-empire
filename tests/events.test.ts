@@ -163,7 +163,7 @@ describe('living industries', () => {
   });
 
   it('opens new industries over time and stops nearby notice them', () => {
-    const map = generateMap('new-industries', { size: 'medium', water: 'medium', relief: 'hilly', towns: 'normal' });
+    const map = generateMap('new-industries', { size: 'medium', towns: 'normal' });
     const w = new World(map);
     const before = map.industries.length;
     runDays(w, 365 * 8);
@@ -185,7 +185,7 @@ describe('fairness and determinism', () => {
   it('has no bad news in the first year', async () => {
     for (const seed of ['calm-1', 'calm-2', 'calm-3']) {
       await new Promise((r) => setTimeout(r, 0));
-      const w = new World(generateMap(seed, { size: 'medium', water: 'medium', relief: 'hilly', towns: 'normal' }));
+      const w = new World(generateMap(seed, { size: 'medium', towns: 'normal' }));
       buildCoalLine(w, 3);
       runDays(w, events.graceDays - 2);
       expect(w.news.filter((n) => n.kind === 'bad')).toEqual([]);
@@ -194,7 +194,7 @@ describe('fairness and determinism', () => {
 
   it('replays the same events for the same seed and actions', () => {
     const run = (): string[] => {
-      const w = new World(generateMap('replay', { size: 'medium', water: 'medium', relief: 'hilly', towns: 'normal' }));
+      const w = new World(generateMap('replay', { size: 'medium', towns: 'normal' }));
       buildCoalLine(w, 2);
       runDays(w, 365 * 3);
       return w.news.map((n) => `${n.day}:${n.text}`);

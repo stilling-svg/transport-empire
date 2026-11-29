@@ -8,10 +8,13 @@
     "rough": 1.2,
     "farmland": 1.5,
     "forest": 1.0,
-    "rock": 3.0
+    "rock": 3.0,
+    "desert": 1.2,
+    "jungle": 1.0
   },
   "busStop": 800,
   "depot": 1000,
   "maxRoadClimb": 1,
-  "truckStop": 800
+  "truckStop": 800,
+  "jungleClearing": 100
 }
