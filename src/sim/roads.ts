@@ -11,6 +11,8 @@ export interface RoadState {
   roads: Uint8Array;
   roadOwner: Uint8Array;
   depotAt: Int32Array;
+  rails: Uint8Array;
+  stopAt: Int32Array;
 }
 
 export interface PlannedTile {
@@ -32,7 +34,7 @@ export interface RoadPlan {
   reason?: string;
 }
 
-const TERRAIN_MULT: Record<number, number> = {
+export const TERRAIN_MULT: Record<number, number> = {
   [Terrain.Grass]: costs.terrainMultiplier.grass,
   [Terrain.Rough]: costs.terrainMultiplier.rough,
   [Terrain.Farmland]: costs.terrainMultiplier.farmland,
@@ -76,6 +78,16 @@ export function planRoad(state: RoadState, path: readonly number[]): RoadPlan {
         if (!straight) fail('Bridges must cross the river in a straight line');
         else if (roads[i] !== 0 && roads[i] !== (dirBetween(width, prev, i) | dirBetween(width, i, next))) {
           fail('Bridges cannot have junctions');
+        }
+      }
+
+      if (state.rails[i] !== 0) {
+        // Level crossing: straight across a straight railway at a right angle.
+        const along = prev >= 0 && next >= 0 && dirBetween(width, prev, i) === dirBetween(width, i, next);
+        const roadAxis = along ? axisOf(dirBetween(width, i, next)) : 0;
+        const railAxis = straightAxis(state.rails[i]!);
+        if (!along || railAxis === 0 || railAxis === roadAxis || state.stopAt[i]! >= 0 || water !== WaterKind.None) {
+          fail('Roads can only cross a straight railway at a right angle');
         }
       }
 
@@ -164,6 +176,18 @@ export function buildTownRoads(state: RoadState): void {
       for (const xx of [cx - 2, cx + 2]) for (let y = cy - 2; y < cy + 2; y++) link(xx, y, xx, y + 1, id);
     }
   }
+}
+
+/** 1 for a north–south line, 2 for east–west, 0 otherwise. */
+export function straightAxis(bits: number): number {
+  if (bits === (DIRS[0]!.bit | DIRS[2]!.bit)) return 1;
+  if (bits === (DIRS[1]!.bit | DIRS[3]!.bit)) return 2;
+  return 0;
+}
+
+/** Axis of a single direction bit: 1 for N/S, 2 for E/W. */
+export function axisOf(bit: number): number {
+  return bit === DIRS[0]!.bit || bit === DIRS[2]!.bit ? 1 : 2;
 }
 
 /** True if the tile's road runs straight through (N–S or E–W) with no junction. */

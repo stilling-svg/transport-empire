@@ -3,8 +3,98 @@
   "loadingDays": 2,
   "lostRetryDays": 5,
   "models": {
-    "bus": { "name": "Rambler Bus", "speedKmh": 56, "capacity": 30, "price": 12000, "runningCost": 1200, "cargo": ["passengers"], "stop": "bus" },
-    "van": { "name": "Courier Van", "speedKmh": 64, "capacity": 20, "price": 10000, "runningCost": 1000, "cargo": ["mail"], "stop": "bus" },
-    "truck": { "name": "Hauler Truck", "speedKmh": 48, "capacity": 20, "price": 15000, "runningCost": 1500, "cargo": ["coal", "grain", "wood", "food", "planks"], "stop": "truck" }
+    "bus": {
+      "name": "Rambler Bus",
+      "speedKmh": 56,
+      "capacity": 30,
+      "price": 12000,
+      "runningCost": 1200,
+      "cargo": [
+        "passengers"
+      ],
+      "stop": "bus"
+    },
+    "van": {
+      "name": "Courier Van",
+      "speedKmh": 64,
+      "capacity": 20,
+      "price": 10000,
+      "runningCost": 1000,
+      "cargo": [
+        "mail"
+      ],
+      "stop": "bus"
+    },
+    "truck": {
+      "name": "Hauler Truck",
+      "speedKmh": 48,
+      "capacity": 20,
+      "price": 15000,
+      "runningCost": 1500,
+      "cargo": [
+        "coal",
+        "grain",
+        "wood",
+        "food",
+        "planks"
+      ],
+      "stop": "truck"
+    }
+  },
+  "trains": {
+    "locomotives": {
+      "kestrel": {
+        "name": "Kestrel",
+        "speedKmh": 80,
+        "price": 50000,
+        "runningCost": 5000
+      }
+    },
+    "wagons": {
+      "passenger": {
+        "name": "Passenger coach",
+        "capacity": 40,
+        "price": 6000,
+        "runningCost": 400,
+        "cargo": [
+          "passengers"
+        ]
+      },
+      "mail": {
+        "name": "Mail van",
+        "capacity": 30,
+        "price": 6000,
+        "runningCost": 400,
+        "cargo": [
+          "mail"
+        ]
+      },
+      "open": {
+        "name": "Open wagon",
+        "capacity": 30,
+        "price": 5000,
+        "runningCost": 300,
+        "cargo": [
+          "coal",
+          "grain",
+          "wood"
+        ]
+      },
+      "box": {
+        "name": "Box wagon",
+        "capacity": 25,
+        "price": 7000,
+        "runningCost": 400,
+        "cargo": [
+          "food",
+          "planks"
+        ]
+      }
+    },
+    "carsPerTile": 2,
+    "maxStationLength": 6,
+    "minStationLength": 2,
+    "uphillSpeedFactor": 0.7,
+    "stuckNewsDays": 30
   }
 }

@@ -5,7 +5,10 @@ export type { CargoId, StopKind };
 
 export interface Stop {
   id: number;
+  /** First tile; for train stations also see `tiles`. */
   tile: number;
+  /** All tiles of the stop (one for road stops, the platforms for stations). */
+  tiles: number[];
   name: string;
   kind: StopKind;
   /** Cargo waiting to be picked up. */
@@ -18,9 +21,10 @@ export interface Stop {
 export interface Depot {
   id: number;
   tile: number;
+  kind: 'road' | 'rail';
 }
 
-export type ModelId = 'bus' | 'van' | 'truck';
+export type ModelId = 'bus' | 'van' | 'truck' | 'train';
 
 export interface Order {
   stopId: number;
@@ -72,6 +76,13 @@ export interface Vehicle {
   /** On the way to its depot for service. */
   goingToDepot: boolean;
   serviceRequested: boolean;
+  /** Trains: number of wagons behind the locomotive. 0 for road vehicles. */
+  wagons: number;
+  /** Trains: tiles behind the head, nearest first (the rest of the train). */
+  trail: number[];
+  /** Trains: ticks spent waiting for a free path; warns once when stuck. */
+  stuckTicks: number;
+  stuckNotified: boolean;
 }
 
 /** Runtime numbers for an industry. */

@@ -1,0 +1,302 @@
+/**
+ * Trains (GDD 5.2–5.3): a locomotive plus wagons that all carry one cargo.
+ *
+ * Safety rule: before a train sets off, it reserves every track tile on its
+ * way to the next platform (or depot). Tiles reserved by another train cannot
+ * be used, so trains never meet on the same track; they wait instead. Path
+ * finding routes around reserved tiles, so stations with two platforms let
+ * trains pass each other. Tiles behind the train are released as it moves.
+ */
+import economy from '../data/economy.json' with { type: 'json' };
+import vehicleData from '../data/vehicles.json' with { type: 'json' };
+import type { CargoId } from './cargo.ts';
+import { TICKS_PER_DAY, dirBetween } from './constants.ts';
+import { loadMore, unloadAndLoad } from './economy.ts';
+import { SERVICE_TICKS, needsService, servicedReliability } from './events.ts';
+import { findPathToAny } from './pathfinding.ts';
+import type { Vehicle } from './types.ts';
+import type { World } from './world.ts';
+
+const T = vehicleData.trains;
+export const LOCOMOTIVE = T.locomotives.kestrel;
+export type WagonType = keyof typeof T.wagons;
+export const WAGONS = T.wagons as Record<WagonType, { name: string; capacity: number; price: number; runningCost: number; cargo: CargoId[] }>;
+export const MAX_WAGONS = T.maxStationLength * T.carsPerTile - 1;
+
+const LOADING_TICKS = vehicleData.loadingDays * TICKS_PER_DAY;
+const RETRY_TICKS = Math.round(TICKS_PER_DAY / 3);
+const STUCK_TICKS = T.stuckNewsDays * TICKS_PER_DAY;
+
+export function wagonTypeFor(cargo: CargoId): WagonType {
+  return (Object.keys(WAGONS) as WagonType[]).find((w) => WAGONS[w].cargo.includes(cargo))!;
+}
+
+/** How many tiles a train with this many wagons covers (two cars per tile). */
+export function trainLength(wagons: number): number {
+  return Math.ceil((1 + wagons) / T.carsPerTile);
+}
+
+export function trainPrice(cargo: CargoId, wagons: number): number {
+  return LOCOMOTIVE.price + wagons * WAGONS[wagonTypeFor(cargo)].price;
+}
+
+export function trainRunningCost(v: Vehicle): number {
+  return LOCOMOTIVE.runningCost + v.wagons * WAGONS[wagonTypeFor(v.cargo)].runningCost;
+}
+
+export function trainCapacity(cargo: CargoId, wagons: number): number {
+  return wagons * WAGONS[wagonTypeFor(cargo)].capacity;
+}
+
+const TILES_PER_DAY = LOCOMOTIVE.speedKmh * vehicleData.kmhToTilesPerDay;
+
+// ---------------------------------------------------------------------------
+// Reservations
+
+/** Depot tiles are never reserved: trains inside a depot are off the track. */
+function reserve(world: World, v: Vehicle, tiles: Iterable<number>): void {
+  for (const t of tiles) if (world.depotAt[t]! < 0) world.railReserved[t] = v.id;
+}
+
+/** A train standing in a depot (just bought or being serviced) is off the track. */
+export function inDepot(world: World, v: Vehicle): boolean {
+  return world.depotAt[v.tile]! >= 0 && v.trail.length === 0;
+}
+
+/** Releases everything the train holds except the tiles it stands on. */
+export function releaseAhead(world: World, v: Vehicle): void {
+  const keep = new Set([v.tile, ...v.trail]);
+  for (const t of v.path) {
+    if (!keep.has(t) && world.railReserved[t] === v.id) world.railReserved[t] = -1;
+  }
+}
+
+export function releaseAll(world: World, v: Vehicle): void {
+  for (let i = 0; i < world.railReserved.length; i++) if (world.railReserved[i] === v.id) world.railReserved[i] = -1;
+}
+
+const freeFor = (world: World, v: Vehicle) => (t: number): boolean => {
+  const r = world.railReserved[t]!;
+  return r !== -1 && r !== v.id;
+};
+
+// ---------------------------------------------------------------------------
+// Planning
+
+function targetStop(world: World, v: Vehicle) {
+  const o = v.orders[v.orderIndex];
+  return o ? world.stops.get(o.stopId) : undefined;
+}
+
+/** Extends a path that just reached a platform to the far end of it. */
+function toPlatformEnd(world: World, path: number[], stopId: number): number[] {
+  const w = world.map.width;
+  if (path.length < 2) return path;
+  const out = path.slice();
+  for (let guard = 0; guard < 8; guard++) {
+    const a = out[out.length - 2]!;
+    const b = out[out.length - 1]!;
+    const d = dirBetween(w, a, b);
+    const bx = b % w;
+    const by = (b - bx) / w;
+    const dx = d === 2 ? 1 : d === 8 ? -1 : 0;
+    const dy = d === 4 ? 1 : d === 1 ? -1 : 0;
+    const c = (by + dy) * w + (bx + dx);
+    if (world.stopAt[c] !== stopId || (world.rails[b]! & d) === 0) break;
+    if (world.railReserved[c] !== -1) break;
+    out.push(c);
+  }
+  return out;
+}
+
+/**
+ * Finds and reserves a route to the next platform or the depot. If the
+ * train has to reverse, it turns around first. Returns false when the train
+ * has to wait.
+ */
+export function planTrain(world: World, v: Vehicle): boolean {
+  const { width, height } = world.map;
+  v.orders = v.orders.filter((o) => world.stops.has(o.stopId));
+  let goals: Set<number>;
+  let stopId = -1;
+  if (v.goingToDepot) {
+    const depot = world.depots.get(v.depotId);
+    if (!depot || depot.kind !== 'rail') {
+      v.goingToDepot = false;
+      v.serviceRequested = false;
+      v.lastServiceDay = world.day;
+      return planTrain(world, v);
+    }
+    goals = new Set([depot.tile]);
+  } else {
+    if (v.orders.length < 2) {
+      v.state = 'idle';
+      return false;
+    }
+    v.orderIndex %= v.orders.length;
+    const stop = targetStop(world, v)!;
+    stopId = stop.id;
+    goals = new Set(stop.tiles.filter((t) => world.railReserved[t] === -1 || world.railReserved[t] === v.id));
+  }
+
+  const blocked = freeFor(world, v);
+  const forward = findPathToAny(world.rails, width, height, v.tile, goals, v.trail[0] ?? -1, blocked);
+  const tail = v.trail.length > 0 ? v.trail[v.trail.length - 1]! : v.tile;
+  const beforeTail = v.trail.length > 1 ? v.trail[v.trail.length - 2]! : v.trail.length === 1 ? v.tile : -1;
+  const backward =
+    v.trail.length > 0 ? findPathToAny(world.rails, width, height, tail, goals, beforeTail, blocked) : null;
+
+  let path = forward;
+  if (backward && (!forward || backward.length + 1 < forward.length)) {
+    // Turn around: the last car becomes the front.
+    const oldHead = v.tile;
+    const rest = v.trail.slice(0, -1).reverse();
+    v.tile = tail;
+    v.trail = [...rest, oldHead];
+    path = backward;
+  }
+  if (!path) {
+    v.state = 'lost';
+    v.waitTicks = RETRY_TICKS;
+    return false;
+  }
+  if (stopId >= 0) path = toPlatformEnd(world, path, stopId);
+  v.path = path;
+  v.pathIndex = 0;
+  v.progress = 0;
+  reserve(world, v, path);
+  reserve(world, v, [v.tile, ...v.trail]);
+  v.stuckTicks = 0;
+  v.stuckNotified = false;
+  if (path.length === 1) {
+    if (v.goingToDepot) enterDepot(world, v);
+    else arrive(world, v);
+  } else v.state = 'driving';
+  return true;
+}
+
+function arrive(world: World, v: Vehicle): void {
+  const stop = targetStop(world, v);
+  if (!stop) {
+    planTrain(world, v);
+    return;
+  }
+  v.state = 'loading';
+  v.loadingAt = stop.id;
+  v.waitTicks = LOADING_TICKS;
+  v.arrivals++;
+  v.lastStopId = stop.id;
+  v.progress = 0;
+  unloadAndLoad(world, v, stop);
+}
+
+function enterDepot(world: World, v: Vehicle): void {
+  releaseAll(world, v);
+  v.trail = [];
+  v.state = 'servicing';
+  v.waitTicks = SERVICE_TICKS;
+  v.progress = 0;
+  v.loadingAt = -1;
+}
+
+function depart(world: World, v: Vehicle): void {
+  v.loadingAt = -1;
+  v.orderIndex = (v.orderIndex + 1) % Math.max(1, v.orders.length);
+  if (needsService(world, v) && world.depots.get(v.depotId)?.kind === 'rail') v.goingToDepot = true;
+  planTrain(world, v);
+}
+
+/** A level crossing a train is about to use is closed to road traffic. */
+export function crossingClosed(world: World, tile: number): boolean {
+  const id = world.railReserved[tile]!;
+  if (id < 0) return false;
+  const train = world.vehicles.find((x) => x.id === id);
+  if (!train) return false;
+  if (train.tile === tile || train.trail.includes(tile)) return true;
+  const k = train.path.indexOf(tile, train.pathIndex);
+  return k >= 0 && k - train.pathIndex <= 3;
+}
+
+function roadVehicleOn(world: World, tile: number): boolean {
+  return world.vehicles.some((x) => x.model !== 'train' && x.tile === tile && x.state === 'driving');
+}
+
+// ---------------------------------------------------------------------------
+// Moving
+
+export function updateTrain(world: World, v: Vehicle): void {
+  switch (v.state) {
+    case 'idle':
+      return;
+    case 'servicing':
+      if (--v.waitTicks > 0) return;
+      v.reliability = servicedReliability(world, v);
+      v.lastServiceDay = world.day;
+      v.goingToDepot = false;
+      v.serviceRequested = false;
+      if (!planTrain(world, v)) v.state = v.orders.length >= 2 ? 'lost' : 'idle';
+      return;
+    case 'loading': {
+      if (--v.waitTicks > 0) return;
+      const order = v.orders[v.orderIndex];
+      const stop = targetStop(world, v);
+      if (order && stop && order.fullLoad && v.load < v.capacity) {
+        loadMore(world, v, stop);
+        if (v.load < v.capacity) {
+          v.waitTicks = TICKS_PER_DAY;
+          return;
+        }
+      }
+      depart(world, v);
+      return;
+    }
+    case 'lost': {
+      v.stuckTicks++;
+      if (v.stuckTicks >= STUCK_TICKS && !v.stuckNotified) {
+        v.stuckNotified = true;
+        world.addNews(`${v.name} has been waiting a month for free track – build a passing place`, 'bad', v.tile);
+      }
+      if (--v.waitTicks <= 0) planTrain(world, v);
+      return;
+    }
+    case 'driving': {
+      if (v.brokenTicks > 0) {
+        v.brokenTicks--;
+        return;
+      }
+      const next = v.path[v.pathIndex + 1];
+      if (next === undefined) {
+        planTrain(world, v);
+        return;
+      }
+      // Wait at a level crossing until the road vehicle on it has left.
+      if (world.roads[next] !== 0 && v.progress > 0.4 && roadVehicleOn(world, next)) return;
+      const uphill = world.map.heights[next]! > world.map.heights[v.tile]!;
+      v.progress += (TILES_PER_DAY * (uphill ? T.uphillSpeedFactor : 1)) / TICKS_PER_DAY;
+      const length = trainLength(v.wagons);
+      while (v.progress >= 1) {
+        v.progress -= 1;
+        const prev = v.tile;
+        v.pathIndex++;
+        v.tile = v.path[v.pathIndex]!;
+        v.trail.unshift(prev);
+        while (v.trail.length > length - 1) {
+          const gone = v.trail.pop()!;
+          if (world.railReserved[gone] === v.id && gone !== v.tile && !v.trail.includes(gone)) {
+            world.railReserved[gone] = -1;
+          }
+        }
+        if (v.pathIndex >= v.path.length - 1) {
+          v.progress = 0;
+          if (v.goingToDepot) enterDepot(world, v);
+          else arrive(world, v);
+          return;
+        }
+      }
+      return;
+    }
+  }
+}
+
+/** Catchment radius used for stations, re-exported for the UI. */
+export const STATION_RADIUS = economy.stationCatchmentRadius;

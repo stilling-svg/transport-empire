@@ -10,12 +10,34 @@ import { Occupant, Terrain, WaterKind, type GameMap } from '../mapgen/types.ts';
 import { monthIndex } from './calendar.ts';
 import type { CargoId, StopKind } from './cargo.ts';
 import { DIRS, RoadOwner, TICKS_PER_DAY } from './constants.ts';
-import { computeCatchment, industryInfo, newIndustryStats, produceDaily } from './economy.ts';
+import { industryInfo, newIndustryStats, produceDaily, stopCatchment } from './economy.ts';
 import { DEPOT_CAPACITY, dailyVehicleEvents, monthlyEvents } from './events.ts';
 import { Finance } from './finance.ts';
-import { buildTownRoads, isStraightRoad, planRoad, type RoadPlan } from './roads.ts';
+import { checkPlatform, planRail, stationNeighbours } from './rails.ts';
+import { buildTownRoads, isStraightRoad, planRoad, straightAxis, type RoadPlan } from './roads.ts';
+import {
+  MAX_WAGONS,
+  WAGONS,
+  planTrain,
+  releaseAhead,
+  releaseAll,
+  trainCapacity,
+  trainLength,
+  trainPrice,
+  trainRunningCost,
+  updateTrain,
+  wagonTypeFor,
+} from './trains.ts';
 import type { Depot, IndustryStats, Modifiers, ModelId, NewsItem, NewsKind, Order, Stop, Vehicle } from './types.ts';
-import { MODELS, buildOccupancy, planToTarget, sendForService, updateVehicle } from './vehicles.ts';
+import {
+  MODELS,
+  buildOccupancy,
+  planToTarget,
+  sendForService,
+  stopKindFor,
+  updateVehicle,
+  type RoadModelId,
+} from './vehicles.ts';
 
 export type { Depot, NewsItem, Order, Stop, Vehicle };
 
@@ -27,6 +49,7 @@ export interface ActionResult {
 
 interface Snapshot {
   roads: Uint8Array;
+  rails: Uint8Array;
   roadOwner: Uint8Array;
   terrain: Uint8Array;
   stopAt: Int32Array;
@@ -44,6 +67,10 @@ export class World {
   readonly map: GameMap;
   readonly roads: Uint8Array;
   readonly roadOwner: Uint8Array;
+  /** Railway connection bits per tile (same layout as roads). */
+  readonly rails: Uint8Array;
+  /** Id of the train that has reserved a track tile, or -1. */
+  readonly railReserved: Int32Array;
   readonly stopAt: Int32Array;
   readonly depotAt: Int32Array;
   readonly stops = new Map<number, Stop>();
@@ -80,6 +107,8 @@ export class World {
     const n = map.width * map.height;
     this.roads = new Uint8Array(n);
     this.roadOwner = new Uint8Array(n);
+    this.rails = new Uint8Array(n);
+    this.railReserved = new Int32Array(n).fill(-1);
     this.stopAt = new Int32Array(n).fill(-1);
     this.depotAt = new Int32Array(n).fill(-1);
     this.industryStats = map.industries.map((ind) => newIndustryStats(industryInfo(ind.type).productionPerMonth));
@@ -109,7 +138,10 @@ export class World {
     this.tick++;
     if (this.tick % TICKS_PER_DAY === 0) this.daily();
     const occ = buildOccupancy(this);
-    for (const v of this.vehicles) updateVehicle(this, v, occ);
+    for (const v of this.vehicles) {
+      if (v.model === 'train') updateTrain(this, v);
+      else updateVehicle(this, v, occ);
+    }
   }
 
   private daily(): void {
@@ -126,7 +158,7 @@ export class World {
   private monthly(newYear: boolean): void {
     const f = this.finance;
     for (const v of this.vehicles) {
-      const cost = Math.round((MODELS[v.model].runningCost * this.modifiers.running) / 12);
+      const cost = Math.round((this.runningCostOf(v) * this.modifiers.running) / 12);
       f.spend('running', cost);
       v.profitThisYear -= cost;
     }
@@ -154,14 +186,24 @@ export class World {
     if (this.news.length > events.maxNews) this.news.shift();
   }
 
-  /** What the player's roads, bridges, stops and depots would cost to build again. */
+  /** Yearly running cost of a vehicle. */
+  runningCostOf(v: Vehicle): number {
+    return v.model === 'train' ? trainRunningCost(v) : MODELS[v.model].runningCost;
+  }
+
+  /** What the player's roads, track, bridges, stops and depots would cost to build again. */
   infrastructureValue(): number {
     let value = 0;
     for (let i = 0; i < this.roads.length; i++) {
-      if (this.roadOwner[i] !== RoadOwner.Player || this.depotAt[i]! >= 0) continue;
-      value += this.map.water[i] === WaterKind.River ? costs.bridgePerTile : costs.roadPerTile;
+      const bridge = this.map.water[i] === WaterKind.River;
+      if (this.roadOwner[i] === RoadOwner.Player && this.depotAt[i]! < 0) {
+        value += bridge ? costs.bridgePerTile : costs.roadPerTile;
+      }
+      if (this.rails[i] !== 0 && this.depotAt[i]! < 0) value += bridge ? costs.bridgePerTile : costs.railPerTile;
     }
-    for (const s of this.stops.values()) value += s.kind === 'bus' ? costs.busStop : costs.truckStop;
+    for (const s of this.stops.values()) {
+      value += s.kind === 'rail' ? s.tiles.length * costs.stationPerTile : s.kind === 'bus' ? costs.busStop : costs.truckStop;
+    }
     value += this.depots.size * costs.depot;
     return value;
   }
@@ -215,6 +257,89 @@ export class World {
     return { ok: true, cost: plan.cost };
   }
 
+  planRail(path: readonly number[]): RoadPlan {
+    return planRail(this, path);
+  }
+
+  buildRail(path: readonly number[]): ActionResult {
+    const plan = this.planRail(path);
+    if (!plan.ok) return { ok: false, cost: 0, reason: plan.reason };
+    if (plan.links.length === 0) return { ok: false, cost: 0, reason: 'The track is already there' };
+    if (!this.finance.canAfford(plan.cost)) return { ok: false, cost: plan.cost, reason: NOT_ENOUGH_MONEY };
+    this.saveUndo(plan.cost);
+    for (const [i, bit] of plan.links) {
+      this.rails[i] = this.rails[i]! | bit;
+      this.dirty.add(i);
+    }
+    for (const t of plan.tiles) {
+      if (this.map.water[t.index] === WaterKind.None && this.roads[t.index] === 0) {
+        this.map.terrain[t.index] = Terrain.Grass;
+      }
+      this.dirty.add(t.index);
+    }
+    this.finance.spend('construction', plan.cost);
+    return { ok: true, cost: plan.cost };
+  }
+
+  /**
+   * Turns 2–6 tiles of straight track into a platform. A platform right next
+   * to (or in line with) an existing station joins that station.
+   */
+  placeStation(tiles: readonly number[]): ActionResult {
+    const check = checkPlatform(this, tiles);
+    if ('reason' in check) return { ok: false, cost: 0, reason: check.reason };
+    const cost = tiles.length * costs.stationPerTile;
+    if (!this.finance.canAfford(cost)) return { ok: false, cost, reason: NOT_ENOUGH_MONEY };
+    const { width, height } = this.map;
+    const join = stationNeighbours(width, height, tiles)
+      .map((n) => this.stopAt[n]!)
+      .find((id) => id >= 0 && this.stops.get(id)?.kind === 'rail');
+    this.saveUndo(cost);
+    let stop: Stop;
+    if (join !== undefined) {
+      stop = this.stops.get(join)!;
+      stop.tiles = [...stop.tiles, ...tiles];
+    } else {
+      const id = this.nextStopId++;
+      stop = {
+        id,
+        tile: tiles[0]!,
+        tiles: [...tiles],
+        kind: 'rail',
+        name: '',
+        waiting: {},
+        industries: [],
+        towns: [],
+      };
+      this.stops.set(id, stop);
+    }
+    Object.assign(stop, stopCatchment(this.map, stop));
+    if (!stop.name) stop.name = this.stopName(stop.tile, 'rail', stop.industries);
+    for (const t of tiles) {
+      this.stopAt[t] = stop.id;
+      this.dirty.add(t);
+    }
+    this.finance.spend('construction', cost);
+    return { ok: true, cost };
+  }
+
+  /** Length in tiles of the longest straight platform of a station. */
+  longestPlatform(stop: Stop): number {
+    if (stop.kind !== 'rail') return Infinity;
+    const { width } = this.map;
+    const set = new Set(stop.tiles);
+    let best = 0;
+    for (const t of stop.tiles) {
+      const axis = straightAxis(this.rails[t]!);
+      const step = axis === 1 ? width : 1;
+      if (set.has(t - step) && straightAxis(this.rails[t - step]!) === axis) continue; // not the start
+      let len = 1;
+      while (set.has(t + step * len) && straightAxis(this.rails[t + step * len]!) === axis) len++;
+      best = Math.max(best, len);
+    }
+    return best;
+  }
+
   /** Removes the player's roads, stops and depots on the given tiles. */
   demolish(tiles: readonly number[]): ActionResult {
     const snapshot = this.snapshot(0);
@@ -222,6 +347,10 @@ export class World {
     let reason: string | undefined;
     const busy = new Set<number>();
     for (const v of this.vehicles) {
+      if (v.model === 'train') {
+        if (v.state === 'servicing' || v.state === 'idle') busy.add(v.tile);
+        continue;
+      }
       busy.add(v.tile);
       const next = v.path[v.pathIndex + 1];
       if (v.state === 'driving' && next !== undefined) busy.add(next);
@@ -229,8 +358,9 @@ export class World {
 
     for (const i of new Set(tiles)) {
       if (i < 0 || i >= this.roads.length) continue;
-      if (busy.has(i) && (this.roads[i] !== 0 || this.depotAt[i]! >= 0)) {
-        reason ??= 'A vehicle is in the way';
+      const hasStuff = this.roads[i] !== 0 || this.rails[i] !== 0 || this.depotAt[i]! >= 0;
+      if (hasStuff && (busy.has(i) || this.railReserved[i]! >= 0)) {
+        reason ??= this.railReserved[i]! >= 0 ? 'A train is using this track' : 'A vehicle is in the way';
         continue;
       }
       if (this.depotAt[i]! >= 0) {
@@ -239,15 +369,24 @@ export class World {
           reason ??= 'Sell or move this depot’s vehicles first';
           continue;
         }
+        const rail = this.depots.get(id)?.kind === 'rail';
         this.depots.delete(id);
         this.depotAt[i] = -1;
-        this.clearRoadTile(i);
+        if (rail) this.clearRailTile(i);
+        else this.clearRoadTile(i);
         removed++;
         continue;
       }
       if (this.stopAt[i]! >= 0) {
+        const wasStation = this.stops.get(this.stopAt[i]!)?.kind === 'rail';
         this.removeStop(i);
         removed++;
+        if (wasStation) continue; // the track stays; demolish again to remove it
+      }
+      if (this.rails[i] !== 0) {
+        this.clearRailTile(i);
+        removed++;
+        continue;
       }
       if (this.roadOwner[i] === RoadOwner.Player) {
         this.clearRoadTile(i);
@@ -274,6 +413,7 @@ export class World {
     if (this.roads[i] === 0 || this.depotAt[i]! >= 0) {
       return { ok: false, cost: 0, reason: 'Stops must be placed on a road' };
     }
+    if (this.rails[i] !== 0) return { ok: false, cost: 0, reason: 'Not on a level crossing' };
     if (this.map.water[i] !== WaterKind.None) return { ok: false, cost: 0, reason: 'Not on a bridge' };
     const bits = this.roads[i]!;
     const deadEnd = bits !== 0 && (bits & (bits - 1)) === 0;
@@ -284,10 +424,11 @@ export class World {
     if (!this.finance.canAfford(cost)) return { ok: false, cost, reason: NOT_ENOUGH_MONEY };
     this.saveUndo(cost);
     const id = this.nextStopId++;
-    const catchment = computeCatchment(this.map, i);
+    const catchment = stopCatchment(this.map, { kind, tiles: [i] } as Stop);
     this.stops.set(id, {
       id,
       tile: i,
+      tiles: [i],
       kind,
       name: this.stopName(i, kind, catchment.industries),
       waiting: {},
@@ -299,12 +440,13 @@ export class World {
     return { ok: true, cost };
   }
 
-  placeDepot(i: number): ActionResult {
+  placeDepot(i: number, kind: 'road' | 'rail' = 'road'): ActionResult {
     const { map } = this;
+    const layer = kind === 'rail' ? this.rails : this.roads;
     const { width, height } = map;
     if (i < 0 || i >= this.roads.length) return { ok: false, cost: 0, reason: 'Outside the map' };
     if (map.water[i] !== WaterKind.None) return { ok: false, cost: 0, reason: 'Cannot build on water' };
-    if (map.occupant[i] !== Occupant.None || this.roads[i] !== 0 || this.depotAt[i]! >= 0) {
+    if (map.occupant[i] !== Occupant.None || this.roads[i] !== 0 || this.rails[i] !== 0 || this.depotAt[i]! >= 0) {
       return { ok: false, cost: 0, reason: 'Something is in the way' };
     }
     const x = i % width;
@@ -314,26 +456,30 @@ export class World {
       const ny = y + d.dy;
       if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
       const n = ny * width + nx;
-      if (this.roads[n] === 0 || this.depotAt[n]! >= 0) continue;
+      if (layer[n] === 0 || this.depotAt[n]! >= 0) continue;
       if (map.water[n] !== WaterKind.None) continue;
       if (Math.abs(map.heights[n]! - map.heights[i]!) > costs.maxRoadClimb) continue;
-      if (!this.finance.canAfford(costs.depot)) {
-        return { ok: false, cost: costs.depot, reason: NOT_ENOUGH_MONEY };
+      // Track into a crossing, bridge or platform must stay straight.
+      if (kind === 'rail' && (this.roads[n] !== 0 || this.stopAt[n]! >= 0)) continue;
+      if (kind === 'road' && this.rails[n] !== 0) continue;
+      const price = kind === 'rail' ? costs.trainDepot : costs.depot;
+      if (!this.finance.canAfford(price)) {
+        return { ok: false, cost: price, reason: NOT_ENOUGH_MONEY };
       }
-      this.saveUndo(costs.depot);
-      this.roads[i] = d.bit;
-      this.roads[n] = this.roads[n]! | d.opposite;
-      this.roadOwner[i] = RoadOwner.Player;
+      this.saveUndo(price);
+      layer[i] = d.bit;
+      layer[n] = layer[n]! | d.opposite;
+      if (kind === 'road') this.roadOwner[i] = RoadOwner.Player;
       const id = this.nextDepotId++;
-      this.depots.set(id, { id, tile: i });
+      this.depots.set(id, { id, tile: i, kind });
       this.depotAt[i] = id;
       map.terrain[i] = Terrain.Grass;
       this.dirty.add(i);
       this.dirty.add(n);
-      this.finance.spend('construction', costs.depot);
-      return { ok: true, cost: costs.depot };
+      this.finance.spend('construction', price);
+      return { ok: true, cost: price };
     }
-    return { ok: false, cost: 0, reason: 'Depots must be next to a road' };
+    return { ok: false, cost: 0, reason: kind === 'rail' ? 'Train depots must be next to track' : 'Depots must be next to a road' };
   }
 
   // -------------------------------------------------------------------------
@@ -345,17 +491,22 @@ export class World {
   }
 
   /** Why a vehicle cannot be bought here, or null if it can. */
-  buyProblem(depotId: number, model: ModelId): string | null {
-    if (!this.depots.has(depotId)) return 'No such depot';
+  buyProblem(depotId: number, model: ModelId, price?: number): string | null {
+    const depot = this.depots.get(depotId);
+    if (!depot) return 'No such depot';
+    if ((model === 'train') !== (depot.kind === 'rail')) {
+      return model === 'train' ? 'Trains are bought in train depots' : 'Road vehicles are bought in road depots';
+    }
     if (this.vehiclesIn(depotId).length >= DEPOT_CAPACITY) {
       return `This depot is full (${DEPOT_CAPACITY} vehicles) – build another depot`;
     }
-    if (!this.finance.canAfford(MODELS[model].price)) return NOT_ENOUGH_MONEY;
+    const cost = price ?? (model === 'train' ? trainPrice('passengers', 1) : MODELS[model].price);
+    if (!this.finance.canAfford(cost)) return NOT_ENOUGH_MONEY;
     return null;
   }
 
   /** Buys a vehicle in a depot. Trucks need the cargo they will carry. */
-  buyVehicle(depotId: number, model: ModelId = 'bus', cargo?: CargoId): Vehicle | null {
+  buyVehicle(depotId: number, model: RoadModelId = 'bus', cargo?: CargoId): Vehicle | null {
     const depot = this.depots.get(depotId);
     const info = MODELS[model];
     if (!depot || this.buyProblem(depotId, model)) return null;
@@ -393,10 +544,69 @@ export class World {
       breakdowns: 0,
       goingToDepot: false,
       serviceRequested: false,
+      wagons: 0,
+      trail: [],
+      stuckTicks: 0,
+      stuckNotified: false,
     };
     this.vehicles.push(v);
     this.finance.spend('purchases', info.price);
     return v;
+  }
+
+  /** Buys a train: a Kestrel locomotive and `wagons` wagons for one cargo. */
+  buyTrain(depotId: number, cargo: CargoId, wagons: number): Vehicle | null {
+    const depot = this.depots.get(depotId);
+    const n = Math.max(1, Math.min(MAX_WAGONS, Math.round(wagons)));
+    const price = trainPrice(cargo, n);
+    if (!depot || this.buyProblem(depotId, 'train', price)) return null;
+    const id = this.nextVehicleId++;
+    const sameKind = this.vehicles.filter((v) => v.model === 'train').length;
+    const v: Vehicle = {
+      id,
+      name: `Train ${sameKind + 1}`,
+      model: 'train',
+      cargo,
+      capacity: trainCapacity(cargo, n),
+      depotId,
+      orders: [],
+      orderIndex: 0,
+      state: 'idle',
+      tile: depot.tile,
+      path: [depot.tile],
+      pathIndex: 0,
+      progress: 0,
+      waitTicks: 0,
+      loadingAt: -1,
+      arrivals: 0,
+      lastStopId: -1,
+      load: 0,
+      loadFrom: -1,
+      loadTick: 0,
+      price,
+      profitThisYear: 0,
+      profitLastYear: 0,
+      builtDay: this.day,
+      reliability: 1,
+      lastServiceDay: this.day,
+      brokenTicks: 0,
+      breakdowns: 0,
+      goingToDepot: false,
+      serviceRequested: false,
+      wagons: n,
+      trail: [],
+      stuckTicks: 0,
+      stuckNotified: false,
+    };
+    this.vehicles.push(v);
+    this.finance.spend('purchases', price);
+    return v;
+  }
+
+  /** A short description of a train: "Kestrel + 4 open wagons". */
+  trainDescription(v: Vehicle): string {
+    const w = WAGONS[wagonTypeFor(v.cargo)];
+    return `Kestrel + ${v.wagons} × ${w.name.toLowerCase()}`;
   }
 
   /** Buys a bus (shorthand used by tests). */
@@ -419,6 +629,7 @@ export class World {
     if (k < 0) return { ok: false, cost: 0, reason: 'No such vehicle' };
     const v = this.vehicles[k]!;
     const value = Math.round(v.price * economy.sellValueFraction);
+    if (v.model === 'train') releaseAll(this, v);
     this.vehicles.splice(k, 1);
     this.finance.spend('purchases', -value);
     return { ok: true, cost: -value };
@@ -431,15 +642,29 @@ export class World {
   setRoute(vehicleId: number, route: readonly (number | Order)[]): ActionResult {
     const v = this.vehicles.find((x) => x.id === vehicleId);
     if (!v) return { ok: false, cost: 0, reason: 'No such vehicle' };
-    const kind = MODELS[v.model].stop;
+    const kind = stopKindFor(v.model);
     const orders = route
       .map((r) => (typeof r === 'number' ? { stopId: r, fullLoad: false } : { ...r }))
       .filter((o) => this.stops.get(o.stopId)?.kind === kind);
     if (orders.length < 2) return { ok: false, cost: 0, reason: 'Choose at least two stops' };
+    if (v.model === 'train') {
+      const len = trainLength(v.wagons);
+      for (const o of orders) {
+        const st = this.stops.get(o.stopId)!;
+        if (this.longestPlatform(st) < len) {
+          return { ok: false, cost: 0, reason: `The train (${len} tiles) is longer than the platforms at ${st.name}` };
+        }
+      }
+    }
     v.orders = orders;
     v.orderIndex = 0;
     v.loadingAt = -1;
     if (v.state === 'servicing') return { ok: true, cost: 0 }; // continues after the service
+    if (v.model === 'train') {
+      if (v.state === 'driving') releaseAhead(this, v);
+      planTrain(this, v);
+      return { ok: true, cost: 0 };
+    }
     if (v.brokenTicks === 0) v.goingToDepot = v.serviceRequested && v.goingToDepot;
     planToTarget(this, v);
     return { ok: true, cost: 0 };
@@ -447,7 +672,7 @@ export class World {
 
   /** Whether a stop is the right kind for a vehicle model. */
   stopFits(stopId: number, model: ModelId): boolean {
-    return this.stops.get(stopId)?.kind === MODELS[model].stop;
+    return this.stops.get(stopId)?.kind === stopKindFor(model);
   }
 
   // -------------------------------------------------------------------------
@@ -460,10 +685,12 @@ export class World {
       for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) this.dirty.add(i);
     };
     changed(this.roads, s.roads);
+    changed(this.rails, s.rails);
     changed(this.map.terrain, s.terrain);
     changed(this.stopAt, s.stopAt);
     changed(this.depotAt, s.depotAt);
     this.roads.set(s.roads);
+    this.rails.set(s.rails);
     this.roadOwner.set(s.roadOwner);
     this.map.terrain.set(s.terrain);
     this.stopAt.set(s.stopAt);
@@ -473,14 +700,24 @@ export class World {
     this.stops.clear();
     for (const st of s.stops) {
       const now = current.get(st.id);
-      this.stops.set(st.id, { ...st, waiting: now ? now.waiting : { ...st.waiting } });
+      this.stops.set(st.id, { ...st, tiles: [...st.tiles], waiting: now ? now.waiting : { ...st.waiting } });
     }
     this.depots.clear();
     for (const d of s.depots) this.depots.set(d.id, { ...d });
     if (s.cost > 0) this.finance.spend('construction', -s.cost);
-    // Vehicles left without a road under them are sold; the rest re-plan.
+    // Vehicles left without a road or track under them are sold; the rest re-plan.
     for (let k = this.vehicles.length - 1; k >= 0; k--) {
       const v = this.vehicles[k]!;
+      if (v.model === 'train') {
+        const onTrack = [v.tile, ...v.trail].every((t) => this.rails[t] !== 0);
+        if (!onTrack) this.sellVehicle(v.id);
+        else if (v.state === 'driving') {
+          releaseAhead(this, v);
+          v.state = 'lost';
+          v.waitTicks = 1;
+        }
+        continue;
+      }
       if (this.roads[v.tile] === 0) this.sellVehicle(v.id);
       else if (v.state !== 'idle') {
         if (v.loadingAt >= 0 && !this.stops.has(v.loadingAt)) v.loadingAt = -1;
@@ -493,11 +730,12 @@ export class World {
   private snapshot(cost: number): Snapshot {
     return {
       roads: this.roads.slice(),
+      rails: this.rails.slice(),
       roadOwner: this.roadOwner.slice(),
       terrain: this.map.terrain.slice(),
       stopAt: this.stopAt.slice(),
       depotAt: this.depotAt.slice(),
-      stops: [...this.stops.values()].map((s) => ({ ...s, waiting: { ...s.waiting } })),
+      stops: [...this.stops.values()].map((s) => ({ ...s, tiles: [...s.tiles], waiting: { ...s.waiting } })),
       depots: [...this.depots.values()].map((d) => ({ ...d })),
       cost,
     };
@@ -517,9 +755,36 @@ export class World {
 
   private removeStop(i: number): void {
     const id = this.stopAt[i]!;
-    this.stops.delete(id);
+    const stop = this.stops.get(id);
     this.stopAt[i] = -1;
+    this.dirty.add(i);
+    if (stop && stop.tiles.length > 1) {
+      // Station: remove one platform tile; the station lives on.
+      stop.tiles = stop.tiles.filter((t) => t !== i);
+      stop.tile = stop.tiles[0]!;
+      Object.assign(stop, stopCatchment(this.map, stop));
+      return;
+    }
+    this.stops.delete(id);
     for (const v of this.vehicles) if (v.loadingAt === id) v.loadingAt = -1;
+  }
+
+  /** Removes all track links of a tile, including the matching bits on neighbours. */
+  private clearRailTile(i: number): void {
+    const { width, height } = this.map;
+    const x = i % width;
+    const y = (i - x) / width;
+    for (const d of DIRS) {
+      if ((this.rails[i]! & d.bit) === 0) continue;
+      const nx = x + d.dx;
+      const ny = y + d.dy;
+      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+      const n = ny * width + nx;
+      this.rails[n] = this.rails[n]! & ~d.opposite;
+      if (this.rails[n] === 0 && this.stopAt[n]! >= 0 && this.roads[n] === 0) this.removeStop(n);
+      this.dirty.add(n);
+    }
+    this.rails[i] = 0;
     this.dirty.add(i);
   }
 
@@ -555,7 +820,8 @@ export class World {
     }
     const town = best && best.d <= 24 ? best.name : 'Countryside';
     let base = town;
-    if (kind === 'truck') {
+    if (kind === 'rail') base = `${town} Station`;
+    else if (kind === 'truck') {
       const ind = industries[0] !== undefined ? this.map.industries[industries[0]] : undefined;
       base = ind ? `${town} ${industryInfo(ind.type).name}` : `${town} Freight`;
     }

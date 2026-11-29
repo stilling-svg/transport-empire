@@ -48,15 +48,25 @@ class Heap {
 }
 
 /** Returns a list of 4-adjacent tiles from start to goal that the road tool would accept, or null. */
-export function findBuildPath(world: World, start: number, goal: number, maxExpanded = 300_000): number[] | null {
+export function findBuildPath(
+  world: World,
+  start: number,
+  goal: number,
+  maxExpanded = 300_000,
+  mode: 'road' | 'rail' = 'road',
+): number[] | null {
   const { map } = world;
   const { width, height } = map;
+  const layer = mode === 'rail' ? world.rails : world.roads;
   const enterable = (i: number): boolean => {
     const water = map.water[i]!;
     if (water === WaterKind.Sea || water === WaterKind.Lake) return false;
     if (map.occupant[i] === Occupant.Industry || world.depotAt[i]! >= 0) return false;
     if (map.occupant[i] === Occupant.Town && world.roads[i] === 0) return false;
-    if (water === WaterKind.River && world.roads[i] !== 0) return false;
+    if (water === WaterKind.River && layer[i] !== 0) return false;
+    // Keep it simple: roads avoid track and track avoids roads and towns.
+    if (mode === 'road' && world.rails[i] !== 0) return false;
+    if (mode === 'rail' && (world.roads[i] !== 0 || map.occupant[i] === Occupant.Town || world.stopAt[i]! >= 0)) return false;
     return true;
   };
   if (!enterable(start) || !enterable(goal)) return null;
@@ -101,7 +111,7 @@ export function findBuildPath(world: World, start: number, goal: number, maxExpa
       if (n === goal && map.water[n] === WaterKind.River) continue;
       if (Math.abs(map.heights[n]! - map.heights[tile]!) > costs.maxRoadClimb) continue;
       let step: number;
-      if ((world.roads[tile]! & d.bit) !== 0 && (world.roads[n]! & d.opposite) !== 0) step = 0.3;
+      if ((layer[tile]! & d.bit) !== 0 && (layer[n]! & d.opposite) !== 0) step = 0.3;
       else if (map.water[n] === WaterKind.River) step = costs.bridgePerTile / costs.roadPerTile;
       else {
         const t = map.terrain[n]!;

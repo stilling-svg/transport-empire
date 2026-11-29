@@ -103,3 +103,64 @@ export function findRoadPath(
   }
   return null;
 }
+
+/**
+ * A* to the nearest of several goal tiles over a connection bitmask (roads or
+ * rails). `avoidFirst` is a tile the first step may not go to (the train's own
+ * second car); `blocked` tiles cannot be entered at all.
+ */
+export function findPathToAny(
+  bits: Uint8Array,
+  width: number,
+  height: number,
+  start: number,
+  goals: ReadonlySet<number>,
+  avoidFirst = -1,
+  blocked: (tile: number) => boolean = () => false,
+): number[] | null {
+  if (goals.size === 0) return null;
+  if (goals.has(start)) return [start];
+  if (bits[start] === 0) return null;
+  const goalXY = [...goals].map((g) => [g % width, Math.floor(g / width)] as const);
+  const h = (x: number, y: number): number => {
+    let best = Infinity;
+    for (const [gx, gy] of goalXY) best = Math.min(best, Math.abs(x - gx) + Math.abs(y - gy));
+    return best;
+  };
+  const cameFrom = new Map<number, number>();
+  const cost = new Map<number, number>([[start, 0]]);
+  const open = new MinHeap();
+  open.push(start, 0);
+  while (open.size > 0) {
+    const cur = open.pop();
+    if (goals.has(cur)) {
+      const path = [cur];
+      let c = cur;
+      while (cameFrom.has(c)) {
+        c = cameFrom.get(c)!;
+        path.push(c);
+      }
+      return path.reverse();
+    }
+    const cx = cur % width;
+    const cy = (cur - cx) / width;
+    const g = cost.get(cur)!;
+    for (const d of DIRS) {
+      if ((bits[cur]! & d.bit) === 0) continue;
+      const nx = cx + d.dx;
+      const ny = cy + d.dy;
+      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+      const n = ny * width + nx;
+      if ((bits[n]! & d.opposite) === 0) continue;
+      if (cur === start && n === avoidFirst) continue;
+      if (blocked(n)) continue;
+      const ng = g + 1;
+      const known = cost.get(n);
+      if (known !== undefined && known <= ng) continue;
+      cost.set(n, ng);
+      cameFrom.set(n, cur);
+      open.push(n, ng + h(nx, ny));
+    }
+  }
+  return null;
+}

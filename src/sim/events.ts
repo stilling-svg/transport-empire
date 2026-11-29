@@ -10,7 +10,7 @@
 import events from '../data/events.json' with { type: 'json' };
 import { Occupant, Terrain, WaterKind, type IndustryType } from '../mapgen/types.ts';
 import { TICKS_PER_DAY } from './constants.ts';
-import { computeCatchment, industryInfo, newIndustryStats } from './economy.ts';
+import { industryInfo, newIndustryStats, stopCatchment } from './economy.ts';
 import type { NewsKind, Vehicle } from './types.ts';
 import type { World } from './world.ts';
 
@@ -264,7 +264,7 @@ export function addIndustry(world: World, type: IndustryType, tile: number): num
   }
   // Stops nearby now see the new industry.
   for (const stop of world.stops.values()) {
-    const c = computeCatchment(map, stop.tile);
+    const c = stopCatchment(map, stop);
     stop.industries = c.industries;
     stop.towns = c.towns;
   }

@@ -104,3 +104,81 @@ export function buildCoalLine(world: World, trucks = 2): BotLine | null {
   }
   return null;
 }
+
+/** Builds a coal railway: track, two 3-tile stations, a train depot and one train. */
+export function buildCoalRailway(world: World, wagons = 4): BotLine | null {
+  const { map } = world;
+  const w = map.width;
+  const mines = map.industries.filter((i) => i.type === 'coal_mine');
+  const plants = map.industries.filter((i) => i.type === 'power_station');
+  const pairs = mines
+    .flatMap((m) => plants.map((p) => ({ m, p, d: Math.hypot(m.x - p.x, m.y - p.y) })))
+    .filter((q) => q.d >= 15 && q.d <= 40)
+    .sort((a, b) => Math.abs(a.d - 28) - Math.abs(b.d - 28));
+
+  const near = (ind: { x: number; y: number }, i: number): boolean => {
+    const x = i % w;
+    const y = (i - x) / w;
+    const dx = Math.max(ind.x - x, 0, x - (ind.x + 1));
+    const dy = Math.max(ind.y - y, 0, y - (ind.y + 1));
+    return Math.max(dx, dy) <= 4;
+  };
+  /** Start index of 3 straight path tiles near the industry, searching from one end. */
+  const platformAt = (path: number[], ind: { x: number; y: number }, fromEnd: boolean): number => {
+    const idx = path.map((_, k) => k).filter((k) => k >= 1 && k + 3 < path.length);
+    if (fromEnd) idx.reverse();
+    for (const k of idx) {
+      const a = path[k]!;
+      const b = path[k + 1]!;
+      const c = path[k + 2]!;
+      const d = path[k + 3]!;
+      const prev = path[k - 1]!;
+      if (b - a !== c - b || c - b !== a - prev || d - c !== c - b) continue; // straight, incl. neighbours
+      if (near(ind, a) || near(ind, b) || near(ind, c)) return k;
+    }
+    return -1;
+  };
+
+  for (const { m, p } of pairs) {
+    for (const start of tilesNear(world, m.x, m.y, p).slice(0, 3)) {
+      for (const end of tilesNear(world, p.x, p.y, m).slice(0, 3)) {
+        const path = findBuildPath(world, start, end, 300_000, 'rail');
+        if (!path || path.length < 12) continue;
+        if (!world.planRail(path).ok) continue;
+        const a = platformAt(path, m, false);
+        const b = platformAt(path, p, true);
+        if (a < 0 || b < 0 || Math.abs(a - b) < 6) continue;
+        if (!world.buildRail(path).ok) return null;
+        if (!world.placeStation(path.slice(a, a + 3)).ok) return null;
+        if (!world.placeStation(path.slice(b, b + 3)).ok) return null;
+        const sourceStop = world.stopAt[path[a]!]!;
+        const targetStop = world.stopAt[path[b]!]!;
+        let depotId = -1;
+        for (const i of path) {
+          if (world.stopAt[i]! >= 0) continue;
+          const x = i % w;
+          const y = (i - x) / w;
+          for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]] as const) {
+            if (x + dx < 0 || y + dy < 0 || x + dx >= w || y + dy >= map.height) continue;
+            const n = (y + dy) * w + x + dx;
+            if (world.placeDepot(n, 'rail').ok) {
+              depotId = world.depotAt[n]!;
+              break;
+            }
+          }
+          if (depotId >= 0) break;
+        }
+        if (depotId < 0) return null;
+        const t = world.buyTrain(depotId, 'coal', wagons);
+        if (!t) return null;
+        const res = world.setRoute(t.id, [
+          { stopId: sourceStop, fullLoad: true },
+          { stopId: targetStop, fullLoad: false },
+        ]);
+        if (!res.ok) return null;
+        return { sourceStop, targetStop, trucks: [t.id], roadLength: path.length };
+      }
+    }
+  }
+  return null;
+}

@@ -16,5 +16,8 @@
   "depot": 1000,
   "maxRoadClimb": 1,
   "truckStop": 800,
-  "jungleClearing": 100
+  "jungleClearing": 100,
+  "railPerTile": 200,
+  "stationPerTile": 1500,
+  "trainDepot": 1000
 }

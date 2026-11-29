@@ -5,7 +5,8 @@
  */
 import economy from '../data/economy.json' with { type: 'json' };
 import vehicleData from '../data/vehicles.json' with { type: 'json' };
-import type { CargoId } from './cargo.ts';
+import type { CargoId, StopKind } from './cargo.ts';
+import { crossingClosed } from './trains.ts';
 import { TICKS_PER_DAY, dirBetween } from './constants.ts';
 import { loadMore, unloadAndLoad } from './economy.ts';
 import { SERVICE_TICKS, needsService, servicedReliability } from './events.ts';
@@ -23,9 +24,15 @@ export interface ModelInfo {
   stop: 'bus' | 'truck';
 }
 
-export const MODELS = vehicleData.models as Record<ModelId, ModelInfo>;
+export type RoadModelId = Exclude<ModelId, 'train'>;
+export const MODELS = vehicleData.models as Record<RoadModelId, ModelInfo>;
 
-export function tilesPerDay(model: ModelId): number {
+/** The kind of stop a vehicle model uses. */
+export function stopKindFor(model: ModelId): StopKind {
+  return model === 'train' ? 'rail' : MODELS[model].stop;
+}
+
+export function tilesPerDay(model: RoadModelId): number {
   return MODELS[model].speedKmh * vehicleData.kmhToTilesPerDay;
 }
 
@@ -142,7 +149,7 @@ export function buildOccupancy(world: World): Occupancy {
   const occ: Occupancy = new Map();
   const w = world.map.width;
   for (const v of world.vehicles) {
-    if (v.state !== 'driving') continue;
+    if (v.state !== 'driving' || v.model === 'train') continue;
     const next = v.path[v.pathIndex + 1];
     if (next === undefined) continue;
     const key = v.tile * 16 + dirBetween(w, v.tile, next);
@@ -218,8 +225,10 @@ export function updateVehicle(world: World, v: Vehicle, occ: Occupancy): void {
         planToTarget(world, v);
         return;
       }
-      let step = tilesPerDay(v.model) / TICKS_PER_DAY;
+      let step = tilesPerDay(v.model as RoadModelId) / TICKS_PER_DAY;
       step = Math.min(step, roomAhead(world, occ, v));
+      // Stop in front of a level crossing while a train is coming.
+      if (world.rails[next] !== 0 && crossingClosed(world, next)) step = Math.min(step, 0.6 - v.progress);
       // Wait in front of a full stop.
       const stop = v.goingToDepot ? undefined : targetStop(world, v);
       const lastEdge = v.pathIndex === v.path.length - 2;
