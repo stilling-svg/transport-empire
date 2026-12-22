@@ -1,0 +1,138 @@
+/**
+ * Every picture the game uses, by name. tools/build-atlas.ts draws them all
+ * into src/assets/atlas.png. To use art from somewhere else, replace pictures
+ * in that file (atlas.json says where each one is) and leave the names alone.
+ *
+ * Names end in the view: `.0`-`.3` are quarter turns as seen on screen.
+ */
+import * as C from './colors.ts';
+import { STEP, cliff, land, rail, road } from './ground.ts';
+import { CLUMPS, HEADINGS, HOUSES, PERIOD, type Kind, type Soil } from './kinds.ts';
+import * as M from './models.ts';
+import { face, place, type Material, type Solid } from './raster.ts';
+
+export interface Entry {
+  name: string;
+  /** Drawn in tile space; pixel (0, 0) is the tile's top corner. */
+  solids: Solid[];
+  /** Flat ground: no outline, and edges grow a little to hide seams. */
+  ground?: boolean;
+  /** No outline (rock that blends into rock). */
+  soft?: boolean;
+  /** Also draw the shadow on the ground as `<name>.s` (or baked in, for vehicles). */
+  shadow?: 'separate' | 'baked';
+}
+
+const LOADS = ['coal', 'grain', 'wood', 'food', 'planks', 'none'] as const;
+
+const floor = (mat: Material): Solid[] => [face([[0, 0, 0], [32, 0, 0], [32, 32, 0], [0, 32, 0]], mat, [0, 0, 1])];
+
+function clump(kind: keyof typeof CLUMPS, k: number): Solid[] {
+  const out: Solid[] = [];
+  const r = (i: number) => M.hash(k, i, kind.length * 31);
+  const spot = (i: number, n: number): [number, number] => [5 + (i % n) * (22 / Math.max(1, n - 1)) * 0.75 + r(i * 3) * 5, 5 + Math.floor(i / n) * 13 + r(i * 3 + 1) * 6];
+  switch (kind) {
+    case 'forest':
+      for (let i = 0; i < 4 + (k % 2); i++) {
+        const [u, v] = i < 4 ? spot(i, 2) : [17, 16];
+        const size = 0.85 + r(i * 3 + 2) * 0.35;
+        out.push(...((i + k) % 3 ? M.pine(u, v, size, i + k * 5) : M.tree(u, v, size, i * 3 + k)));
+      }
+      break;
+    case 'jungle':
+      for (let i = 0; i < 4; i++) {
+        const [u, v] = spot(i, 2);
+        const size = 0.85 + r(i * 3 + 2) * 0.3;
+        out.push(...((i + k) % 3 === 0 ? M.palm(u, v, size, i + k) : M.jungleTree(u, v, size, i + k * 3)));
+      }
+      break;
+    case 'desert':
+      if (k < 3) out.push(...M.cactus(12 + r(1) * 8, 12 + r(2) * 8, 0.8 + r(3) * 0.4));
+      if (k > 1) out.push(...M.boulder(8 + r(4) * 14, 10 + r(5) * 14, 2.5 + r(6) * 2, k));
+      break;
+    case 'rough':
+      if (k !== 1) out.push(...M.bush(8 + r(1) * 14, 8 + r(2) * 14, 3 + r(3), k + 1));
+      if (k !== 2) out.push(...M.boulder(8 + r(4) * 14, 8 + r(5) * 14, 2 + r(6) * 1.6, k));
+      break;
+    case 'crag':
+      out.push(...M.crag(k + 1, 0.4 + (k % 3) * 0.2, 0));
+      break;
+    case 'peak':
+      out.push(...M.crag(k + 11, 1 + (k % 3) * 0.35, 0.6));
+      break;
+  }
+  return out;
+}
+
+export function catalog(): Entry[] {
+  const out: Entry[] = [];
+  // Land.
+  for (const kind of Object.keys(PERIOD) as Kind[]) {
+    const n = PERIOD[kind];
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) out.push({ name: `land.${kind}.${i}.${j}`, solids: floor(land(kind, i, j)), ground: true });
+  }
+  for (let bits = 1; bits < 16; bits++) {
+    out.push({ name: `road.${bits}`, solids: floor(road(bits, false)), ground: true });
+    out.push({ name: `street.${bits}`, solids: floor(road(bits, true)), ground: true });
+    out.push({ name: `rail.${bits}`, solids: floor(rail(bits, false)), ground: true });
+  }
+  for (const bits of [5, 10]) out.push({ name: `cross.${bits}`, solids: floor(rail(bits, true)), ground: true });
+  // Steps in the terrain, hanging down from the front edges of a tile.
+  for (const soil of ['earth', 'stone', 'sand', 'sea'] as Soil[]) {
+    for (let row = 0; row < 3; row++) {
+      for (const [h, size] of [[STEP, ''], [STEP / 2, '.half']] as const) {
+        const m = cliff(soil, row);
+        out.push({ name: `cliff.left.${soil}.${row}${size}`, ground: true, solids: [face([[0, 32, -h], [32, 32, -h], [32, 32, 0], [0, 32, 0]], m, [0, 1, 0])] });
+        out.push({ name: `cliff.right.${soil}.${row}${size}`, ground: true, solids: [face([[32, 32, -h], [32, 0, -h], [32, 0, 0], [32, 32, 0]], m, [1, 0, 0])] });
+      }
+    }
+  }
+  // Things standing on one tile that look the same from every side.
+  for (const kind of Object.keys(CLUMPS) as Array<keyof typeof CLUMPS>) {
+    for (let k = 0; k < CLUMPS[kind]; k++) out.push({ name: `${kind}.${k}`, solids: clump(kind, k), shadow: 'separate', soft: kind === 'crag' || kind === 'peak' });
+  }
+  // Buildings, from all four sides.
+  const turned = (name: string, solids: Solid[], big = false): void => {
+    for (let r = 0; r < 4; r++) out.push({ name: `${name}.${r}`, solids: place(solids, 0, 0, 0, r, big ? 32 : 16), shadow: 'separate' });
+  };
+  for (let k = 0; k < HOUSES.cottage; k++) turned(`cottage.${k}`, M.cottage(k));
+  for (let k = 0; k < HOUSES.town2; k++) turned(`town2.${k}`, M.townhouse(k + 1, 2));
+  for (let k = 0; k < HOUSES.town3; k++) turned(`town3.${k}`, M.townhouse(k + 4, 3));
+  for (let k = 0; k < HOUSES.town4; k++) turned(`town4.${k}`, M.townhouse(k * 5 + 2, 4));
+  turned('church', M.church());
+  turned('coal_mine', M.coalMine(), true);
+  turned('power_station', M.powerStation(), true);
+  turned('farm', M.farm(), true);
+  turned('food_factory', M.foodFactory(), true);
+  turned('forest_camp', M.lumberCamp(), true);
+  turned('sawmill', M.sawmill(), true);
+  turned('bus_stop', M.busStop());
+  turned('loading_bay', M.loadingBay());
+  turned('road_depot', M.roadDepot());
+  turned('train_depot', M.trainDepot());
+  for (const kind of ['plain', 'canopy', 'house'] as const) turned(`platform.${kind}`, M.platform(kind));
+  turned('bridge.road', M.bridge(false));
+  turned('bridge.rail', M.bridge(true));
+  turned('crossing', M.crossing());
+  // Vehicles in eight headings; the origin is the point on the ground below the middle.
+  const moving = (name: string, solids: Solid[]): void => {
+    for (let k = 0; k < HEADINGS; k++) {
+      out.push({ name: `${name}.${k}`, solids: place(place(solids, 0, 0, 0, (k * 4) / HEADINGS), -16, -16), shadow: 'baked' });
+    }
+  };
+  moving('bus', M.bus());
+  moving('coach', M.metroCoach());
+  moving('van', M.van());
+  for (const load of LOADS) {
+    moving(`truck.${load}`, M.lorry(load));
+    moving(`open.${load}`, M.openWagon(load));
+  }
+  moving('kestrel', M.steamLoco());
+  moving('falcon', M.dieselLoco());
+  moving('swift', M.electricLoco());
+  moving('wagon.passengers', M.passengerCar());
+  moving('wagon.mail', M.boxcar(C.GREEN, C.GOLD));
+  moving('wagon.food', M.boxcar(C.CREAM, C.COMPANY));
+  moving('wagon.planks', M.boxcar(C.WOOD, C.WHEAT));
+  return out;
+}

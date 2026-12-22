@@ -81,7 +81,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   },
   {
     title: 'Freight: coal',
-    text: 'Coal pays well. Build a road from the coal mine (the black heap on the left) to the power station (the yellow building at the bottom), and a 📦 loading bay next to each. A road from there to your depot helps too.',
+    text: 'Coal pays well. Build a road from the coal mine (the wooden tower with the red wheel, on the left) to the power station (the two red-and-white chimneys at the bottom), and a 📦 loading bay next to each. A road from there to your depot helps too.',
     done: (w) => {
       const a = bayFor(w, MINE);
       const b = bayFor(w, PLANT);

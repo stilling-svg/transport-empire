@@ -1,51 +1,22 @@
 /**
- * Draws the world isometrically with placeholder graphics.
+ * Draws the land isometrically from the picture atlas.
  *
- * The map is split into chunks of CHUNK x CHUNK tiles. Each chunk is one
- * Graphics object that is built once and rebuilt only when a tile in it
- * changes (roads, stops, depots). Chunks outside the screen are hidden.
+ * The map is split into chunks of CHUNK x CHUNK tiles. Each chunk is one mesh
+ * that is built once and rebuilt only when a tile in it changes (roads, stops,
+ * depots, houses). Chunks outside the screen are hidden.
  */
-import { Container, Graphics, Text } from 'pixi.js';
-import { Occupant, Terrain, WaterKind } from '../mapgen/types.ts';
-import { DIRS } from '../sim/constants.ts';
+import { Container, Text, type Mesh } from 'pixi.js';
+import industries from '../data/industries.json' with { type: 'json' };
+import type { IndustryType } from '../mapgen/types.ts';
 import type { World } from '../sim/world.ts';
-import {
-  CHUNK,
-  HEIGHT_STEP,
-  TILE_H,
-  TILE_W,
-  drawBlock,
-  shade,
-  tileCenter,
-  tileHash,
-  tileTop,
-} from './iso.ts';
+import { frame, type Frame } from './atlas.ts';
+import { CHUNK, HEIGHT_STEP, TILE_H, TILE_W, tileCenter, tileTop } from './iso.ts';
+import { QuadList, meshFrom } from './quads.ts';
+import { groundPieces, tileAt, tileObject, type TileObject } from './tilePictures.ts';
 import { MapView, type Rotation } from './view.ts';
-import {
-  BRIDGE_COLOR,
-  DEPOT_COLOR,
-  HOUSE_ROOF,
-  HOUSE_WALL,
-  ROAD_COLOR,
-  STOP_COLOR,
-  TERRAIN_COLORS,
-  TREE_COLOR,
-  TRUCK_STOP_COLOR,
-  WATER_COLORS,
-  PLATFORM_COLOR,
-  RAIL_COLOR,
-  SLEEPER_COLOR,
-  STATION_COLOR,
-  TRAIN_DEPOT_COLOR,
-  CACTUS_COLOR,
-  PALM_COLOR,
-  SNOW_COLOR,
-  industryColor,
-  industryName,
-} from './palette.ts';
 
 interface Chunk {
-  gfx: Graphics;
+  gfx: Mesh;
   cx: number;
   cy: number;
   /** World-space bounds, used for culling. */
@@ -62,13 +33,21 @@ export interface ViewRect {
   height: number;
 }
 
-/** Screen offsets (from a tile's top corner) of the middle of each edge, by direction bit. */
-const EDGE_MID: Record<number, [number, number]> = {
-  1: [TILE_W / 4, TILE_H / 4], // N edge: between top and right corner
-  2: [TILE_W / 4, (TILE_H * 3) / 4], // E edge: between right and bottom corner
-  4: [-TILE_W / 4, (TILE_H * 3) / 4], // S edge: between left and bottom corner
-  8: [-TILE_W / 4, TILE_H / 4], // W edge: between top and left corner
-};
+/** How far names float above the ground, in world pixels. */
+const TOWN_LABEL = 44;
+const INDUSTRY_LABEL: Record<IndustryType, number> = { coal_mine: 34, power_station: 46, farm: 24, food_factory: 34, forest: 22, sawmill: 24 };
+
+export interface Clip {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+function destroyMesh(m: Mesh): void {
+  m.geometry.destroy();
+  m.destroy();
+}
 
 export class MapRenderer {
   readonly root = new Container();
@@ -82,6 +61,8 @@ export class MapRenderer {
   private industryLabels: Text[] = [];
   private world: World | null = null;
   private mapView = new MapView(1, 1);
+  /** What stands on each view tile, for hiding vehicles behind it. */
+  private objects: Array<TileObject | null> = [];
 
   /** World-space bounding box of the whole map. */
   bounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
@@ -103,6 +84,7 @@ export class MapRenderer {
     this.mapView = new MapView(map.width, map.height, rotation);
     this.chunksX = Math.ceil(this.mapView.viewWidth / CHUNK);
     const chunksY = Math.ceil(this.mapView.viewHeight / CHUNK);
+    this.objects = new Array<TileObject | null>(map.width * map.height).fill(null);
     for (let cy = 0; cy < chunksY; cy++) {
       for (let cx = 0; cx < this.chunksX; cx++) {
         const chunk = this.buildChunk(world, cx, cy);
@@ -139,7 +121,7 @@ export class MapRenderer {
       const fresh = this.buildChunk(world, old.cx, old.cy);
       fresh.gfx.visible = old.gfx.visible;
       this.terrainLayer.addChild(fresh.gfx);
-      old.gfx.destroy();
+      destroyMesh(old.gfx);
       this.chunks[k] = fresh;
     }
     return true;
@@ -174,7 +156,7 @@ export class MapRenderer {
   }
 
   private clear(): void {
-    for (const c of this.chunks) c.gfx.destroy();
+    for (const c of this.chunks) destroyMesh(c.gfx);
     this.chunks = [];
     for (const t of [...this.townLabels, ...this.industryLabels]) t.destroy();
     this.townLabels = [];
@@ -184,8 +166,6 @@ export class MapRenderer {
   private buildChunk(world: World, cx: number, cy: number): Chunk {
     const { map } = world;
     const view = this.mapView;
-    const g = new Graphics();
-    g.zIndex = cx + cy;
     // Chunks are laid out in view space so drawing order stays back-to-front.
     const x0 = cx * CHUNK;
     const y0 = cy * CHUNK;
@@ -195,234 +175,85 @@ export class MapRenderer {
     let minY = Infinity;
     let maxX = -Infinity;
     let maxY = -Infinity;
+    const q = new QuadList();
 
-    // Back-to-front: walk the diagonals (x + y ascending).
+    const diagonal = (s: number, visit: (u: number, v: number) => void): void => {
+      for (let u = Math.max(x0, s - (y1 - 1)); u <= Math.min(x1 - 1, s - y0); u++) visit(u, s - u);
+    };
+    const height = (u: number, v: number): number => {
+      const i = tileAt(view, u, v);
+      return i < 0 ? 0 : map.heights[i]!;
+    };
+    const ground = (u: number, v: number): void => this.addGround(q, world, u, v);
+    // A tile that stands higher than those behind it hides what is there.
+    const hill = (u: number, v: number): void => {
+      if (height(u, v) > Math.min(height(u - 1, v), height(u, v - 1))) ground(u, v);
+    };
+
+    // Back to front along the diagonals. The ground runs one diagonal ahead,
+    // so shadows and wide buildings lie on top of it.
+    diagonal(x0 + y0, ground);
     for (let s = x0 + y0; s <= x1 - 1 + (y1 - 1); s++) {
-      for (let u = Math.max(x0, s - (y1 - 1)); u <= Math.min(x1 - 1, s - y0); u++) {
-        const v = s - u;
-        const { x, y } = view.fromView(u, v);
-        this.drawTile(g, world, x, y, u, v);
-        const { px, py } = tileTop(u, v, map.heights[y * map.width + x]!);
+      diagonal(s + 1, ground);
+      diagonal(s, (u, v) => {
+        const { px, py } = tileTop(u, v, height(u, v));
         minX = Math.min(minX, px - TILE_W / 2);
         maxX = Math.max(maxX, px + TILE_W / 2);
-        minY = Math.min(minY, py - 24);
+        minY = Math.min(minY, py - 50);
         maxY = Math.max(maxY, py + TILE_H + map.maxHeight * HEIGHT_STEP + 8);
-      }
+        const o = tileObject(world, view, u, v);
+        this.objects[v * view.viewWidth + u] = o;
+        if (!o) return;
+        const shadow = frame(`${o.name}.s`, true);
+        if (shadow) q.add(shadow, px, py - TILE_H * -o.back - o.lift * HEIGHT_STEP);
+      });
+      diagonal(s, (u, v) => {
+        const o = this.objects[v * view.viewWidth + u];
+        if (!o) return;
+        const { px, py } = tileTop(u, v, height(u, v));
+        q.add(frame(o.name)!, px, py - TILE_H * -o.back - o.lift * HEIGHT_STEP);
+      });
+      diagonal(s + 1, hill);
     }
-    return { gfx: g, cx, cy, minX, minY, maxX, maxY };
+    const gfx = meshFrom(q);
+    // Shadows fall to the right, so of two chunks side by side the left one goes on top.
+    gfx.zIndex = cx + cy - (cx - cy) * 0.001;
+    return { gfx, cx, cy, minX, minY, maxX, maxY };
   }
 
-  /** Draws tile (x, y), which sits at view position (u, v). */
-  private drawTile(g: Graphics, world: World, x: number, y: number, u: number, v: number): void {
-    const { map } = world;
+  private addGround(q: QuadList, world: World, u: number, v: number, clip?: Clip): void {
+    const i = tileAt(this.mapView, u, v);
+    if (i < 0) return;
+    const { px, py } = tileTop(u, v, world.map.heights[i]!);
+    for (const [name, down] of groundPieces(world, this.mapView, u, v)) q.add(frame(name)!, px, py + down * HEIGHT_STEP, clip);
+  }
+
+  /**
+   * Redraws whatever stands in front of a vehicle over it: `cu`, `cv` is its
+   * place in view space, `h` its height and `clip` the area it covers.
+   */
+  coverVehicle(q: QuadList, world: World, cu: number, cv: number, h: number, clip: Clip): void {
     const view = this.mapView;
-    const { width } = map;
-    const i = y * width + x;
-    const h = map.heights[i]!;
-    const terrain = map.terrain[i]!;
-    const water = map.water[i]!;
-    const road = view.maskToView(world.roads[i]!);
-    const { px, py } = tileTop(u, v, h);
-    const hw = TILE_W / 2;
-    const hh = TILE_H / 2;
-
-    // Mountain tops are covered in snow.
-    const snowy = terrain === Terrain.Rock && map.maxHeight >= 10 && h >= map.maxHeight - 2;
-    let top =
-      water !== WaterKind.None
-        ? WATER_COLORS[water]!
-        : snowy
-          ? SNOW_COLOR
-          : shade(TERRAIN_COLORS[terrain]!, 0.92 + Math.min(h, 8) * 0.018);
-    // Subtle checker variation so flat areas read as tiles.
-    if ((x + y) % 2 === 0) top = shade(top, 1.03);
-
-    // Side faces down to lower neighbours (or to the base at the map edge).
-    // The visible side faces point at the view neighbours (u + 1, v) and (u, v + 1).
-    const right = u + 1 < view.viewWidth ? view.fromView(u + 1, v) : null;
-    const left = v + 1 < view.viewHeight ? view.fromView(u, v + 1) : null;
-    const hRight = right ? map.heights[right.y * width + right.x]! : -1;
-    const hLeft = left ? map.heights[left.y * width + left.x]! : -1;
-    const base = water !== WaterKind.None ? WATER_COLORS[water]! : 0x8a6a45;
-    if (hRight < h) {
-      const d = (h - hRight) * HEIGHT_STEP;
-      g.poly([px + hw, py + hh, px, py + TILE_H, px, py + TILE_H + d, px + hw, py + hh + d]).fill(
-        shade(base, 0.62),
-      );
-    }
-    if (hLeft < h) {
-      const d = (h - hLeft) * HEIGHT_STEP;
-      g.poly([px - hw, py + hh, px, py + TILE_H, px, py + TILE_H + d, px - hw, py + hh + d]).fill(
-        shade(base, 0.78),
-      );
-    }
-
-    g.poly([px, py, px + hw, py + hh, px, py + TILE_H, px - hw, py + hh]).fill(top);
-
-    const rail = view.maskToView(world.rails[i]!);
-    if (road !== 0 || rail !== 0) {
-      const stop = world.stopAt[i]! >= 0 ? world.stops.get(world.stopAt[i]!) : undefined;
-      const depot = world.depotAt[i]! >= 0 ? world.depots.get(world.depotAt[i]!) : undefined;
-      if (stop?.kind === 'rail') {
-        // Platform: a pale slab under the track.
-        g.poly([px, py + 2, px + hw - 3, py + hh, px, py + TILE_H - 2, px - hw + 3, py + hh]).fill(PLATFORM_COLOR);
+    const u0 = Math.floor(cu);
+    const v0 = Math.floor(cv);
+    for (let s = 0; s <= 10; s++) {
+      for (let du = Math.max(0, (s - 3) >> 1); du <= Math.min(s, (s + 3) >> 1); du++) {
+        const u = u0 + du;
+        const v = v0 + s - du;
+        if (u >= view.viewWidth || v >= view.viewHeight) continue;
+        const i = tileAt(view, u, v);
+        const own = world.map.heights[i]!;
+        if (s > 0 && own >= h + 1.5) this.addGround(q, world, u, v, clip);
+        const o = this.objects[v * view.viewWidth + u];
+        if (!o || o.strip === 'flat') continue;
+        // In front unless the vehicle is past the object's front edge on either side.
+        const frontU = o.strip === 'v' ? u + 0.25 : u + 1;
+        const frontV = o.strip === 'u' ? v + 0.25 : v + 1;
+        if (cu >= frontU || cv >= frontV || (cu >= u + o.back && cv >= v + o.back)) continue;
+        const f: Frame = frame(o.name)!;
+        const { px, py } = tileTop(u, v, own);
+        q.add(f, px, py - TILE_H * -o.back - o.lift * HEIGHT_STEP, clip);
       }
-      if (road !== 0) this.drawRoad(g, px, py, road, water === WaterKind.River);
-      if (rail !== 0) this.drawRail(g, px, py, rail, water === WaterKind.River && road === 0);
-      if (stop?.kind === 'rail') {
-        drawBlock(g, px - 8, py + hh - 4, 3, 1.5, 9, STATION_COLOR, shade(STATION_COLOR, 1.3));
-      } else if (stop) {
-        if (stop.kind === 'truck') {
-          // Loading bay: a low shelter on the roadside.
-          drawBlock(g, px + 7, py + hh - 1, 4, 2, 5, TRUCK_STOP_COLOR, shade(TRUCK_STOP_COLOR, 1.25));
-        } else {
-          drawBlock(g, px + 7, py + hh - 1, 2.5, 1.25, 9, STOP_COLOR, shade(STOP_COLOR, 1.2));
-        }
-      }
-      if (depot) {
-        const c = depot.kind === 'rail' ? TRAIN_DEPOT_COLOR : DEPOT_COLOR;
-        drawBlock(g, px, py + hh, hw * 0.75, hh * 0.75, 12, c, shade(c, 1.25));
-      }
-      return; // nothing else grows on a road or track
-    }
-
-    if (terrain === Terrain.Farmland) {
-      g.moveTo(px - hw / 2, py + hh * 0.5)
-        .lineTo(px + hw / 2, py + hh * 1.5)
-        .moveTo(px - hw / 2 + 4, py + hh * 0.3)
-        .lineTo(px + hw / 2 + 2, py + hh * 1.2)
-        .stroke({ width: 1, color: shade(top, 0.82) });
-    }
-
-    if (terrain === Terrain.Forest && map.occupant[i] === Occupant.None) {
-      const r = tileHash(x, y);
-      const trees = 2 + (r % 2);
-      for (let t = 0; t < trees; t++) {
-        const ox = (((r >>> (t * 5)) & 15) - 7.5) * 0.9;
-        const oy = (((r >>> (t * 5 + 3)) & 7) - 3.5) * 0.8;
-        const cx = px + ox;
-        const cy = py + hh + oy;
-        g.poly([cx, cy - 11, cx + 4, cy, cx - 4, cy]).fill(shade(TREE_COLOR, 0.9 + (t % 2) * 0.2));
-      }
-    }
-
-    if (terrain === Terrain.Jungle && map.occupant[i] === Occupant.None) {
-      // Dense jungle: several round, dark crowns.
-      const r = tileHash(x, y);
-      for (let t = 0; t < 4; t++) {
-        const ox = (((r >>> (t * 4)) & 15) - 7.5) * 1.0;
-        const oy = (((r >>> (t * 4 + 2)) & 7) - 3.5) * 0.9;
-        const cx = px + ox;
-        const cy = py + hh + oy;
-        g.rect(cx - 0.6, cy - 6, 1.2, 6).fill(0x5a3d22);
-        g.poly([cx - 5, cy - 7, cx, cy - 11, cx + 5, cy - 7, cx, cy - 4]).fill(shade(PALM_COLOR, 0.9 + (t % 2) * 0.25));
-      }
-    }
-
-    if (terrain === Terrain.Desert && map.occupant[i] === Occupant.None) {
-      const r = tileHash(x, y);
-      if (r % 5 === 0) {
-        // A lonely cactus.
-        const cx = px + ((r >>> 4) % 9) - 4;
-        const cy = py + hh + ((r >>> 8) % 5) - 2;
-        g.rect(cx - 1, cy - 8, 2, 8).fill(CACTUS_COLOR);
-        g.rect(cx - 4, cy - 6, 3, 1.5).fill(CACTUS_COLOR);
-        g.rect(cx - 4, cy - 8, 1.5, 3).fill(CACTUS_COLOR);
-      } else if (r % 3 === 0) {
-        // Ripples in the sand.
-        g.moveTo(px - 6, py + hh - 1).lineTo(px + 2, py + hh + 3).stroke({ width: 1, color: shade(top, 0.9) });
-      }
-    }
-
-    if (map.occupant[i] === Occupant.Town) {
-      const r = tileHash(x, y);
-      const c = tileCenter(u, v, h);
-      const w = 7 + (r % 3);
-      drawBlock(g, c.px, c.py + 2, w, w / 2, 6 + ((r >>> 3) % 8), HOUSE_WALL, HOUSE_ROOF);
-    }
-
-    if (map.occupant[i] === Occupant.Industry) {
-      const ind = map.industries[map.occupantId[i]!];
-      if (ind) {
-        // Draw the 2x2 building once, from its front-most tile in the current view.
-        let bh = 0;
-        let minU = Infinity;
-        let minV = Infinity;
-        let maxU = -Infinity;
-        let maxV = -Infinity;
-        for (let dy = 0; dy < 2; dy++) {
-          for (let dx = 0; dx < 2; dx++) {
-            bh = Math.max(bh, map.heights[(ind.y + dy) * width + ind.x + dx]!);
-            const p = view.toView(ind.x + dx, ind.y + dy);
-            minU = Math.min(minU, p.u);
-            minV = Math.min(minV, p.v);
-            maxU = Math.max(maxU, p.u);
-            maxV = Math.max(maxV, p.v);
-          }
-        }
-        if (u !== maxU || v !== maxV) return;
-        const t = tileTop(minU, minV, bh);
-        const color = industryColor(ind.type);
-        drawBlock(g, t.px, t.py + TILE_H, TILE_W * 0.8, TILE_H * 0.8, 14, shade(color, 1.1), color);
-        drawBlock(g, t.px + 6, t.py + TILE_H - 10, 4, 2, 12, 0x6b6b6b, 0x555555);
-      }
-    }
-  }
-
-  private drawRoad(g: Graphics, px: number, py: number, bits: number, bridge: boolean): void {
-    const cx = px;
-    const cy = py + TILE_H / 2;
-    const color = bridge ? BRIDGE_COLOR : ROAD_COLOR;
-    for (const d of DIRS) {
-      if ((bits & d.bit) === 0) continue;
-      const [ex, ey] = EDGE_MID[d.bit]!;
-      g.moveTo(cx, cy).lineTo(px + ex, py + ey).stroke({ width: 6, color, cap: 'butt' });
-    }
-    // Patch the centre so corners and junctions look solid.
-    g.poly([cx, cy - 3, cx + 6, cy, cx, cy + 3, cx - 6, cy]).fill(color);
-    if (bridge) {
-      for (const d of DIRS) {
-        if ((bits & d.bit) === 0) continue;
-        const [ex, ey] = EDGE_MID[d.bit]!;
-        // Railings: two thin lines either side of the deck.
-        const nx = -(ey - TILE_H / 2) * 0.35;
-        const ny = ex * 0.18;
-        g.moveTo(cx + nx, cy + ny)
-          .lineTo(px + ex + nx, py + ey + ny)
-          .moveTo(cx - nx, cy - ny)
-          .lineTo(px + ex - nx, py + ey - ny)
-          .stroke({ width: 1, color: shade(BRIDGE_COLOR, 0.6) });
-      }
-    }
-  }
-
-  /** Two steel rails with sleepers from the tile centre to each connected edge. */
-  private drawRail(g: Graphics, px: number, py: number, bits: number, bridge: boolean): void {
-    const cx = px;
-    const cy = py + TILE_H / 2;
-    for (const d of DIRS) {
-      if ((bits & d.bit) === 0) continue;
-      const [ex, ey] = EDGE_MID[d.bit]!;
-      const ux = px + ex - cx;
-      const uy = py + ey - cy;
-      // Sideways: towards the middle of a neighbouring edge.
-      const side = d.bit === 1 || d.bit === 4 ? 2 : 1;
-      const [sx0, sy0] = EDGE_MID[side]!;
-      const sx = (px + sx0 - cx) * 0.3;
-      const sy = (py + sy0 - cy) * 0.3;
-      if (bridge) {
-        g.poly([cx - sx * 1.6, cy - sy * 1.6, cx + ux - sx * 1.6, cy + uy - sy * 1.6, cx + ux + sx * 1.6, cy + uy + sy * 1.6, cx + sx * 1.6, cy + sy * 1.6]).fill(BRIDGE_COLOR);
-      }
-      for (const t of [0.15, 0.5, 0.85]) {
-        g.moveTo(cx + ux * t - sx * 1.5, cy + uy * t - sy * 1.5)
-          .lineTo(cx + ux * t + sx * 1.5, cy + uy * t + sy * 1.5)
-          .stroke({ width: 1.5, color: SLEEPER_COLOR });
-      }
-      g.moveTo(cx - sx, cy - sy)
-        .lineTo(cx + ux - sx, cy + uy - sy)
-        .moveTo(cx + sx, cy + sy)
-        .lineTo(cx + ux + sx, cy + uy + sy)
-        .stroke({ width: 1, color: RAIL_COLOR });
     }
   }
 
@@ -439,11 +270,11 @@ export class MapRenderer {
           fontSize: 13,
           fontWeight: '600',
           fill: 0xffffff,
-          stroke: { color: 0x1d2b36, width: 3 },
+          stroke: { color: 0x1d2b36, width: 3, join: 'round' },
         },
       });
       label.anchor.set(0.5, 1);
-      label.position.set(c.px, c.py - 26);
+      label.position.set(c.px, c.py - TOWN_LABEL);
       this.labelLayer.addChild(label);
       this.townLabels.push(label);
     }
@@ -453,16 +284,16 @@ export class MapRenderer {
       const p = this.mapView.pointToView(ind.x + 1, ind.y + 1);
       const top = tileTop(p.u - 1, p.v - 1, h);
       const label = new Text({
-        text: industryName(ind.type),
+        text: industries[ind.type].name,
         style: {
           fontFamily: 'system-ui, -apple-system, sans-serif',
           fontSize: 11,
           fill: 0xf2e9c9,
-          stroke: { color: 0x1d2b36, width: 3 },
+          stroke: { color: 0x1d2b36, width: 3, join: 'round' },
         },
       });
       label.anchor.set(0.5, 1);
-      label.position.set(top.px, top.py - 14);
+      label.position.set(top.px, top.py + TILE_H - INDUSTRY_LABEL[ind.type]);
       this.labelLayer.addChild(label);
       this.industryLabels.push(label);
     }

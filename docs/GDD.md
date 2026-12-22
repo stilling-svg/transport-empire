@@ -358,15 +358,20 @@ eller starte et rigtigt spil. Det tager omkring 5 minutter.
 - **Endelig stil:** isometrisk pixel-art i 90'er-stil med animationer (røg fra
   damplokomotiver, blinkende signaler, kraner). Det skal ligne et levende
   modeltogsanlæg.
-- **Indtil da:** enkle, kode-genererede placeholders (farvede romber og simple
-  former). Hver vare og køretøjstype har sin egen farve og sit eget ikon.
+- **Sådan laves den:** al grafik er original og tegnes af projektets eget værktøj.
+  Hver ting er en lille 3D-model i `src/art/`, som `npm run art` tegner som
+  pixel-art fra alle fire sider med fælles palet, lys og skygge. Resultatet er ét
+  billede (`src/assets/atlas.png`) plus en liste over, hvor hver ting ligger.
+  Vil man bruge en grafikers billeder, udskiftes de i det billede.
+- Huse vokser fra landsbyhuse til etagehuse, jo større byen er, og jo tættere de
+  ligger på centrum. Byer over 500 indbyggere har en kirke.
+- Køretøjer viser deres last, følger svingene og kører bag huse, træer og bakker.
 - Spillerens selskabsfarve bruges på køretøjer og stationer.
 - **Lyd (senere):** rolig musik og korte effekter ved levering, byggeri og togfløjt.
 
 ## 11. Åbne spørgsmål (besvares senere)
 
 - Daglig udfordring med samme seed for alle (efter v1.0?).
-- Indkøb af grafik: hvilken pakke eller grafiker, og hvilken licens?
 - Endeligt navn på spillet.
 - Lokalisering til flere sprog end engelsk.
 

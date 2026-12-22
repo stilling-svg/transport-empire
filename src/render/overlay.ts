@@ -3,8 +3,9 @@ import { Graphics } from 'pixi.js';
 import type { RoadPlan } from '../sim/roads.ts';
 import type { Vehicle } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
-import { TILE_H, TILE_W, tileTop } from './iso.ts';
+import { HEIGHT_STEP, TILE_H, TILE_W, tileTop } from './iso.ts';
 import { HIGHLIGHT, PREVIEW_BAD, PREVIEW_OK } from './palette.ts';
+import { pointOnChain } from './vehiclePath.ts';
 import { MapView } from './view.ts';
 
 export class Overlay {
@@ -47,16 +48,21 @@ export class Overlay {
     const stops = v.orders.map((o) => world.stops.get(o.stopId)).filter((s) => s !== undefined);
     const next = v.orders[v.orderIndex]?.stopId;
     for (const s of stops) this.diamond(world, s.tile, s.id === next && !v.goingToDepot ? HIGHLIGHT : 0x8fd3ff, 0.45);
-    const rest = v.path.slice(v.pathIndex);
-    if (rest.length >= 2) {
-      const pts = rest.map((i) => {
-        const t = this.top(world, i);
-        return [t.px, t.py + TILE_H / 2] as const;
-      });
-      this.gfx.moveTo(pts[0]![0], pts[0]![1]);
-      for (const [x, y] of pts.slice(1)) this.gfx.lineTo(x, y);
-      this.gfx.stroke({ width: 3, color: HIGHLIGHT, alpha: 0.9 });
+    // The line starts just ahead of the vehicle and bends like the road or track.
+    const rest = v.path.slice(v.pathIndex).reverse();
+    const start = rest.length - 1 - v.progress - 0.45;
+    if (start <= 0) return;
+    const { width, heights } = world.map;
+    for (let d = start; ; d -= 0.125) {
+      const at = pointOnChain(rest, Math.max(0, d), width, heights);
+      const { u, v: w } = this.view.pointToView(at.x, at.y);
+      const x = (u - w) * (TILE_W / 2);
+      const y = (u + w) * (TILE_H / 2) - at.h * HEIGHT_STEP;
+      if (d === start) this.gfx.moveTo(x, y);
+      else this.gfx.lineTo(x, y);
+      if (d <= 0) break;
     }
+    this.gfx.stroke({ width: 2, color: HIGHLIGHT, alpha: 0.65, cap: 'round', join: 'round' });
   }
 
   private diamond(world: World, i: number, color: number, alpha: number): void {

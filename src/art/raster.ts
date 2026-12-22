@@ -216,21 +216,27 @@ export function barrel(a0: number, a1: number, c: number, z: number, r: number, 
   };
 }
 
-/** Moves solids by (du, dv, dz) after turning them r quarter turns about (16, 16). */
+/** Moves solids by (du, dv, dz) after turning them r quarter turns (fractions allowed) about a centre. */
 export function place(solids: readonly Solid[], du: number, dv: number, dz = 0, r = 0, centre = UNIT / 2): Solid[] {
-  const turn = (p: V3, k: number, c: number): V3 => {
-    let [u, v] = [p[0] - c, p[1] - c];
-    for (let i = 0; i < ((k % 4) + 4) % 4; i++) [u, v] = [-v, u];
-    return [u + c, v + c, p[2]];
-  };
+  const clean = (x: number): number => (Math.abs(x) < 1e-12 ? 0 : x);
+  const cos = clean(Math.cos((r * Math.PI) / 2));
+  const sin = clean(Math.sin((r * Math.PI) / 2));
+  const fwd = (u: number, v: number): [number, number] => [u * cos - v * sin, u * sin + v * cos];
+  const back = (u: number, v: number): [number, number] => [u * cos + v * sin, -u * sin + v * cos];
   return solids.map((s) => {
-    const a = turn([s.box[0], s.box[1], s.box[2]], r, centre);
-    const b = turn([s.box[3], s.box[4], s.box[5]], r, centre);
+    const [u0, v0, z0, u1, v1, z1] = s.box;
+    const cs = [fwd(u0 - centre, v0 - centre), fwd(u1 - centre, v0 - centre), fwd(u0 - centre, v1 - centre), fwd(u1 - centre, v1 - centre)];
+    const us = cs.map((c) => c[0] + centre + du);
+    const vs = cs.map((c) => c[1] + centre + dv);
     return {
-      box: [Math.min(a[0], b[0]) + du, Math.min(a[1], b[1]) + dv, a[2] + dz, Math.max(a[0], b[0]) + du, Math.max(a[1], b[1]) + dv, b[2] + dz],
+      box: [Math.min(...us), Math.min(...vs), z0 + dz, Math.max(...us), Math.max(...vs), z1 + dz],
       hit(o, d) {
-        const h = s.hit(turn([o[0] - du, o[1] - dv, o[2] - dz], -r, centre), turn(d, -r, 0));
-        return h && { ...h, n: turn(h.n, r, 0) };
+        const p = back(o[0] - du - centre, o[1] - dv - centre);
+        const q = back(d[0], d[1]);
+        const h = s.hit([p[0] + centre, p[1] + centre, o[2] - dz], [q[0], q[1], d[2]]);
+        if (!h) return null;
+        const n = fwd(h.n[0], h.n[1]);
+        return { ...h, n: [n[0], n[1], h.n[2]] };
       },
     };
   });
@@ -240,6 +246,8 @@ export function place(solids: readonly Solid[], du: number, dv: number, dz = 0, 
 export interface Item {
   solids: Solid[];
   ground?: boolean;
+  /** Drawn without a dark outline, so it blends into its surroundings. */
+  soft?: boolean;
 }
 
 /** Towards the light: from the lower left and above, so shadows fall to the right. */
@@ -252,6 +260,41 @@ export interface Image {
   height: number;
   /** RGBA, 4 bytes per pixel. */
   data: Uint8ClampedArray;
+}
+
+/** Tests whether a point lies in the shadow of any item that is not ground. */
+function shadowTest(items: readonly Item[]): (p: V3) => boolean {
+  // Shadow casters by tile, for quick lookups along the light ray.
+  const cells = new Map<string, Solid[]>();
+  let zMax = 0;
+  for (const item of items) {
+    if (item.ground) continue;
+    for (const s of item.solids) {
+      zMax = Math.max(zMax, s.box[5]);
+      for (let cu = Math.floor(s.box[0] / UNIT); cu <= Math.floor(s.box[3] / UNIT); cu++) {
+        for (let cv = Math.floor(s.box[1] / UNIT); cv <= Math.floor(s.box[4] / UNIT); cv++) {
+          const key = `${cu},${cv}`;
+          const list = cells.get(key);
+          if (list) list.push(s);
+          else cells.set(key, [s]);
+        }
+      }
+    }
+  }
+  return (p: V3): boolean => {
+    let last = '';
+    for (let t = 0; p[2] + LIGHT[2] * t <= zMax; t += 6) {
+      const key = `${Math.floor((p[0] + LIGHT[0] * t) / UNIT)},${Math.floor((p[1] + LIGHT[1] * t) / UNIT)}`;
+      if (key === last) continue;
+      last = key;
+      for (const s of cells.get(key) ?? []) {
+        if (s.box[5] < p[2]) continue;
+        const h = s.hit(p, LIGHT);
+        if (h && h.t > 0.6) return true;
+      }
+    }
+    return false;
+  };
 }
 
 /** Draws items into an image whose top-left art pixel is (x0, y0). */
@@ -287,38 +330,7 @@ export function render(items: readonly Item[], x0: number, y0: number, width: nu
     }
   });
 
-  // Shadow casters by tile, for quick lookups along the light ray.
-  const cells = new Map<string, Solid[]>();
-  let zMax = 0;
-  for (const item of items) {
-    if (item.ground) continue;
-    for (const s of item.solids) {
-      zMax = Math.max(zMax, s.box[5]);
-      for (let cu = Math.floor(s.box[0] / UNIT); cu <= Math.floor(s.box[3] / UNIT); cu++) {
-        for (let cv = Math.floor(s.box[1] / UNIT); cv <= Math.floor(s.box[4] / UNIT); cv++) {
-          const key = `${cu},${cv}`;
-          const list = cells.get(key);
-          if (list) list.push(s);
-          else cells.set(key, [s]);
-        }
-      }
-    }
-  }
-  const shaded = (p: V3): boolean => {
-    let last = '';
-    for (let t = 0; p[2] + LIGHT[2] * t <= zMax; t += 6) {
-      const key = `${Math.floor((p[0] + LIGHT[0] * t) / UNIT)},${Math.floor((p[1] + LIGHT[1] * t) / UNIT)}`;
-      if (key === last) continue;
-      last = key;
-      for (const s of cells.get(key) ?? []) {
-        if (s.box[5] < p[2]) continue;
-        const h = s.hit(p, LIGHT);
-        if (h && h.t > 0.6) return true;
-      }
-    }
-    return false;
-  };
-
+  const shaded = shadowTest(items);
   const data = new Uint8ClampedArray(n * 4);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -333,7 +345,7 @@ export function render(items: readonly Item[], x0: number, y0: number, width: nu
       const item = items[id[i]!]!;
       const dither = item.ground ? 0 : (BAYER[(y & 3) * 4 + (x & 3)]! / 16 - 0.5) * 0.55;
       let l = 1.6 + light * 3.9 + level[i]! + dither;
-      if (!item.ground) {
+      if (!item.ground && !item.soft) {
         // Dark outline where something farther away (or nothing) begins.
         for (const j of [x > 0 ? i - 1 : -1, x < width - 1 ? i + 1 : -1, y > 0 ? i - width : -1, y < height - 1 ? i + width : -1]) {
           if (j >= 0 && id[j] !== id[i] && depth[j]! < t - 2) {
@@ -350,4 +362,31 @@ export function render(items: readonly Item[], x0: number, y0: number, width: nu
     }
   }
   return { width, height, data };
+}
+
+/** Only the shadow the items cast on flat ground at height 0, as see-through dark pixels. */
+export function renderShadow(items: readonly Item[], x0: number, y0: number, width: number, height: number): Image {
+  const shaded = shadowTest(items);
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const sx = x + x0 + 0.5;
+      const sy = y + y0 + 0.5;
+      if (!shaded([sy + sx / 2, sy - sx / 2, 0])) continue;
+      data.set([0x12, 0x1c, 0x34, 104], (y * width + x) * 4);
+    }
+  }
+  return { width, height, data };
+}
+
+/** Screen box (art pixels) that holds all items: x0, y0, x1, y1. */
+export function extent(solids: readonly Solid[]): [number, number, number, number] {
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const { box: b } of solids) {
+    x0 = Math.min(x0, b[0] - b[4]);
+    x1 = Math.max(x1, b[3] - b[1]);
+    y0 = Math.min(y0, (b[0] + b[1]) / 2 - b[5]);
+    y1 = Math.max(y1, (b[3] + b[4]) / 2 - b[2]);
+  }
+  return [Math.floor(x0) - 1, Math.floor(y0) - 1, Math.ceil(x1) + 1, Math.ceil(y1) + 1];
 }

@@ -1,6 +1,6 @@
 /** Pixel-art models of the game's buildings, plants and vehicles (all original). */
 import * as C from './colors.ts';
-import { barrel, box, column, ellipsoid, gable, pyramid, type BoxMats, type Material, type Ramp, type Solid } from './raster.ts';
+import { barrel, box, column, ellipsoid, face, gable, pyramid, type BoxMats, type Material, type Ramp, type Solid } from './raster.ts';
 
 /** Repeatable noise in [0, 1) for a pair of whole numbers. */
 export function hash(a: number, b: number, s = 0): number {
@@ -168,14 +168,6 @@ export function crag(s: number, size: number, snow: number): Solid[] {
   return out;
 }
 
-/** Railway bridge over one water tile: brick piers, deck beams and lattice sides. */
-export function railBridge(): Solid[] {
-  const lattice: Material = (a, b) => (b < 1.2 || b > 7.8 || mod(a, 8) < 1 || Math.abs(mod(a, 8) - b) < 0.8 || Math.abs(8 - mod(a, 8) - b) < 0.8 ? [C.STEEL, 0] : null);
-  const out = [...box(0, 7.5, -1.5, 32, 24.5, 0, plain(C.STEEL, -0.5)), ...box(12, 9, -12, 20, 23, -1.5, bricks(C.BRICK))];
-  for (const v of [7, 24.4]) out.push(...box(0, v, 0, 32, v + 0.6, 9, { top: plain(C.STEEL, 1), v: lattice, u: lattice }));
-  return out;
-}
-
 const foliage = (r: Ramp, s: number): Material => (a, b) => [r, (hash(Math.floor(a * 0.9), Math.floor(b * 0.9), s) - 0.5) * 2.2];
 
 export function pine(u: number, v: number, size: number, s: number): Solid[] {
@@ -277,37 +269,27 @@ export function farm(): Solid[] {
 }
 const brickMat = bricks(C.BRICK);
 
-/** Platform tile beside a track running along u; `hall` adds the station building. */
-export function platform(hall: boolean, canopy: boolean): Solid[] {
-  const slab: BoxMats = {
-    top: (a, b) => [b > 19.5 && b < 21 ? C.GOLD : C.PAVING, (mod(a, 4) < 0.8 || mod(b, 4) < 0.8 ? -0.7 : 0) + 0.2],
+/** One platform tile: a strip behind track along u, with a canopy or the station house. */
+export function platform(kind: 'plain' | 'canopy' | 'house'): Solid[] {
+  const edge: BoxMats = {
+    top: (a, b) => [b > 6.4 ? C.GOLD : C.PAVING, (mod(a, 4) < 0.8 || mod(b, 4) < 0.8 ? -0.7 : 0) + 0.2],
     v: bricks(C.BRICK),
     u: bricks(C.BRICK),
   };
-  const out = box(0, 0, 0, 32, 22, 4, slab);
-  if (hall) {
-    out.push(...box(4, 2, 4, 30, 14, 20, walls(brickMat, 26, 12, 16, { door: 13, w: 3, h: 7, sill: 4, storey: 20, lit: 0.6, trim: C.CREAM, doorRamp: C.GREEN })));
-    out.push(...gable(4, 2, 30, 14, 20, 8, true, roofing(C.SLATE), brickMat, 2));
-    out.push(...box(14, 6, 24, 20, 12, 33, plain(C.CREAM)), ...pyramid(13.5, 5.5, 20.5, 12.5, 33, 7, plain(C.COPPER)));
-    out.push(barrel(16, 18, 12, 29, 0.1, true, plain(C.WHITE), plain(C.WHITE)));
-  }
-  if (canopy) {
-    for (const u of [5, 16, 27]) out.push(...box(u, 10, 4, u + 1.2, 11.2, 17, plain(C.GREEN, 1)));
-    out.push(...gable(0, 3, 32, 19, 17, 4, true, seams(C.GREEN, 4), plain(C.WHITE), 0));
-    out.push(...box(0, 18.5, 15, 32, 19.2, 17, (a) => [mod(a, 3) < 1.5 ? C.WHITE : C.GREEN, 0.5]));
-    out.push(...box(8, 5, 4, 14, 7, 6.5, planks(C.WOOD)), ...box(20, 5, 4, 24, 8, 7, planks(C.WOOD)));
+  const out = box(0, 0, 0, 32, 7.6, 3.4, edge);
+  if (kind === 'canopy') {
+    for (const u of [5, 16, 27]) out.push(...box(u, 2.4, 3.4, u + 1, 3.4, 14, plain(C.GREEN, 1)));
+    out.push(...gable(0, 0, 32, 6.4, 14, 2.6, true, seams(C.GREEN, 4), plain(C.WHITE), 0));
+    out.push(...box(0, 6.2, 12.6, 32, 6.8, 14.2, (a) => [mod(a, 3) < 1.5 ? C.WHITE : C.GREEN, 0.5]));
+    out.push(...box(9, 1, 3.4, 14, 2.4, 6, planks(C.WOOD)));
+  } else if (kind === 'house') {
+    out.push(...box(4, 0.2, 3.4, 28, 5.2, 17, walls(brickMat, 24, 5, 13.6, { door: 12, w: 3, h: 6, sill: 3.6, storey: 20, lit: 0.7, trim: C.CREAM, doorRamp: C.GREEN })));
+    out.push(...gable(4, 0.2, 28, 5.2, 17, 5, true, roofing(C.SLATE), brickMat, 1));
+    out.push(...box(13.4, 0.4, 19, 18.6, 5, 29, { top: plain(C.CREAM), v: (a, b) => (Math.hypot(a - 2.6, b - 6) < 1.8 ? [C.WHITE, 1] : [C.CREAM, 0]), u: plain(C.CREAM) }), ...pyramid(13, 0, 19, 5.4, 29, 7, plain(C.COPPER)));
+  } else {
+    out.push(...box(6, 1, 3.4, 11, 2.4, 6, planks(C.WOOD)), column(24, 2, 3.4, 13, 0.6, 0.5, plain(C.IRON, 1)), ellipsoid(24, 2, 14, 1.4, 1.6, plain(C.GLOW, 1)));
   }
   return out;
-}
-
-/** Level crossing gate: post with a striped arm across the road (along v). */
-export function gate(u: number, v: number, dir: 1 | -1): Solid[] {
-  const [a, b] = dir > 0 ? [v, v + 15] : [v - 15, v];
-  return [
-    ...box(u - 0.8, v - 0.8, 0, u + 0.8, v + 0.8, 9, plain(C.WHITE)),
-    ...box(u - 0.5, a, 6, u + 0.5, b, 7.6, (x) => [mod(x, 5) < 2.5 ? C.COMPANY : C.WHITE, 1.4]),
-    ellipsoid(u, v, 10, 1.4, 1.4, plain(C.GLOW, 1)),
-  ];
 }
 
 const wheels = (u0: number, u1: number, c: number, half: number, step: number, r = 1.7): Solid[] => {
@@ -321,16 +303,6 @@ export function bus(): Solid[] {
   const side: Material = (a, b) => (b > 4 && b < 7.2 ? (mod(a - 1, 3) < 2.2 ? [C.GLASS, b > 6 ? 2 : 0.6] : [C.CREAM, 0.6]) : b > 3.2 && b < 4 ? [C.GOLD, 1] : [C.COMPANY, 0]);
   const front: Material = (a, b) => (b > 3.8 && b < 7.2 && a > 0.7 && a < 5.9 ? [C.GLASS, 1.4] : b < 1.6 && (a < 1.6 || a > 5) ? [C.GLOW, 2] : [C.COMPANY, 0.6]);
   return [...wheels(11, 21, 16, 2.6, 10), ...box(7.5, 12.7, 1.6, 24.5, 19.3, 9.8, { top: (a, b) => [C.CREAM, mod(a, 4) < 0.8 && b > 1.5 && b < 5 ? -1 : 0.5], v: side, u: front })];
-}
-export function truck(load: Ramp): Solid[] {
-  const cab: Material = (a, b) => (b > 3.5 && b < 6.5 && a > 0.8 ? [C.GLASS, 1.4] : [C.GREEN, 0.6]);
-  return [
-    ...wheels(10.5, 21.5, 16, 2.6, 11),
-    ...box(7.5, 13, 1.6, 24, 19, 3, plain(C.IRON, 0.5)),
-    ...box(18.5, 13, 2.6, 23.2, 19, 10, { top: plain(C.GREEN, 0.4), v: cab, u: cab }),
-    ...box(7.5, 12.7, 3, 17.6, 19.3, 7.4, planks(C.WOOD)),
-    ellipsoid(12.5, 16, 6.6, 4, 2.8, (a, b) => [load, (hash(Math.floor(a), Math.floor(b), 2) - 0.4) * 2.4]),
-  ];
 }
 /** Steam locomotive "Kestrel", about one tile long with its tender. */
 export function steamLoco(): Solid[] {
@@ -348,17 +320,268 @@ export function steamLoco(): Solid[] {
     ellipsoid(25.4, 16, 12, 1, 1, plain(C.GLOW, 2)),
   ];
 }
-/** Open wagon with a heap of cargo; two wagons per tile. */
-export function hopper(load: Ramp): Solid[] {
+
+// ---------------------------------------------------------------------------
+// More industries
+
+const logs = (u0: number, u1: number, v: number, z: number, r = 2.2): Solid =>
+  barrel(u0, u1, v, z, r, true, (a, b) => [C.WOOD, (hash(Math.floor(a / 3), Math.floor(b)) - 0.6) * 1.2], (x, y) => [C.WOOD, mod(Math.hypot(x, y), 1.4) < 0.6 ? 0.8 : 2]);
+function logPile(u: number, v: number, len: number, rows: number): Solid[] {
+  const out: Solid[] = [];
+  for (let z = 0; z < rows; z++) for (let k = 0; k < rows - z; k++) out.push(logs(u, u + len, v + k * 4.4 + z * 2.2, 2.2 + z * 3.8));
+  return out;
+}
+
+/** Forestry camp on 2x2 tiles: log cabin, piles of logs, a crane and trees. */
+export function lumberCamp(): Solid[] {
+  const cabin = planks(C.WOOD);
+  return [
+    ...box(6, 8, 0, 28, 24, 11, walls(cabin, 22, 16, 11, { door: 6, sill: 3, trim: C.CREAM, doorRamp: C.GREEN })),
+    ...gable(6, 8, 28, 24, 11, 9, true, roofing(C.PINE, 2), cabin, 2.5),
+    ...box(22, 11, 12, 25, 14, 25, bricks(C.ROCK)),
+    ...logPile(6, 40, 20, 4),
+    ...logPile(34, 46, 22, 3),
+    ...box(36, 32, 0, 38, 34, 28, plain(C.WOOD, 0.4)),
+    ...box(24, 32.3, 26, 40, 33.7, 27.6, plain(C.WOOD, 0.8)),
+    ...box(25.6, 32.7, 14, 26.2, 33.3, 26, plain(C.IRON)),
+    logs(20, 32, 33, 12.4, 2),
+    ...pine(46, 10, 1.15, 1), ...pine(56, 18, 1, 2), ...pine(38, 7, 0.9, 3), ...pine(58, 6, 1.1, 4), ...pine(50, 24, 0.85, 5), ...pine(58, 34, 0.95, 6),
+    column(12, 32, 0, 3, 2.4, 2.2, plain(C.WOOD), plain(C.WOOD, 1)),
+  ];
+}
+
+/** Sawmill on 2x2 tiles: long open saw hall, sawdust burner and stacks of planks. */
+export function sawmill(): Solid[] {
+  const boards = planks(C.WOOD);
+  const hall: Material = (a, b) => (b < 12 && mod(a, 12) > 1.6 ? [C.WOOD, b > 10 ? -2.6 : -2] : boards(a, b));
+  const stack = (u: number, v: number, h: number): Solid[] => box(u, v, 0.5, u + 13, v + 7, h, (a, b) => [C.WHEAT, mod(b, 2) < 0.7 ? -1.6 : mod(a, 4.3) < 0.6 ? -0.8 : 0.3]);
+  return [
+    ...box(5, 6, 0, 45, 28, 15, { top: boards, v: hall, u: boards }),
+    ...gable(5, 6, 45, 28, 15, 11, true, seams(C.STEEL, 4), boards, 2),
+    ...box(16, 14, 22, 30, 20, 31, { top: seams(C.STEEL, 4), v: windows(boards, { len: 14, height: 9, w: 2, gap: 2, h: 3, sill: 3, lit: 0.3 }), u: boards }),
+    column(54, 14, 0, 26, 6.5, 3.6, (a, b) => [C.IRON, 1 + (mod(b, 6) < 1 ? -1 : 0) + (hash(Math.floor(a / 2), Math.floor(b)) - 0.5)]),
+    ellipsoid(54, 14, 26, 3.8, 3.4, (a) => [C.COMPANY, mod(a, 2) < 1 ? -1 : 0]),
+    ...logPile(6, 40, 16, 4),
+    ...stack(28, 38, 9), ...stack(28, 48, 6), ...stack(45, 36, 5), ...stack(45, 46, 10),
+    column(56, 58, 0, 6, 5, 0.6, plain(C.WHEAT, -0.4)),
+  ];
+}
+
+/** Food factory on 2x2 tiles: brick works with saw-tooth roof, tank and tall silos. */
+export function foodFactory(): Solid[] {
+  const wall = bricks(C.CREAM);
+  const o: Openings = { len: 40, height: 18, w: 4, gap: 3, h: 9, sill: 5, storey: 30, lit: 0.5 };
+  const out: Solid[] = [...box(4, 24, 0, 44, 56, 18, { top: seams(C.SLATE, 4), v: windows(wall, { ...o, door: 20, doorRamp: C.COMPANY }), u: windows(wall, { ...o, len: 32, seed: 4 }) })];
+  // Saw-tooth roof lights.
+  for (const v of [24, 35, 46]) {
+    out.push(
+      face([[4, v + 10, 18], [44, v + 10, 18], [44, v, 26], [4, v, 26]], seams(C.TILES, 4), [0, 1, 1]),
+      face([[4, v, 18], [44, v, 18], [44, v, 26], [4, v, 26]], plain(C.GLASS), [0, -1, 0]),
+      face([[44, v, 18], [44, v + 10, 18], [44, v, 26]], wall, [1, 0, 0]),
+      face([[4, v, 18], [4, v + 10, 18], [4, v, 26]], wall, [-1, 0, 0]),
+    );
+  }
+  const silo: Material = (a, b) => [C.WHITE, (mod(b, 9) < 0.9 ? -0.8 : 0) + (mod(a, 9) < 0.7 ? -0.5 : 0)];
+  for (const u of [10, 22, 34]) out.push(column(u, 13, 0, 44, 6, 6, silo), column(u, 13, 44, 49, 6.4, 1, plain(C.COMPANY)));
+  out.push(...box(8, 11.5, 48, 36, 14.5, 52, seams(C.STEEL, 3)));
+  out.push(column(54, 34, 0, 50, 3.6, 2.6, (a, b) => [b > 42 ? C.COMPANY : C.CREAM, (hash(Math.floor(a / 2), Math.floor(b / 3)) - 0.5) * 0.7]), column(54, 34, 50, 52, 3.2, 3.2, plain(C.IRON), plain(C.COAL)));
+  out.push(barrel(47, 60, 14, 7, 5, true, seams(C.STEEL, 5), plain(C.STEEL, 0.5)));
+  for (const [u, v] of [[50, 48], [55, 48], [52, 54]] as const) out.push(...box(u, v, 0, u + 4, v + 4, 4, planks(C.WOOD)));
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Stops, depots and bridges
+
+/** Bus shelter on the roadside of a road along u; the roadway itself stays free. */
+export function busStop(): Solid[] {
+  return [
+    ...box(6, 1, 0, 26, 7.5, 1.4, plain(C.PAVING, 0.5)),
+    ...box(8, 1.6, 1.4, 22, 2.4, 10, (a, b) => (b > 3 && b < 8 && mod(a, 5) > 1 ? [C.GLASS, 1.2] : [C.GREEN, 0.4])),
+    ...box(8, 6, 1.4, 8.8, 6.8, 10, plain(C.GREEN)), ...box(21.2, 6, 1.4, 22, 6.8, 10, plain(C.GREEN)),
+    ...box(7, 0.8, 10, 23, 7.6, 11.4, plain(C.COMPANY, 0.6)),
+    ...box(10, 3, 1.4, 19, 4.6, 4, planks(C.WOOD)),
+    ...box(25, 5.6, 0, 25.8, 6.4, 13, plain(C.WHITE)),
+    ...box(24, 5.4, 11, 27, 6.6, 15, plain(C.GOLD, 1)),
+  ];
+}
+/** Loading bay: a raised dock with a shed, crates and barrels. */
+export function loadingBay(): Solid[] {
+  return [
+    ...box(3, 0.6, 0, 29, 8, 3, { top: planks(C.WOOD), v: bricks(C.ROCK), u: bricks(C.ROCK) }),
+    ...box(4, 1, 3, 15, 5.4, 11, { top: planks(C.WOOD), v: (a, b) => (a > 3 && a < 8 && b < 6 ? [C.WOOD, -1.6] : planks(C.WOOD)(a, b)), u: planks(C.WOOD) }),
+    ...box(3, 0.4, 11, 16.4, 8, 12.2, seams(C.STEEL, 3)),
+    ...box(18, 2, 3, 22, 6, 7, planks(C.WHEAT)), ...box(19, 2.6, 7, 21.6, 5.2, 9.6, planks(C.WOOD)),
+    column(25, 4, 3, 7, 1.7, 1.7, (_a, b) => [C.COMPANY, mod(b, 2) < 0.7 ? -1 : 0]), column(27.6, 5.6, 3, 6.4, 1.4, 1.4, plain(C.GREEN)),
+  ];
+}
+const gate2 = (wall: Material, ramp: Ramp, half: number, tall: number): Material => (a, b) => {
+  const x = Math.abs(a - 13);
+  if (x < half && b < tall) return b > tall - 1.5 || x > half - 1 ? [C.CREAM, 0] : b > tall * 0.62 ? [ramp, mod(b, 2) < 0.8 ? -1 : 0] : [C.COAL, -1];
+  return wall(a, b);
+};
+/** Garage for road vehicles; the door faces +v. */
+export function roadDepot(): Solid[] {
+  const wall = bricks(C.BLUEWALL);
+  return [
+    ...box(3, 4, 0, 29, 28, 14, { top: plain(C.SLATE), v: gate2(wall, C.COMPANY, 8, 12), u: windows(wall, { len: 24, height: 14, w: 4, gap: 3, h: 6, sill: 4, storey: 20, lit: 0.4 }) }),
+    ...gable(3, 4, 29, 28, 14, 7, false, seams(C.SLATE, 4), wall, 1.5),
+    ...box(12, 28, 14.5, 20, 28.6, 18, plain(C.GOLD, 0.6)),
+    ...box(24, 7, 16, 27, 10, 25, brickMat),
+  ];
+}
+/** Engine shed for trains; the door faces +v. */
+export function trainDepot(): Solid[] {
+  return [
+    ...box(3, 1, 0, 29, 30, 17, { top: plain(C.SLATE), v: gate2(brickMat, C.GREEN, 6.6, 15.5), u: windows(brickMat, { len: 29, height: 17, w: 4, gap: 3, h: 8, sill: 5, storey: 20, lit: 0.4, trim: C.CREAM }) }),
+    ...gable(3, 1, 29, 30, 17, 8, false, seams(C.SLATE, 4), brickMat, 1.5),
+    ...box(14, 5, 21, 18, 26, 29, { top: seams(C.SLATE, 3), v: plain(C.WOOD, -0.5), u: (a) => [C.WOOD, mod(a, 3) < 1 ? -1.6 : -0.3] }),
+  ];
+}
+/** Wooden road bridge or steel rail bridge along u: sides, low rails and a pier. */
+export function bridge(rail: boolean): Solid[] {
+  const side: Material = rail
+    ? (a, b) => (b < 1 || b > 5 || Math.abs(mod(a, 8) - b * 1.3) < 1 || Math.abs(8 - mod(a, 8) - b * 1.3) < 1 ? [C.STEEL, -0.3] : [C.IRON, -1])
+    : planks(C.WOOD);
+  const edge = rail ? C.STEEL : C.WOOD;
+  const out = [...box(0, 7, -5.5, 32, 25, 0, { top: rail ? plain(C.BALLAST, -1) : plain(C.WOOD, -0.6), v: side, u: side })];
+  for (const v of [6.6, 24.6]) out.push(...box(0, v, 0, 32, v + 0.8, 1.6, plain(edge, 0.6)));
+  if (!rail) for (const v of [6.6, 24.6]) for (const u of [3, 13, 23]) out.push(...box(u, v, 0, u + 1, v + 0.8, 3.6, plain(edge, 1)));
+  return out;
+}
+/** Level crossing posts with the arms up, for track along u. */
+export function crossing(): Solid[] {
+  const arm = (u: number, v: number, s: number): Solid[] => [
+    ...box(u - 0.8, v - 0.8, 0, u + 0.8, v + 0.8, 8, plain(C.WHITE)),
+    ...box(u - 0.6, v - 0.6, 8, u + 0.6, v + 0.6, 21, (_a, b) => [mod(b, 4) < 2 ? C.COMPANY : C.WHITE, 1]),
+    ellipsoid(u, v + s, 7, 1.3, 1.3, plain(C.GLOW, 1)),
+  ];
+  return [...arm(7, 25, 1), ...arm(25, 7, 1)];
+}
+
+// ---------------------------------------------------------------------------
+// Plants and stones
+
+export function palm(u: number, v: number, size: number, s: number): Solid[] {
+  const top = 15 * size;
+  const out: Solid[] = [column(u, v, 0, top, 1.3, 0.8, (_a, b) => [C.WOOD, mod(b, 2.4) < 0.8 ? -0.8 : 0.5])];
+  for (let k = 0; k < 7; k++) {
+    const a = (k / 7) * Math.PI * 2 + s;
+    out.push(ellipsoid(u + Math.cos(a) * 4 * size, v + Math.sin(a) * 4 * size, top - 0.5 + (k % 2), 3.4 * size, 1.5 * size, foliage(C.LEAF, s + k)));
+  }
+  return out;
+}
+export function jungleTree(u: number, v: number, size: number, s: number): Solid[] {
+  const m = foliage(C.PINE, s);
+  const l = foliage(C.LEAF, s + 1);
+  return [
+    column(u, v, 0, 13 * size, 1.7, 1.2, plain(C.WOOD)),
+    ellipsoid(u, v, 15 * size, 7 * size, 4.6 * size, m),
+    ellipsoid(u + 3, v + 2, 17.5 * size, 4.6 * size, 3.4 * size, l),
+    ellipsoid(u - 3, v - 1, 18.5 * size, 4.4 * size, 3.2 * size, l),
+  ];
+}
+export function cactus(u: number, v: number, size: number): Solid[] {
+  const m: Material = (a) => [C.LEAF, mod(a, 1.6) < 0.6 ? -1 : 0.3];
+  return [
+    column(u, v, 0, 12 * size, 1.7, 1.7, m), ellipsoid(u, v, 12 * size, 1.7, 1.7, m),
+    barrel(u, u + 4.4, v, 6 * size, 1.1, true, m, m), column(u + 4.4, v, 6 * size - 1, 10 * size, 1.1, 1.1, m), ellipsoid(u + 4.4, v, 10 * size, 1.1, 1.1, m),
+    barrel(u - 3.8, u, v, 4.4 * size, 1, true, m, m), column(u - 3.8, v, 4.4 * size - 1, 7.6 * size, 1, 1, m), ellipsoid(u - 3.8, v, 7.6 * size, 1, 1, m),
+  ];
+}
+export const boulder = (u: number, v: number, r: number, s: number): Solid[] => [
+  ellipsoid(u, v, 0, r, r * 0.85, (a, b) => [C.ROCK, (hash(Math.floor(a / 1.5), Math.floor(b / 1.5), s) - 0.5) * 1.6]),
+  ellipsoid(u + r * 0.8, v + r * 0.6, 0, r * 0.6, r * 0.5, plain(C.ROCK, 0.3)),
+];
+export const bush = (u: number, v: number, r: number, s: number): Solid[] => [ellipsoid(u, v, r * 0.5, r, r * 0.8, foliage(s % 4 ? C.LEAF : C.AUTUMN, s))];
+
+// ---------------------------------------------------------------------------
+// More vehicles (driving along +u, centred on 16, 16)
+
+export function van(): Solid[] {
+  const side: Material = (a, b) => (a > 10 && a < 12.6 && b > 3.4 && b < 6 ? [C.GLASS, 1.2] : b < 1.4 ? [C.IRON, 1] : a > 3 && a < 7 && b > 3 && b < 5 ? [C.GOLD, 1] : [C.COMPANY, 0.4]);
+  return [
+    ...wheels(11.5, 20.5, 16, 2.6, 9),
+    ...box(8.6, 12.9, 1.6, 20, 19.1, 9.6, { top: plain(C.COMPANY, 0.8), v: side, u: (a, b) => (b > 4 && b < 7 && a > 0.7 && a < 5.5 ? [C.GLASS, 1.4] : [C.COMPANY, 0.4]) }),
+    ...box(20, 13.4, 1.6, 23.4, 18.6, 5.4, { top: plain(C.COMPANY, 0.6), v: plain(C.COMPANY), u: (a, b) => (b < 2 && (a < 1.4 || a > 3.8) ? [C.GLOW, 2] : [C.IRON, 1]) }),
+  ];
+}
+export function metroCoach(): Solid[] {
+  const side: Material = (a, b) => (b > 4 && b < 7.6 ? (mod(a, 4.6) < 0.5 ? [C.WHITE, 0] : [C.GLASS, b > 6.4 ? 1.8 : 0.5]) : b > 2.4 && b < 3.4 ? [C.COMPANY, 0.6] : [C.WHITE, 0.2]);
+  return [
+    ...wheels(10, 22.4, 16, 2.6, 12.4),
+    ...box(6.6, 12.7, 1.4, 25.4, 19.3, 10, { top: (a, b) => [C.WHITE, a > 6 && a < 12 && b > 1.4 && b < 5 ? -1.2 : 0.6], v: side, u: (a, b) => (b > 3 && b < 7.8 && a > 0.5 && a < 6.1 ? [C.GLASS, 1.4] : b < 1.4 && (a < 1.6 || a > 5) ? [C.GLOW, 2] : [C.COMPANY, 0.4]) }),
+  ];
+}
+/** The load on a truck bed or open wagon: a heap, logs, crates or planks. */
+export type Load = 'coal' | 'grain' | 'wood' | 'food' | 'planks' | 'none';
+function cargoOn(load: Load, u0: number, u1: number, z: number): Solid[] {
+  const heap = (r: Ramp): Solid[] => [ellipsoid((u0 + u1) / 2, 16, z, (u1 - u0) / 2 - 1, 3.4, (a, b) => [r, (hash(Math.floor(a), Math.floor(b), 2) - 0.4) * 2.4])];
+  switch (load) {
+    case 'coal':
+      return heap(C.COAL);
+    case 'grain':
+      return heap(C.WHEAT);
+    case 'wood':
+      return [logs(u0 + 0.6, u1 - 0.6, 14.4, z + 0.6, 1.6), logs(u0 + 0.6, u1 - 0.6, 17.6, z + 0.6, 1.6), logs(u0 + 0.6, u1 - 0.6, 16, z + 3, 1.6)];
+    case 'food':
+      return [...box(u0 + 0.8, 13.4, z, (u0 + u1) / 2 - 0.3, 18.6, z + 3.4, planks(C.WHEAT)), ...box((u0 + u1) / 2 + 0.3, 13.4, z, u1 - 0.8, 18.6, z + 2.6, planks(C.COMPANY))];
+    case 'planks':
+      return box(u0 + 0.6, 13.4, z, u1 - 0.6, 18.6, z + 3, (_a, b) => [C.WHEAT, mod(b, 1.6) < 0.6 ? -1.5 : 0.6]);
+    case 'none':
+      return [];
+  }
+}
+export function lorry(load: Load): Solid[] {
+  const cab: Material = (a, b) => (b > 3.5 && b < 6.5 && a > 0.8 ? [C.GLASS, 1.4] : [C.GREEN, 0.6]);
+  return [
+    ...wheels(10.5, 21.5, 16, 2.6, 11),
+    ...box(7.5, 13, 1.6, 24, 19, 3, plain(C.IRON, 0.5)),
+    ...box(18.5, 13, 2.6, 23.2, 19, 10, { top: plain(C.GREEN, 0.4), v: cab, u: cab }),
+    ...box(7.5, 12.7, 3, 17.6, 19.3, 6.4, { top: plain(C.WOOD, -1.4), v: planks(C.WOOD), u: planks(C.WOOD) }),
+    ...cargoOn(load, 7.8, 17.4, 6.4),
+  ];
+}
+export function openWagon(load: Load): Solid[] {
   const side: Material = (a, b) => [C.WOOD, mod(a, 4) < 0.9 ? -1.6 : mod(b, 2.5) < 0.8 ? -0.7 : 0.4];
   return [
     ...wheels(11, 21, 16, 3, 10, 1.9),
     ...box(8.8, 13, 2, 23.2, 19, 3.2, plain(C.IRON)),
-    ...box(9, 12.4, 3.2, 23, 19.6, 8.6, side),
-    ellipsoid(16, 16, 7.4, 5.2, 3.6, (a, b) => [load, (hash(Math.floor(a), Math.floor(b), 9) - 0.4) * 2.6]),
+    ...box(9, 12.4, 3.2, 23, 19.6, 7.6, { top: plain(C.WOOD, -1.6), v: side, u: side }),
+    ...cargoOn(load, 9.6, 22.4, 7.6),
   ];
 }
-export function coach(): Solid[] {
+export function boxcar(body: Ramp, stripe: Ramp): Solid[] {
+  const side: Material = (a, b) => (a > 4.6 && a < 9.6 ? [stripe, a < 5.2 || a > 9 || b > 7.6 ? -1 : 0] : [body, mod(a, 2.4) < 0.7 ? -0.9 : 0]);
+  return [
+    ...wheels(11, 21, 16, 3, 10, 1.9),
+    ...box(8.7, 12.4, 2.4, 23.3, 19.6, 11, { top: seams(C.SLATE, 4), v: side, u: (a) => [body, mod(a, 2.4) < 0.7 ? -0.9 : 0] }),
+    ...box(8.4, 13.4, 11, 23.6, 18.6, 12.2, seams(C.SLATE, 4)),
+  ];
+}
+/** Diesel locomotive "Falcon". */
+export function dieselLoco(): Solid[] {
+  const side: Material = (a, b) => (b > 6.4 && b < 9 && mod(a - 2, 5) < 2.6 ? [C.GLASS, 0.8] : b > 3.4 && b < 5 ? [C.GOLD, 0.8] : [C.BLUEWALL, -0.6]);
+  return [
+    ...wheels(8, 24, 16, 3, 4, 2),
+    ...box(5, 12.6, 2.2, 24, 19.4, 12, { top: (a, b) => [C.SLATE, a > 6 && a < 13 && Math.abs(b - 3.4) < 2 ? -1.6 : 0], v: side, u: side }),
+    ...box(24, 13, 2.2, 28, 19, 7.6, { top: plain(C.GOLD, 0.6), v: plain(C.GOLD), u: (a, b) => (b > 2 && b < 3.6 && (a < 1.6 || a > 4.4) ? [C.GLOW, 2] : [C.GOLD, 0.6]) }),
+    face([[24, 12.9, 7.6], [24, 19.1, 7.6], [23.2, 19.1, 11.6], [23.2, 12.9, 11.6]], plain(C.GLASS, 1), [1, 0, 0.3]),
+  ];
+}
+/** Electric locomotive "Swift" with its pantograph up. */
+export function electricLoco(): Solid[] {
+  const side: Material = (a, b) => (b > 6 && b < 8.6 && (a < 4 || a > 17) ? [C.GLASS, 1] : b > 3 && b < 4.4 ? [C.WHITE, 0.6] : [C.COMPANY, 0.4]);
+  return [
+    ...wheels(8, 24, 16, 3, 4, 2),
+    ...box(5.4, 12.5, 2, 26, 19.5, 11, { top: seams(C.STEEL, 5), v: side, u: (a, b) => (b > 4.6 && b < 8 && a > 0.6 && a < 6.4 ? [C.GLASS, 1.6] : b < 2 && (a < 1.6 || a > 5.4) ? [C.GLOW, 2] : [C.COMPANY, 0.6]) }),
+    ...box(26, 13.2, 2, 27.8, 18.8, 6, plain(C.COMPANY, 1)),
+    face([[12, 15.6, 11], [12, 16.4, 11], [16, 16.4, 16], [16, 15.6, 16]], plain(C.IRON, 1), [1, 0, 1]),
+    face([[20, 15.6, 11], [20, 16.4, 11], [16, 16.4, 16], [16, 15.6, 16]], plain(C.IRON, 1), [1, 0, 1]),
+    ...box(15.4, 12.6, 16, 16.4, 19.4, 16.8, plain(C.IRON, 1)),
+  ];
+}
+export function passengerCar(): Solid[] {
   const side: Material = (a, b) => (b > 3.4 && b < 6.8 ? (mod(a - 1, 3) < 2 ? [C.GLOW, 0.2] : [C.CREAM, 0]) : [C.COMPANY, -0.3]);
   return [
     ...wheels(11, 21, 16, 3, 10, 1.9),
@@ -366,5 +589,3 @@ export function coach(): Solid[] {
     ...box(8.6, 13.6, 11, 23.4, 18.4, 12.4, seams(C.SLATE, 4)),
   ];
 }
-/** A puff of smoke or steam. */
-export const puff = (u: number, v: number, z: number, r: number, l = 0): Solid[] => [ellipsoid(u, v, z, r, r * 0.85, plain(C.SMOKE, l))];

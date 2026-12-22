@@ -354,7 +354,7 @@ export class Game {
       if (this.renderer.refreshDirty()) this.needsRender = true;
       const view = this.camera.viewRect();
       this.renderer.update(view, this.camera.currentZoom);
-      const busesVisible = this.vehicles.update(this.world, this.renderer.view, view);
+      const busesVisible = this.vehicles.update(this.world, this.renderer, view);
       this.hud.setStatus(this.world.day, this.world.money);
       this.hud.setGoal(this.goalBadge());
       if (this.tutorialActive && this.frameCount % 15 === 0) this.checkTutorial();
@@ -561,7 +561,7 @@ export class Game {
       return;
     }
     const w = this.camera.toWorld(sx, sy);
-    const hit = this.vehicles.hitTest(this.world, w.x, w.y, 22 / this.camera.currentZoom);
+    const hit = this.vehicles.hitTest(w.x, w.y, 22 / this.camera.currentZoom);
     if (hit >= 0) {
       this.showVehicle(hit);
       return;

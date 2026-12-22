@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "art": "node --experimental-strip-types tools/build-atlas.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

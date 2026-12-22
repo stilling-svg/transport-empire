@@ -154,16 +154,19 @@ Færdig når:
 - [ ] Ejeren har prøvet menu, gem/indlæs og tutorial på iPhone
 - [ ] 3 testspillere gennemfører tutorialen uden hjælp
 
-## Milepæl 7 – Grafik, lyd og polering ⬜
+## Milepæl 7 – Grafik, lyd og polering 🟨 (grafikken er klar til test på iPhone)
 **Mål:** Spillet ser ud og lyder som et færdigt produkt.
 
 Indhold:
-- Placeholder-grafik skiftes ud med den valgte pixel-art (ejeren skaffer grafikken).
-- Animationer, musik og lydeffekter.
+- ✅ Placeholder-grafik er skiftet ud med original pixel-art, som Claude tegner med
+  kode (stilen er godkendt af ejeren): terræn, byer, industrier, spor, stationer,
+  køretøjer og tog.
+- Animationer: røg, bomme ved overkørsler og beløb ved levering.
+- Musik og lydeffekter, lavet i koden, med til/fra-knap.
 - Balancering ud fra spiltests og ydelsesoptimering.
 
 Færdig når:
-- [ ] Ingen placeholders tilbage
+- [x] Ingen placeholders tilbage på kortet
 - [ ] 60 fps på iPhone 12 i et sent spil
 - [ ] Mindst 5 testspillere har spillet et helt spil igennem
 

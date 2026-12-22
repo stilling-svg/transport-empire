@@ -7,6 +7,7 @@ import { Application } from 'pixi.js';
 import { Game } from './game.ts';
 import { randomSeedString } from './mapgen/rng.ts';
 import { completeSettings } from './mapgen/types.ts';
+import { loadAtlas } from './render/atlas.ts';
 import { BACKGROUND } from './render/palette.ts';
 import { readSettings } from './ui/settingsUrl.ts';
 import { MainMenu } from './ui/mainMenu.ts';
@@ -26,6 +27,7 @@ async function start(): Promise<void> {
   });
   host.appendChild(app.canvas);
 
+  await loadAtlas();
   const game = new Game(
     app,
     document.getElementById('hud')!,

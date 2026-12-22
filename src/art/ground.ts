@@ -1,52 +1,63 @@
-/** Ground surfaces: terrain texture, roads, track and water, painted per tile. */
+/** Ground surfaces: terrain texture, roads, track, water and cliff faces. */
 import * as C from './colors.ts';
+import { PERIOD, type Kind, type Soil } from './kinds.ts';
 import { hash } from './models.ts';
-import { UNIT, box, type Material, type Ramp, type Solid, type Texel } from './raster.ts';
+import { UNIT, type Material, type Ramp, type Texel } from './raster.ts';
 
-export type Kind = 'grass' | 'rough' | 'field' | 'rock' | 'snow' | 'water' | 'paving' | 'yard' | 'desert';
+const mod = (a: number, n: number): number => ((a % n) + n) % n;
 
-/** Smooth noise, so colour patches flow across tile borders. */
-function smooth(x: number, y: number, s: number): number {
-  const xi = Math.floor(x);
-  const yi = Math.floor(y);
+/** Smooth noise with `cells` cells over `size` units, repeating seamlessly. */
+function smooth(x: number, y: number, size: number, cells: number, s: number): number {
+  const px = (x / size) * cells;
+  const py = (y / size) * cells;
+  const xi = Math.floor(px);
+  const yi = Math.floor(py);
   const f = (t: number) => t * t * (3 - 2 * t);
-  const a = f(x - xi);
-  const b = f(y - yi);
-  const top = hash(xi, yi, s) * (1 - a) + hash(xi + 1, yi, s) * a;
-  const low = hash(xi, yi + 1, s) * (1 - a) + hash(xi + 1, yi + 1, s) * a;
-  return top * (1 - b) + low * b;
+  const at = (i: number, j: number) => hash(mod(i, cells), mod(j, cells), s);
+  const a = f(px - xi);
+  const b = f(py - yi);
+  return (at(xi, yi) * (1 - a) + at(xi + 1, yi) * a) * (1 - b) + (at(xi, yi + 1) * (1 - a) + at(xi + 1, yi + 1) * a) * b;
 }
 
 function terrain(kind: Kind, u: number, v: number): Texel {
-  const fu = Math.floor(u);
-  const fv = Math.floor(v);
-  const fine = hash(fu >> 1, fv >> 1, 1);
-  const patch = smooth(u / 40, v / 40, 2) * 0.65 + smooth(u / 13, v / 13, 3) * 0.35;
+  const tiles = PERIOD[kind];
+  const size = tiles * UNIT;
+  const gu = mod(Math.floor(u), size) >> 1;
+  const gv = mod(Math.floor(v), size) >> 1;
+  const fine = hash(gu, gv, 1);
+  const patch = smooth(u, v, size, Math.max(2, Math.round(tiles * 0.8)), 2) * 0.65 + smooth(u, v, size, Math.round(tiles * 2.5), 3) * 0.35;
   switch (kind) {
     case 'grass': {
-      if (hash(fu >> 1, fv >> 1, 8) > 0.9965) return [hash(fu >> 1, fv >> 1, 9) > 0.5 ? C.GOLD : C.WHITE, 0.6];
+      if (hash(gu, gv, 8) > 0.9965) return [hash(gu, gv, 9) > 0.5 ? C.GOLD : C.WHITE, 0.6];
       return [C.GRASS, -1.6 + patch * 1.7 + (fine > 0.93 ? 0.9 : fine < 0.08 ? -0.9 : 0)];
     }
+    case 'jungle':
+      return [C.GRASS, -2.7 + patch * 1.6 + (fine > 0.9 ? 0.9 : fine < 0.12 ? -0.9 : 0)];
     case 'rough':
-      return [fine > 0.8 ? C.EARTH : C.GRASS, -1.3 + patch + (fine < 0.15 ? -1 : 0)];
+      return [hash(gu >> 1, gv >> 1, 5) > 0.55 ? C.HEATH : C.GRASS, -1.5 + patch * 1.6 + (fine > 0.92 ? 0.8 : fine < 0.12 ? -0.9 : 0)];
     case 'field':
-      return [C.WHEAT, -0.7 + ((((v % 4) + 4) % 4) < 1.6 ? -1.1 : 0.2) + (fine > 0.8 ? 0.7 : 0) + patch * 0.5];
+      return [C.WHEAT, -0.7 + (mod(v, 4) < 1.6 ? -1.1 : 0.2) + (fine > 0.8 ? 0.7 : 0) + patch * 0.5];
     case 'rock':
       return [C.ROCK, -1.4 + patch * 2.2 + (fine > 0.85 ? 0.9 : fine < 0.15 ? -1 : 0)];
     case 'snow':
       return [C.SNOW, -0.6 + patch * 1.2 + (fine < 0.05 ? -1 : 0)];
-    case 'desert':
-      return [C.EARTH, patch + (fine > 0.95 ? -0.8 : 0)];
+    case 'desert': {
+      const ripple = Math.sin(((u + v) / size) * Math.PI * 2 * tiles * 1.5 + patch * 9);
+      return [C.SAND, -1 + patch * 1.3 + (ripple > 0.86 ? -0.7 : 0) + (fine > 0.97 ? -1 : 0)];
+    }
     case 'water': {
-      const wave = Math.sin((u + v) / 5 + Math.sin((u - v) / 11) * 2.2 + patch * 5);
-      return [C.WATER, -1.7 + patch * 0.8 + (wave > 0.93 && hash(fu >> 3, fv >> 3, 4) > 0.45 ? 2 : 0)];
+      const wave = Math.sin(((u + v) / size) * Math.PI * 2 * tiles + Math.sin(((u - v) / size) * Math.PI * 4) * 2.2 + patch * 5);
+      return [C.WATER, -1.75 + patch * 0.45 + (wave > 0.95 && hash(gu >> 2, gv >> 2, 4) > 0.62 ? 2 : 0)];
     }
     case 'paving':
-      return [C.PAVING, -1.3 + (((u % 5) + 5) % 5 < 0.8 || ((v % 5) + 5) % 5 < 0.8 ? -0.6 : 0) + (fine > 0.9 ? 0.4 : 0)];
+      return [C.PAVING, -1.3 + (mod(u, 5.34) < 0.8 || mod(v, 5.34) < 0.8 ? -0.6 : 0) + (fine > 0.9 ? 0.4 : 0)];
     case 'yard':
       return [fine > 0.75 ? C.BALLAST : C.EARTH, -1.6 + patch + (fine < 0.1 ? -1 : 0)];
   }
 }
+
+/** Texture of land tile (i, j) within the repeating pattern. */
+export const land = (kind: Kind, i: number, j: number): Material => (a, b) => terrain(kind, i * UNIT + a, j * UNIT + b);
 
 /** Direction bits as in the simulation: 1 = -v, 2 = +u, 4 = +v, 8 = -u. */
 const ENDS: Record<number, [number, number]> = { 1: [16, 0], 2: [32, 16], 4: [16, 32], 8: [0, 16] };
@@ -66,60 +77,45 @@ function line(bits: number, a: number, b: number): { d: number; s: number } {
     const [eu, ev] = ENDS[x]!;
     const du = (eu - 16) / 16;
     const dv = (ev - 16) / 16;
-    const t = Math.max(0, Math.min(16, (a - 16) * du + (b - 16) * dv));
+    const t = Math.max(0, Math.min(16.5, (a - 16) * du + (b - 16) * dv));
     const d = Math.hypot(a - 16 - du * t, b - 16 - dv * t);
     if (d < best.d) best = { d, s: du !== 0 ? a : b };
   }
   return best;
 }
 
-export interface GroundTile {
-  kind: Kind;
-  h: number;
-  road?: number;
-  rail?: number;
-  /** Paved edges along the road. */
-  town?: boolean;
-}
-
-function surface(t: GroundTile, tu: number, tv: number): Material {
-  return (a, b) => {
-    if (t.rail) {
-      const { d, s } = line(t.rail, a, b);
-      const crossing = t.road !== undefined;
-      if (d > 3.1 && d < 4.3) return [C.STEEL, 0.6];
-      if (crossing && d < 7.5) return [C.WOOD, (((s % 3) + 3) % 3 < 0.9 ? -1 : 0) - 0.3];
-      if (!crossing && d < 5.8 && ((s % 4) + 4) % 4 < 1.9) return [C.WOOD, -1.2 - (d > 5 ? 0.6 : 0)];
-      if (!crossing && d < 7.4) return [C.BALLAST, -1.3 + (hash(Math.floor(a), Math.floor(b), tu * 31 + tv) - 0.5) * 2];
-    }
-    if (t.road) {
-      const { d, s } = line(t.road, a, b);
-      const straight = t.road === 5 || t.road === 10;
-      if (d < 7.2) {
-        if (straight && d < 0.7 && ((s % 8) + 8) % 8 < 4 && !t.rail) return [C.PAVING, 0.8];
-        if (d > 6.2) return [C.ASPHALT, -1.6];
-        return [C.ASPHALT, -1 + (hash(Math.floor(a / 2), Math.floor(b / 2), tu * 7 + tv) - 0.5) * 0.7];
-      }
-      if (t.town) return d < 8.2 ? [C.PAVING, 0.8] : terrain('paving', tu * UNIT + a, tv * UNIT + b);
-    }
-    return terrain(t.kind, tu * UNIT + a, tv * UNIT + b);
-  };
-}
-
-const cliff = (kind: Kind): Material => (a, b) => {
-  if (kind === 'water') return [C.WATER, -1];
-  const top: Ramp = kind === 'snow' ? C.SNOW : kind === 'rock' ? C.ROCK : C.GRASS;
-  const soil: Ramp = kind === 'rock' || kind === 'snow' ? C.ROCK : C.EARTH;
-  const n = hash(Math.floor(a / 3), Math.floor(b / 2), 6);
-  return [soil, (n - 0.5) * 1.8 + (top === C.GRASS && n > 0.9 ? 1 : 0)];
+/** Roadway on top of the land; `town` adds pale kerbs. */
+export const road = (bits: number, town: boolean): Material => (a, b) => {
+  const { d, s } = line(bits, a, b);
+  const straight = bits === 5 || bits === 10;
+  if (d < 7.2) {
+    if (straight && d < 0.7 && mod(s, 8) < 4) return [C.PAVING, 0.8];
+    if (d > 6.2) return [C.ASPHALT, -1.6];
+    return [C.ASPHALT, -1 + (hash(Math.floor(a / 2), Math.floor(b / 2), bits) - 0.5) * 0.7];
+  }
+  return town && d < 8.2 ? [C.PAVING, 0.8] : null;
 };
+
+/** Track on ballast, or set in planks where it crosses a road. */
+export const rail = (bits: number, crossing: boolean): Material => (a, b) => {
+  const { d, s } = line(bits, a, b);
+  if (d > 3.1 && d < 4.3) return [C.STEEL, 0.6];
+  if (crossing) return d < 7.5 ? [C.WOOD, (mod(s, 3) < 0.9 ? -1 : 0) - 0.3] : null;
+  if (d < 5.8 && mod(s, 4) < 1.9) return [C.WOOD, -1.2 - (d > 5 ? 0.6 : 0)];
+  if (d < 7.4) return [C.BALLAST, -1.3 + (hash(Math.floor(a), Math.floor(b), 5) - 0.5) * 2];
+  return null;
+};
+
+const SOIL: Record<Soil, Ramp> = { earth: C.EARTH, stone: C.ROCK, sand: C.SAND, sea: C.WATER };
+/** Side of a step in the terrain; row 0 is the grassy top step, the others vary the texture. */
+export const cliff = (soil: Soil, row: number): Material => (a, b) =>
+  soil === 'sea'
+    ? [C.WATER, -1]
+    : soil === 'earth' && row === 0
+      ? [hash(Math.floor(a / 3), Math.floor(b / 2), 6) > 0.86 ? C.EARTH : C.GRASS, -0.6 + (hash(Math.floor(a), Math.floor(b), 7) - 0.5) * 1.2]
+      : soil === 'stone'
+        ? [C.ROCK, (hash(Math.floor(a / 2 + Math.sin(b / 3 + row * 5) * 1.5), Math.floor(b / 6) + row * 3, 6) - 0.45) * 2.4]
+        : [SOIL[soil], (hash(Math.floor(a / 3), Math.floor(b / 2) + row * 4, 6) - 0.5) * 1.8];
 
 /** Height of one terrain step in art pixels. */
 export const STEP = 8;
-
-/** One tile of land at (tu, tv), with walls down to `base` steps below zero. */
-export function groundTile(t: GroundTile, tu: number, tv: number, base: number): Solid[] {
-  const u = tu * UNIT;
-  const v = tv * UNIT;
-  return box(u, v, base * STEP, u + UNIT, v + UNIT, t.h * STEP, { top: surface(t, tu, tv), v: cliff(t.kind), u: cliff(t.kind) });
-}
