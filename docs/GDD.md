@@ -22,7 +22,8 @@ regelsæt, så opdateres dette dokument først.
 Når spilleren åbner spillet, vises hovedmenuen oven på et eksempelkort:
 **Continue** (stor knap, når der findes et autosave), **New game**, **Load game**
 og **Tutorial**. "New game" åbner startskærmen med indstillingerne herunder. Et
-delt link med seed starter direkte på det kort.
+delt link med seed starter direkte på det kort, medmindre der findes et autosave.
+Så vises menuen med knappen **Play the shared map**, så intet spil overskrives.
 
 | Indstilling | Valg | Standard |
 | --- | --- | --- |

@@ -1,7 +1,7 @@
 /**
  * Entry point: sets up PixiJS, the game, the main menu and the new game screen.
- * A link with a seed starts that map straight away; otherwise the main menu
- * is shown on top of a sample map.
+ * A link with a seed starts that map straight away, unless a saved game would
+ * be overwritten; otherwise the main menu is shown on top of a sample map.
  */
 import { Application } from 'pixi.js';
 import { Game } from './game.ts';
@@ -11,7 +11,7 @@ import { BACKGROUND } from './render/palette.ts';
 import { readSettings } from './ui/settingsUrl.ts';
 import { MainMenu } from './ui/mainMenu.ts';
 import { SetupScreen } from './ui/setup.ts';
-import type { SlotId } from './ui/storage.ts';
+import { listSaves, type SlotId } from './ui/storage.ts';
 
 async function start(): Promise<void> {
   const host = document.getElementById('game')!;
@@ -69,7 +69,17 @@ async function start(): Promise<void> {
   const rot = Number(params.get('rot'));
   if (rot === 1 || rot === 2 || rot === 3) game.rotation = rot;
   const linked = readSettings(params);
-  if (linked) {
+  if (linked && (await listSaves()).get('autosave')) {
+    // Never start a linked map on top of a game in progress: show it behind
+    // the menu and let the player choose.
+    game.newWorld(linked.seed, linked.settings, false);
+    menu.onPlayLink = () => {
+      menu.onPlayLink = null;
+      menu.close();
+      game.newWorld(linked.seed, linked.settings);
+    };
+    await menu.open();
+  } else if (linked) {
     game.newWorld(linked.seed, linked.settings);
   } else {
     // A sample map behind the main menu (not autosaved).

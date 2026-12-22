@@ -29,6 +29,9 @@ export class Coach {
       el.addEventListener('click', () => buttons[Number(el.dataset.k)]!.onClick());
     }
     this.root.hidden = false;
+    // Below the top bar, so speed and rotation stay usable.
+    const hud = document.getElementById('hud');
+    if (hud) this.root.style.top = `${Math.round(hud.getBoundingClientRect().bottom + 8)}px`;
   }
 
   hide(): void {

@@ -25,6 +25,8 @@ export function describeSave(s: SaveSummary): string {
 export class MainMenu {
   private readonly root: HTMLElement;
   private readonly handlers: MainMenuHandlers;
+  /** Starts the map from a shared link; offered in the menu while set. */
+  onPlayLink: (() => void) | null = null;
 
   constructor(root: HTMLElement, handlers: MainMenuHandlers) {
     this.root = root;
@@ -55,12 +57,14 @@ export class MainMenu {
             ? `<button type="button" class="menu-big primary" id="m-continue">▶ Continue<span class="menu-note">${describeSave(auto)}</span></button>`
             : ''
         }
+        ${this.onPlayLink ? '<button type="button" class="menu-big" id="m-link">🔗 Play the shared map<span class="menu-note">Starts a new game and replaces the autosave</span></button>' : ''}
         <button type="button" class="menu-big${auto ? '' : ' primary'}" id="m-new">＋ New game</button>
         <button type="button" class="menu-big" id="m-load" ${any ? '' : 'disabled'}>📂 Load game</button>
         <button type="button" class="menu-big" id="m-tutorial">🎓 Tutorial <span class="menu-note">5 minutes: roads, a bus and a truck</span></button>
       </div>`;
     this.root.hidden = false;
     this.root.querySelector('#m-continue')?.addEventListener('click', () => this.handlers.onContinue());
+    this.root.querySelector('#m-link')?.addEventListener('click', () => this.onPlayLink?.());
     this.root.querySelector('#m-new')!.addEventListener('click', () => this.handlers.onNewGame());
     this.root.querySelector('#m-load')!.addEventListener('click', () => void this.openLoad(() => void this.open()));
     this.root.querySelector('#m-tutorial')!.addEventListener('click', () => this.handlers.onTutorial());

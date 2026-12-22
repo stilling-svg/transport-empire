@@ -90,7 +90,7 @@ export class Hud {
     const retry = map.attempts > 1 ? ` · regenerated as “${map.usedSeed}”` : '';
     this.mapInfo =
       `Seed “${map.seed}” · ${type} · ${SIZE_LABEL[map.settings.size]} · ${map.towns.length} towns · ` +
-      `${map.industries.length} industries · ${Math.round(ms)} ms${retry}`;
+      `${map.industries.length} industries${ms > 0 ? ` · ${Math.round(ms)} ms` : ''}${retry}`;
   }
 
   /** One line about the map being played (seed, type, size…), for the menu. */

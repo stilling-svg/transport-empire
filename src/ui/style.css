@@ -523,6 +523,7 @@ button:disabled {
 }
 
 .menu-big.primary {
+  color: #fff;
   background: #2f7d4f;
   border-color: #3f9a64;
 }

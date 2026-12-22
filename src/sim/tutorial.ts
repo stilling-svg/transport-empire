@@ -52,7 +52,7 @@ function bayFor(w: World, industryId: number) {
 export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   {
     title: 'Welcome!',
-    text: 'You run a young transport company. Drag with one finger to move the map, pinch to zoom, and twist two fingers (or use ⟲ ⟳) to turn it. Ashby and Brookfield are the two towns at the top.',
+    text: 'You run a young transport company. Drag with one finger to move the map, pinch to zoom, and twist two fingers (or use ⟲ ⟳) to turn it. Ashby is the town at the top, Brookfield the one on the right.',
   },
   {
     title: 'Build a road',
@@ -81,7 +81,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   },
   {
     title: 'Freight: coal',
-    text: 'Coal pays well. Build a road from the coal mine (bottom left) to the power station (bottom right), and a 📦 loading bay next to each. A road from there to your depot helps too.',
+    text: 'Coal pays well. Build a road from the coal mine (the black heap on the left) to the power station (the yellow building at the bottom), and a 📦 loading bay next to each. A road from there to your depot helps too.',
     done: (w) => {
       const a = bayFor(w, MINE);
       const b = bayFor(w, PLANT);

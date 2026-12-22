@@ -17,7 +17,7 @@ import { dateOf, monthIndex } from './sim/calendar.ts';
 import { loadGame, saveGameToString, summarize } from './sim/save.ts';
 import { describeSave } from './ui/mainMenu.ts';
 import { Coach, type CoachButton } from './ui/coach.ts';
-import { tutorialMap } from './mapgen/tutorialMap.ts';
+import { TUTORIAL_SEED, tutorialMap } from './mapgen/tutorialMap.ts';
 import { TUTORIAL_STEPS } from './sim/tutorial.ts';
 import { SLOT_NAMES, listSaves, readSave, writeSave, type SlotId } from './ui/storage.ts';
 import { RoadOwner, TICKS_PER_DAY } from './sim/constants.ts';
@@ -183,9 +183,10 @@ export class Game {
       const map = generateMap(seed, settings);
       const ms = performance.now() - t0;
       this.attachWorld(new World(map), autosave, ms);
+      // The seed must not stay in the address: reloading the page would then
+      // start the map afresh on top of the autosave. See copyLink().
       const url = new URL(window.location.href);
       url.search = '';
-      writeSettings(url.searchParams, seed, map.settings);
       window.history.replaceState(null, '', url);
       this.updateRotationParam();
       if (autosave) this.saveTo('autosave', true);
@@ -1208,7 +1209,11 @@ export class Game {
 
   private async copyLink(): Promise<void> {
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      const url = new URL(window.location.href);
+      url.search = '';
+      const { seed, settings } = this.world.map;
+      if (seed !== TUTORIAL_SEED) writeSettings(url.searchParams, seed, settings);
+      await navigator.clipboard.writeText(url.href);
       this.toolbar.showHint('Link to this map copied', 'ok', true);
     } catch {
       this.toolbar.showHint('Could not copy the link', 'error', true);
