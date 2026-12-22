@@ -1,4 +1,6 @@
 /** Where on the map each vehicle and train car is, following bends smoothly. */
+import { DIRS } from '../sim/constants.ts';
+import { isDiagonal, tileLength } from '../sim/diagonal.ts';
 import type { Vehicle } from '../sim/types.ts';
 
 /** Distance between two cars of a train, in tiles (two cars per tile). */
@@ -13,30 +15,38 @@ export interface Place {
   dy: number;
 }
 
-/** Tile centres from the tile ahead of the vehicle backwards, and where its nose is on that chain. */
+/** What the road or track looks like: which way it goes on every tile, and the heights. */
+export interface Way {
+  layer: Uint8Array;
+  width: number;
+  heights: Uint8Array;
+}
+
+/** Tile centres from the tile ahead of the vehicle backwards, and where it is on that chain. */
 export function chainOf(v: Vehicle): { chain: number[]; nose: number } {
   const a = v.path[v.pathIndex] ?? v.tile;
-  const train = v.model === 'train';
-  const behind = train ? [...v.trail, ...(v.behind !== undefined && v.behind >= 0 ? [v.behind] : [])] : v.path.slice(Math.max(0, v.pathIndex - 2), v.pathIndex).reverse();
+  const behind =
+    v.model === 'train'
+      ? [...v.trail, ...(v.behind !== undefined && v.behind >= 0 ? [v.behind] : [])]
+      : v.path.slice(Math.max(0, v.pathIndex - 2), v.pathIndex).reverse();
   const chain = [a, ...behind];
-  // A train fills its tiles from edge to edge, so with an even number of cars
-  // the locomotive stands a quarter tile ahead of the tile centre.
-  const lead = train && v.wagons % 2 === 1 ? CAR_SPACING / 2 : 0;
-  if (v.state !== 'driving') return { chain, nose: -lead };
+  if (v.state !== 'driving') return { chain, nose: 0 };
   const b = v.path[v.pathIndex + 1];
-  if (b === undefined) return { chain, nose: -lead };
+  if (b === undefined) return { chain, nose: 0 };
   chain.unshift(b);
   const next = v.path[v.pathIndex + 2];
-  if (next === undefined) return { chain, nose: 1 - v.progress - lead };
+  if (next === undefined) return { chain, nose: 1 - v.progress };
   chain.unshift(next);
-  return { chain, nose: 2 - v.progress - lead };
+  return { chain, nose: 2 - v.progress };
 }
 
 /**
  * The point `dist` tiles back along a chain of tile centres; corners are quarter
- * circles. The chain may be left by up to half a tile (straight on) at either end.
+ * circles and diagonals are straight. The chain may be left by up to half a tile
+ * (straight on) at either end.
  */
-export function pointOnChain(chain: readonly number[], dist: number, width: number, heights: Uint8Array): Place {
+export function pointOnChain(chain: readonly number[], dist: number, way: Way): Place {
+  const { layer, width, heights } = way;
   const xy = (i: number): [number, number] => [(i % width) + 0.5, Math.floor(i / width) + 0.5];
   const last = chain.length - 1;
   const d = Math.max(-0.49, Math.min(last + 0.49, dist));
@@ -48,10 +58,25 @@ export function pointOnChain(chain: readonly number[], dist: number, width: numb
   /** -0.5 at the edge towards the tile behind, 0.5 at the one ahead. */
   const s = k - d;
   const to = (i: number | undefined): [number, number] | null => (i === undefined || i === here ? null : [xy(i)[0] - x, xy(i)[1] - y]);
-  const e = to(front);
-  const b = to(back);
+  let e = to(front);
+  let b = to(back);
   const other = s >= 0 ? front : back;
   const h = heights[here]! + (other === undefined ? 0 : (heights[other]! - heights[here]!) * Math.abs(s));
+  if (isDiagonal(layer, width, here)) {
+    // Straight from the middle of one edge to the middle of the other.
+    const ends = DIRS.filter((q) => layer[here]! & q.bit).map((q): [number, number] => [q.dx, q.dy]);
+    const besides = (p: [number, number]): [number, number] => ends.find((q) => q[0] !== p[0] || q[1] !== p[1])!;
+    e ??= b ? besides(b) : ends[0]!;
+    b = besides(e);
+    const t = s + 0.5;
+    return {
+      x: x + (b[0] * (1 - t) + e[0] * t) / 2,
+      y: y + (b[1] * (1 - t) + e[1] * t) / 2,
+      h,
+      dx: (e[0] - b[0]) * Math.SQRT1_2,
+      dy: (e[1] - b[1]) * Math.SQRT1_2,
+    };
+  }
   if (e && b && e[0] * b[0] + e[1] * b[1] === 0) {
     const phi = ((s + 0.5) * Math.PI) / 2;
     const [c, n] = [Math.cos(phi) / 2, Math.sin(phi) / 2];
@@ -68,8 +93,29 @@ export function pointOnChain(chain: readonly number[], dist: number, width: numb
   return { x: x + dx! * s, y: y + dy! * s, h, dx: dx!, dy: dy! };
 }
 
+/** Moves `tiles` back along the chain (forwards when negative); diagonal tiles are shorter than others. */
+function walk(chain: readonly number[], from: number, tiles: number, way: Way): number {
+  const dir = Math.sign(tiles);
+  let left = Math.abs(tiles);
+  let at = from;
+  while (left > 1e-9) {
+    const k = dir > 0 ? Math.floor(at + 0.5 + 1e-9) : Math.ceil(at - 0.5 - 1e-9);
+    const tile = chain[k];
+    if (tile === undefined) return at + dir * left;
+    const length = tileLength(way.layer, way.width, tile);
+    const room = Math.abs(k + dir * 0.5 - at) * length;
+    if (left <= room) return at + (dir * left) / length;
+    left -= room;
+    at = k + dir * 0.5;
+  }
+  return at;
+}
+
 /** Where car `k` of a vehicle is (0 = the vehicle or locomotive itself). */
-export function carPlace(v: Vehicle, k: number, width: number, heights: Uint8Array): Place {
+export function carPlace(v: Vehicle, k: number, way: Way): Place {
   const { chain, nose } = chainOf(v);
-  return pointOnChain(chain, nose + k * CAR_SPACING, width, heights);
+  // A train fills its tiles from edge to edge, so with an even number of cars
+  // the locomotive is a quarter tile ahead of the tile centre.
+  const lead = v.model === 'train' && v.wagons % 2 === 1 ? CAR_SPACING / 2 : 0;
+  return pointOnChain(chain, walk(chain, nose, k * CAR_SPACING - lead, way), way);
 }

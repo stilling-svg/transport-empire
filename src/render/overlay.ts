@@ -52,9 +52,9 @@ export class Overlay {
     const rest = v.path.slice(v.pathIndex).reverse();
     const start = rest.length - 1 - v.progress - 0.45;
     if (start <= 0) return;
-    const { width, heights } = world.map;
+    const way = { layer: v.model === 'train' ? world.rails : world.roads, width: world.map.width, heights: world.map.heights };
     for (let d = start; ; d -= 0.125) {
-      const at = pointOnChain(rest, Math.max(0, d), width, heights);
+      const at = pointOnChain(rest, Math.max(0, d), way);
       const { u, v: w } = this.view.pointToView(at.x, at.y);
       const x = (u - w) * (TILE_W / 2);
       const y = (u + w) * (TILE_H / 2) - at.h * HEIGHT_STEP;

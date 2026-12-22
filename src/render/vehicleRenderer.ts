@@ -46,6 +46,8 @@ export class VehicleRenderer {
   update(world: World, map: MapRenderer, view: ViewRect): boolean {
     const mapView = map.view;
     const { width, heights } = world.map;
+    const track = { layer: world.rails, width, heights };
+    const road = { layer: world.roads, width, heights };
     const cars: Car[] = [];
     this.positions.clear();
     this.signs.clear();
@@ -61,7 +63,7 @@ export class VehicleRenderer {
       const train = vehicle.model === 'train';
       const lane = train ? 0 : LANE_OFFSET;
       for (let k = 0; k <= (train ? vehicle.wagons : 0); k++) {
-        const p = carPlace(vehicle, k, width, heights);
+        const p = carPlace(vehicle, k, train ? track : road);
         // Inside the depot building.
         if (world.depotAt[Math.floor(p.y) * width + Math.floor(p.x)]! >= 0) continue;
         const { u, v } = mapView.pointToView(p.x - p.dy * lane, p.y + p.dx * lane);

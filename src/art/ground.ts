@@ -63,8 +63,15 @@ export const land = (kind: Kind, i: number, j: number): Material => (a, b) => te
 const ENDS: Record<number, [number, number]> = { 1: [16, 0], 2: [32, 16], 4: [16, 32], 8: [0, 16] };
 
 /** Distance from the nearest centre line, and how far along it we are. */
-function line(bits: number, a: number, b: number): { d: number; s: number } {
+function line(bits: number, a: number, b: number, diagonal = false): { d: number; s: number } {
   const on = [1, 2, 4, 8].filter((x) => bits & x);
+  if (diagonal) {
+    // Straight across the corner; 24 units per tile, so the pattern of the sleepers fits.
+    const cu = bits & 2 ? 16 : 0;
+    const rising = bits === 3 || bits === 12;
+    const [p, q] = [a - cu, rising ? b - (bits & 4 ? 16 : 0) : (bits & 4 ? 32 : 16) - b];
+    return { d: Math.abs(p - q) * Math.SQRT1_2, s: (a + (rising ? b : 32 - b)) * 0.75 };
+  }
   if (on.length === 2 && bits !== 5 && bits !== 10) {
     // A bend: a quarter circle around the shared corner.
     const cu = bits & 2 ? 32 : 0;
@@ -85,9 +92,9 @@ function line(bits: number, a: number, b: number): { d: number; s: number } {
 }
 
 /** Roadway on top of the land; `town` adds pale kerbs. */
-export const road = (bits: number, town: boolean): Material => (a, b) => {
-  const { d, s } = line(bits, a, b);
-  const straight = bits === 5 || bits === 10;
+export const road = (bits: number, town: boolean, diagonal = false): Material => (a, b) => {
+  const { d, s } = line(bits, a, b, diagonal);
+  const straight = diagonal || bits === 5 || bits === 10;
   if (d < 7.2) {
     if (straight && d < 0.7 && mod(s, 8) < 4) return [C.PAVING, 0.8];
     if (d > 6.2) return [C.ASPHALT, -1.6];
@@ -97,8 +104,8 @@ export const road = (bits: number, town: boolean): Material => (a, b) => {
 };
 
 /** Track on ballast, or set in planks where it crosses a road. */
-export const rail = (bits: number, crossing: boolean): Material => (a, b) => {
-  const { d, s } = line(bits, a, b);
+export const rail = (bits: number, crossing: boolean, diagonal = false): Material => (a, b) => {
+  const { d, s } = line(bits, a, b, diagonal);
   if (d > 3.1 && d < 4.3) return [C.STEEL, 0.6];
   if (crossing) return d < 7.5 ? [C.WOOD, (mod(s, 3) < 0.9 ? -1 : 0) - 0.3] : null;
   if (d < 5.8 && mod(s, 4) < 1.9) return [C.WOOD, -1.2 - (d > 5 ? 0.6 : 0)];

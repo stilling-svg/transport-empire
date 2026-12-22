@@ -8,6 +8,7 @@ import vehicleData from '../data/vehicles.json' with { type: 'json' };
 import type { CargoId, StopKind } from './cargo.ts';
 import { crossingClosed } from './trains.ts';
 import { TICKS_PER_DAY, dirBetween } from './constants.ts';
+import { tileLength } from './diagonal.ts';
 import { loadMore, unloadAndLoad } from './economy.ts';
 import { SERVICE_TICKS, needsService, servicedReliability } from './events.ts';
 import { findRoadPath } from './pathfinding.ts';
@@ -190,7 +191,7 @@ function roomAhead(world: World, occ: Occupancy, v: Vehicle): number {
     if (c === a) continue;
     for (const q of occ.get(b * 16 + bit) ?? []) room = Math.min(room, 1 - v.progress + q.progress);
   }
-  return room - VEHICLE_GAP;
+  return room - VEHICLE_GAP / tileLength(world.roads, w, v.progress < 0.5 ? a : b);
 }
 
 /** Advances one vehicle by one simulation tick. */
@@ -233,7 +234,9 @@ export function updateVehicle(world: World, v: Vehicle, occ: Occupancy): void {
         planToTarget(world, v);
         return;
       }
-      let step = tilesPerDay(v.model as RoadModelId) / TICKS_PER_DAY;
+      // A diagonal tile is shorter, so the vehicle gets through it sooner.
+      const length = tileLength(world.roads, world.map.width, v.progress < 0.5 ? v.tile : next);
+      let step = tilesPerDay(v.model as RoadModelId) / TICKS_PER_DAY / length;
       step = Math.min(step, roomAhead(world, occ, v));
       // Stop in front of a level crossing while a train is coming.
       if (world.rails[next] !== 0 && crossingClosed(world, next)) step = Math.min(step, 0.6 - v.progress);

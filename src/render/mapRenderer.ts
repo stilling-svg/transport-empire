@@ -112,7 +112,12 @@ export class MapRenderer {
       const x = i % width;
       const y = (i - x) / width;
       const { u, v } = this.mapView.toView(x, y);
-      keys.add(Math.floor(v / CHUNK) * this.chunksX + Math.floor(u / CHUNK));
+      // The neighbours too: whether a bend is part of a diagonal depends on the tiles next to it.
+      for (const [du, dv] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const [a, b] = [u + du, v + dv];
+        if (a < 0 || b < 0 || a >= this.mapView.viewWidth || b >= this.mapView.viewHeight) continue;
+        keys.add(Math.floor(b / CHUNK) * this.chunksX + Math.floor(a / CHUNK));
+      }
     }
     world.dirty.clear();
     for (const k of keys) {

@@ -4,6 +4,7 @@
  */
 import { CLUMPS, HOUSES, PERIOD, type Kind, type Soil } from '../art/kinds.ts';
 import { Occupant, Terrain, WaterKind, type IndustryType } from '../mapgen/types.ts';
+import { isDiagonal } from '../sim/diagonal.ts';
 import type { World } from '../sim/world.ts';
 import { tileHash } from './iso.ts';
 import type { MapView } from './view.ts';
@@ -108,8 +109,8 @@ export function groundPieces(world: World, view: MapView, u: number, v: number):
   const road = view.maskToView(world.roads[i]!);
   const rail = view.maskToView(world.rails[i]!);
   if (wet && (road || rail)) out.push([`bridge.${rail ? 'rail' : 'road'}.${(road || rail) & 10 ? 0 : 1}`, 0]);
-  if (road) out.push([`${map.occupant[i] === Occupant.Town ? 'street' : 'road'}.${road}`, 0]);
-  if (rail) out.push([road ? `cross.${rail & 10 ? 10 : 5}` : `rail.${rail}`, 0]);
+  if (road) out.push([`${map.occupant[i] === Occupant.Town ? 'street' : 'road'}.${isDiagonal(world.roads, map.width, i) ? 'd' : ''}${road}`, 0]);
+  if (rail) out.push([road ? `cross.${rail & 10 ? 10 : 5}` : `rail.${isDiagonal(world.rails, map.width, i) ? 'd' : ''}${rail}`, 0]);
   return out;
 }
 

@@ -1,5 +1,6 @@
 /** A* path finding over the road network. */
 import { DIRS } from './constants.ts';
+import { DIAGONAL_LENGTH, tileLength } from './diagonal.ts';
 
 /** Binary min-heap keyed by priority. */
 class MinHeap {
@@ -93,12 +94,12 @@ export function findRoadPath(
       if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
       const n = ny * width + nx;
       if ((roads[n]! & d.opposite) === 0) continue;
-      const ng = g + 1;
+      const ng = g + tileLength(roads, width, n);
       const known = cost.get(n);
       if (known !== undefined && known <= ng) continue;
       cost.set(n, ng);
       cameFrom.set(n, cur);
-      open.push(n, ng + Math.abs(nx - gx) + Math.abs(ny - gy));
+      open.push(n, ng + (Math.abs(nx - gx) + Math.abs(ny - gy)) * DIAGONAL_LENGTH);
     }
   }
   return null;
@@ -125,7 +126,7 @@ export function findPathToAny(
   const h = (x: number, y: number): number => {
     let best = Infinity;
     for (const [gx, gy] of goalXY) best = Math.min(best, Math.abs(x - gx) + Math.abs(y - gy));
-    return best;
+    return best * DIAGONAL_LENGTH;
   };
   const cameFrom = new Map<number, number>();
   const cost = new Map<number, number>([[start, 0]]);
@@ -154,7 +155,7 @@ export function findPathToAny(
       if ((bits[n]! & d.opposite) === 0) continue;
       if (cur === start && n === avoidFirst) continue;
       if (blocked(n)) continue;
-      const ng = g + 1;
+      const ng = g + tileLength(bits, width, n);
       const known = cost.get(n);
       if (known !== undefined && known <= ng) continue;
       cost.set(n, ng);

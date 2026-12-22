@@ -11,6 +11,7 @@ import economy from '../data/economy.json' with { type: 'json' };
 import vehicleData from '../data/vehicles.json' with { type: 'json' };
 import type { CargoId } from './cargo.ts';
 import { TICKS_PER_DAY, dirBetween } from './constants.ts';
+import { tileLength } from './diagonal.ts';
 import { loadMore, unloadAndLoad } from './economy.ts';
 import { SERVICE_TICKS, needsService, servicedReliability } from './events.ts';
 import { findPathToAny } from './pathfinding.ts';
@@ -317,7 +318,9 @@ export function updateTrain(world: World, v: Vehicle): void {
       if (world.roads[next] !== 0 && v.progress > 0.4 && roadVehicleOn(world, next)) return;
       const uphill = world.map.heights[next]! > world.map.heights[v.tile]!;
       const tilesPerDay = LOCOS[v.loco].speedKmh * vehicleData.kmhToTilesPerDay;
-      v.progress += (tilesPerDay * (uphill ? T.uphillSpeedFactor : 1)) / TICKS_PER_DAY;
+      // A diagonal tile is shorter, so the train gets through it sooner.
+      const lengthOf = (t: number): number => tileLength(world.rails, world.map.width, t);
+      v.progress += (tilesPerDay * (uphill ? T.uphillSpeedFactor : 1)) / TICKS_PER_DAY / lengthOf(v.progress < 0.5 ? v.tile : next);
       const length = trainLength(v.wagons);
       while (v.progress >= 1) {
         v.progress -= 1;
@@ -325,7 +328,11 @@ export function updateTrain(world: World, v: Vehicle): void {
         v.pathIndex++;
         v.tile = v.path[v.pathIndex]!;
         v.trail.unshift(prev);
-        while (v.trail.length > length - 1) {
+        // Let go of tiles the last car has left.
+        let covered = v.trail.reduce((sum, t) => sum + lengthOf(t), 0);
+        while (v.trail.length > 0) {
+          covered -= lengthOf(v.trail[v.trail.length - 1]!);
+          if (covered < length - 1 - 1e-6) break;
           const gone = v.trail.pop()!;
           v.behind = gone;
           if (world.railReserved[gone] === v.id && gone !== v.tile && !v.trail.includes(gone)) {

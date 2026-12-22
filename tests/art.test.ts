@@ -48,6 +48,7 @@ describe('picture atlas', () => {
     for (let b = 1; b < 16; b++) want.push(`road.${b}`, `street.${b}`, `rail.${b}`);
     for (const t of ['bus_stop', 'loading_bay', 'platform.house', 'platform.canopy', 'platform.plain']) want.push(`${t}.0`, `${t}.3`);
     for (const t of ['road_depot', 'train_depot']) for (let r = 0; r < 4; r++) want.push(`${t}.${r}`);
+    for (const b of [3, 6, 9, 12]) want.push(`road.d${b}`, `street.d${b}`, `rail.d${b}`);
     want.push('cross.5', 'cross.10', 'crossing.0', 'crossing.1', 'bridge.road.0', 'bridge.road.1', 'bridge.rail.0', 'bridge.rail.1');
     const cars = ['bus', 'van', 'coach', 'kestrel', 'falcon', 'swift', 'wagon.passengers', 'wagon.mail', 'wagon.food', 'wagon.planks'];
     for (const c of ['coal', 'grain', 'wood', 'food', 'planks', 'none']) cars.push(`truck.${c}`);
@@ -59,11 +60,12 @@ describe('picture atlas', () => {
 
 describe('vehicle movement', () => {
   const W = 8;
-  const flat = new Uint8Array(W * W);
+  const heights0 = new Uint8Array(W * W);
+  const flat = { layer: new Uint8Array(W * W), width: W, heights: heights0 };
 
   it('runs straight and passes through tile centres', () => {
     const chain = [12, 11, 10];
-    const p = pointOnChain(chain, 0.75, W, flat);
+    const p = pointOnChain(chain, 0.75, flat);
     expect(p.x).toBeCloseTo(3.75, 6);
     expect(p.y).toBeCloseTo(1.5, 6);
     expect(p.dx).toBeGreaterThan(0);
@@ -72,31 +74,37 @@ describe('vehicle movement', () => {
   it('follows bends without jumps and turns a quarter circle', () => {
     // East along row 1, then south along column 4, then west along row 3.
     const chain = [27, 28, 20, 12, 11, 10];
-    let last = pointOnChain(chain, chain.length - 1, W, flat);
+    let last = pointOnChain(chain, chain.length - 1, flat);
     for (let d = chain.length - 1; d >= 0; d -= 0.02) {
-      const p = pointOnChain(chain, d, W, flat);
+      const p = pointOnChain(chain, d, flat);
       expect(Math.hypot(p.x - last.x, p.y - last.y)).toBeLessThan(0.03);
       expect(Math.hypot(p.dx, p.dy)).toBeCloseTo(1, 5);
       last = p;
     }
-    const middle = pointOnChain(chain, 3, W, flat);
+    const middle = pointOnChain(chain, 3, flat);
     expect(middle.dx).toBeCloseTo(middle.dy, 6); // halfway round the bend
   });
 
   it('climbs gradually', () => {
     const heights = new Uint8Array(W * W);
     heights[11] = 2;
-    expect(pointOnChain([11, 10], 0.25, W, heights).h).toBeCloseTo(1.5, 6);
+    expect(pointOnChain([11, 10], 0.25, { ...flat, heights }).h).toBeCloseTo(1.5, 6);
   });
 
   it('keeps every car of a train of any length moving evenly, also when it turns back', () => {
-    for (let wagons = 1; wagons <= 11; wagons++) {
+    for (let wagons = 1; wagons <= 11; wagons++) for (const diagonal of [false, true]) {
       const w = new World(flatMap(40, 40));
       w.finance.money = 1e7;
       // A line with a bend and a platform at each end.
-      w.buildRail([...row(w.map, 5, 1, 25), ...col(w.map, 25, 6, 30)]);
+      const line = [...row(w.map, 5, 1, 25), ...col(w.map, 25, 6, 30)];
+      if (diagonal) {
+        line.length = 14;
+        for (let k = 1; k <= 10; k++) line.push((5 + k - 1) * 40 + 14 + k, (5 + k) * 40 + 14 + k);
+        line.push(...col(w.map, 24, 16, 30));
+      }
+      expect(w.buildRail(line).ok).toBe(true);
       w.placeStation(row(w.map, 5, 1, 6));
-      w.placeStation(col(w.map, 25, 25, 30));
+      w.placeStation(col(w.map, diagonal ? 24 : 25, 25, 30));
       expect(w.placeDepot(6 * 40 + 12, 'rail').ok).toBe(true);
       const depot = [...w.depots.values()][0]!;
       const train = w.buyTrain(depot.id, 'coal', wagons)!;
@@ -106,7 +114,7 @@ describe('vehicle movement', () => {
         w.step();
         train.reliability = 1;
         train.brokenTicks = 0;
-        const now = Array.from({ length: wagons + 1 }, (_, k) => carPlace(train, k, 40, w.map.heights));
+        const now = Array.from({ length: wagons + 1 }, (_, k) => carPlace(train, k, { layer: w.rails, width: 40, heights: w.map.heights }));
         if (train.arrivals > 0) {
           for (let k = 0; k <= wagons; k++) {
             // Turning back swaps the locomotive to the other end.

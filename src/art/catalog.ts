@@ -76,6 +76,11 @@ export function catalog(): Entry[] {
     out.push({ name: `street.${bits}`, solids: floor(road(bits, true)), ground: true });
     out.push({ name: `rail.${bits}`, solids: floor(rail(bits, false)), ground: true });
   }
+  for (const bits of [3, 6, 9, 12]) {
+    out.push({ name: `road.d${bits}`, solids: floor(road(bits, false, true)), ground: true });
+    out.push({ name: `street.d${bits}`, solids: floor(road(bits, true, true)), ground: true });
+    out.push({ name: `rail.d${bits}`, solids: floor(rail(bits, false, true)), ground: true });
+  }
   for (const bits of [5, 10]) out.push({ name: `cross.${bits}`, solids: floor(rail(bits, true)), ground: true });
   // Steps in the terrain, hanging down from the front edges of a tile.
   for (const soil of ['earth', 'stone', 'sand', 'sea'] as Soil[]) {

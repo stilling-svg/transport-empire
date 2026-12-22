@@ -25,3 +25,67 @@ export function extendPath(path: number[], target: number, width: number): void 
     last = next;
   }
 }
+
+/**
+ * How far (in tiles) a tidied path may stray from where the finger went. Slanted
+ * drags get more room; along the grid a one-tile side step is meant as such
+ * (a passing loop, for example).
+ */
+const TOLERANCE = 0.9;
+const SLANTED_TOLERANCE = 1.5;
+
+/**
+ * Tidier versions of a drag, best first and the drag itself last: a finger that
+ * moves at an angle gives a clean diagonal plus a straight piece instead of
+ * random steps. The game uses the first one that can be built.
+ */
+export function tidyPaths(raw: readonly number[], width: number): number[][] {
+  const paths = [raw.slice()];
+  if (raw.length < 3) return paths;
+  const points = raw.map((i) => [i % width, Math.floor(i / width)] as const);
+  const corners = [0, ...bends(points, 0, points.length - 1), points.length - 1];
+  for (const straightFirst of [true, false]) {
+    const out = [raw[0]!];
+    for (let k = 1; k < corners.length; k++) out.push(...leg(points[corners[k - 1]!]!, points[corners[k]!]!, straightFirst, width));
+    if (new Set(out).size === out.length) paths.unshift(out);
+  }
+  return paths;
+}
+
+/** Where the drag really turns (Douglas–Peucker). */
+function bends(points: ReadonlyArray<readonly [number, number]>, from: number, to: number): number[] {
+  const [ax, ay] = points[from]!;
+  const [bx, by] = points[to]!;
+  const length = Math.hypot(bx - ax, by - ay) || 1;
+  const slope = Math.min(Math.abs(bx - ax), Math.abs(by - ay)) / Math.max(Math.abs(bx - ax), Math.abs(by - ay), 1);
+  let worst = slope > 0.4 ? SLANTED_TOLERANCE : TOLERANCE;
+  let at = -1;
+  for (let k = from + 1; k < to; k++) {
+    const [x, y] = points[k]!;
+    const off = Math.abs((x - ax) * (by - ay) - (y - ay) * (bx - ax)) / length;
+    if (off > worst) [worst, at] = [off, k];
+  }
+  return at < 0 ? [] : [...bends(points, from, at), at, ...bends(points, at, to)];
+}
+
+/** Tiles from a (not included) to b: one straight and one diagonal piece. */
+function leg(a: readonly [number, number], b: readonly [number, number], straightFirst: boolean, width: number): number[] {
+  let [x, y] = a;
+  const [dx, dy] = [b[0] - x, b[1] - y];
+  const long = Math.abs(dx) >= Math.abs(dy);
+  const diagonal = Math.min(Math.abs(dx), Math.abs(dy));
+  const straight = Math.max(Math.abs(dx), Math.abs(dy)) - diagonal;
+  const out: number[] = [];
+  const go = (alongX: boolean): void => {
+    if (alongX) x += Math.sign(dx);
+    else y += Math.sign(dy);
+    out.push(y * width + x);
+  };
+  if (straightFirst) for (let k = 0; k < straight; k++) go(long);
+  for (let k = 0; k < diagonal; k++) {
+    go(!long);
+    go(long);
+  }
+  if (!straightFirst) for (let k = 0; k < straight; k++) go(long);
+  return out;
+}

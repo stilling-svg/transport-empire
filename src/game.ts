@@ -32,7 +32,7 @@ import { MODELS, stopKindFor, type RoadModelId } from './sim/vehicles.ts';
 import { LOCOS, LOCO_IDS, MAX_WAGONS, WAGONS, trainCapacity, trainLength, trainPrice, wagonTypeFor } from './sim/trains.ts';
 import type { ActionResult } from './sim/world.ts';
 import { World } from './sim/world.ts';
-import { extendPath } from './ui/dragPath.ts';
+import { extendPath, tidyPaths } from './ui/dragPath.ts';
 import { Hud, formatDate, formatMoney } from './ui/hud.ts';
 import { Panel } from './ui/panel.ts';
 import { writeSettings } from './ui/settingsUrl.ts';
@@ -466,8 +466,8 @@ export class Game {
       up: () => {
         const tool = this.toolbar.current;
         let result: ActionResult | null = null;
-        if (tool === 'road') result = this.world.buildRoad(this.dragPath);
-        else if (tool === 'rail') result = this.world.buildRail(this.dragPath);
+        if (tool === 'road') result = this.world.buildRoad(this.lineToBuild(tool));
+        else if (tool === 'rail') result = this.world.buildRail(this.lineToBuild(tool));
         else if (tool === 'station') result = this.world.placeStation(this.dragPath);
         else if (tool === 'raildepot' && this.tapTile >= 0) result = this.world.placeDepot(this.tapTile, 'rail');
         else if (tool === 'demolish' && this.dragPath.length > 0) result = this.world.demolish(this.dragPath);
@@ -490,10 +490,17 @@ export class Game {
     };
   }
 
+  /** The drag as a tidy line with diagonals where that can be built, else exactly as drawn. */
+  private lineToBuild(tool: 'road' | 'rail'): number[] {
+    const lines = tidyPaths(this.dragPath, this.world.map.width);
+    return lines.find((p) => (tool === 'road' ? this.world.planRoad(p) : this.world.planRail(p)).ok) ?? this.dragPath;
+  }
+
   private previewDrag(): void {
     const tool = this.toolbar.current;
     if (tool === 'road' || tool === 'rail') {
-      const plan = tool === 'road' ? this.world.planRoad(this.dragPath) : this.world.planRail(this.dragPath);
+      const path = this.lineToBuild(tool);
+      const plan = tool === 'road' ? this.world.planRoad(path) : this.world.planRail(path);
       const what = tool === 'road' ? 'Road' : 'Track';
       this.overlay.showPlan(this.world, plan);
       const bridges = plan.tiles.filter((t) => t.bridge).length;
@@ -501,7 +508,7 @@ export class Game {
       else if (plan.ok) {
         const extra = bridges > 0 ? ` · ${bridges} bridge tile${bridges > 1 ? 's' : ''}` : '';
         this.toolbar.showHint(
-          `${what} · ${this.dragPath.length} tiles${extra} · ${formatMoney(plan.cost)}`,
+          `${what} · ${path.length} tiles${extra} · ${formatMoney(plan.cost)}`,
           'ok',
         );
       } else this.toolbar.showHint(plan.reason ?? 'Cannot build here', 'error');
