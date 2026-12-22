@@ -32,6 +32,7 @@ import { MODELS, stopKindFor, type RoadModelId } from './sim/vehicles.ts';
 import { LOCOS, LOCO_IDS, MAX_WAGONS, WAGONS, trainCapacity, trainLength, trainPrice, wagonTypeFor } from './sim/trains.ts';
 import type { ActionResult } from './sim/world.ts';
 import { World } from './sim/world.ts';
+import { Life } from './render/life.ts';
 import { extendPath, tidyPaths } from './ui/dragPath.ts';
 import { Hud, formatDate, formatMoney } from './ui/hud.ts';
 import { Panel } from './ui/panel.ts';
@@ -111,6 +112,7 @@ export class Game {
   private seenNews = 0;
   private unreadNews = 0;
   private frameCount = 0;
+  private readonly life = new Life();
   private readonly app: Application;
   /** Which of the four sides the map is viewed from. */
   rotation: Rotation = 0;
@@ -118,7 +120,7 @@ export class Game {
   constructor(app: Application, hud: HTMLElement, toolbar: HTMLElement, panel: HTMLElement) {
     this.app = app;
     app.stage.addChild(this.renderer.root);
-    this.renderer.overlayLayer.addChild(this.vehicles.layer, this.overlay.gfx);
+    this.renderer.overlayLayer.addChild(this.vehicles.layer, this.life.layer, this.overlay.gfx);
 
     this.camera = new Camera(this.renderer.root, app.canvas, () => (this.needsRender = true));
     this.camera.tool = this.pointerTool();
@@ -339,7 +341,7 @@ export class Game {
   // Game loop
 
   private frame = (now: number): void => {
-    const dt = Math.min(now - this.lastFrame, 250);
+    const dt = Math.max(0, Math.min(now - this.lastFrame, 250));
     this.lastFrame = now;
     if (this.world) {
       if (this.speed > 0) {
@@ -353,8 +355,18 @@ export class Game {
       }
       if (this.renderer.refreshDirty()) this.needsRender = true;
       const view = this.camera.viewRect();
-      this.renderer.update(view, this.camera.currentZoom);
-      const busesVisible = this.vehicles.update(this.world, this.renderer, view);
+      const zoom = this.camera.currentZoom;
+      // Decoration moves a little faster at high speed and stands still when paused.
+      const lifeTime = Math.min(dt / 1000, 0.1) * Math.sqrt(this.speed);
+      const water = this.life.waterFrame;
+      const extras = this.life.update(this.world, this.renderer, view, zoom, lifeTime, this.vehicles.obstacles);
+      if (this.life.waterFrame !== water) this.needsRender = true;
+      this.renderer.waterFrame = this.life.waterFrame;
+      this.renderer.update(view, zoom);
+      const busesVisible = this.vehicles.update(this.world, this.renderer, view, extras, this.life.enabled) || extras.length > 0;
+      this.life.drawSmoke(this.renderer, view, zoom, lifeTime, this.vehicles.funnels);
+      // Smoke alone does not need every frame.
+      if (this.life.enabled && this.speed > 0 && this.frameCount % 4 === 0) this.needsRender = true;
       this.hud.setStatus(this.world.day, this.world.money);
       this.hud.setGoal(this.goalBadge());
       if (this.tutorialActive && this.frameCount % 15 === 0) this.checkTutorial();
@@ -398,6 +410,7 @@ export class Game {
 
     this.rotation = (((this.rotation + dir) % 4) + 4) % 4 as Rotation;
     this.renderer.setWorld(this.world, this.rotation);
+    this.life.turned();
     this.overlay.view = this.renderer.view;
     this.overlay.clear();
     this.dragPath = [];
@@ -1191,6 +1204,14 @@ export class Game {
         { label: '🏆 Subsidies', onClick: () => this.showSubsidies() },
         { label: '📰 News', onClick: () => this.showNews() },
         { label: '🎯 Goal', onClick: () => this.showGoal() },
+        {
+          label: `✨ Animations: ${this.life.enabled ? 'on' : 'off'}`,
+          onClick: () => {
+            this.life.enabled = !this.life.enabled;
+            this.needsRender = true;
+            this.showMenu();
+          },
+        },
         { label: '🔗 Copy map link', onClick: () => void this.copyLink() },
         { label: '＋ New game…', onClick: () => this.openSetup() },
         { label: '🏠 Main menu', onClick: () => this.toMainMenu() },

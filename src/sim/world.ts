@@ -91,6 +91,8 @@ export class World {
   brokeMonths = 0;
   /** Results the UI has not shown yet (oldest first). */
   readonly gameEvents: GameEvent[] = [];
+  /** Recent payments, for showing on the map; not part of the game's state. */
+  readonly deliveries: Array<{ tile: number; amount: number; tick: number }> = [];
   readonly industryStats: IndustryStats[];
   readonly townCarry: Array<{ passengers: number; mail: number }>;
   readonly townStats: TownStats[];

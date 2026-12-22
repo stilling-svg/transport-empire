@@ -150,7 +150,7 @@ Byer bygger nye huse og veje automatisk. De river aldrig spillerens anlæg ned.
 | Anlæg | Pris pr. felt (på græs) | Note |
 | --- | --- | --- |
 | Vej | $100 | Byernes egne veje må bruges gratis |
-| Jernbane | $200 | Lige stykker og 90°-sving (diagonaler kommer efter v1.0) |
+| Jernbane | $200 | Lige stykker, sving og skrå stykker |
 | Bro (vej/bane) | $1.000 | Spænder over vand eller dale, maks. 10 felter |
 | Busstoppested / læsseplads | $800 | Opland 3 felter; på lige vej eller for enden af en vej |
 | Banegård | $1.500 pr. perronfelt | Opland 4 felter, 2–6 felter på lige spor; tager alle varer |
@@ -158,6 +158,12 @@ Byer bygger nye huse og veje automatisk. De river aldrig spillerens anlæg ned.
 
 **Opland:** En station kan kun hente fra og levere til industrier og huse
 inden for sit opland.
+
+**Skrå veje og spor:** trækkes fingeren skråt, bliver vejen eller sporet en lige,
+skrå linje. Prisen pr. felt er den samme som ellers, men linjen er kortere end at
+køre rundt om hjørnerne (0,71 felt pr. felt), så køretøjerne kommer hurtigere
+frem. Stop, perroner, broer og overkørsler skal ligge på lige stykker. Teknisk er
+en skrå linje en trappe af sving på det almindelige grid.
 
 **To slags vejstop:** busstoppesteder tager passagerer og post (busser og
 postvogne); læssepladser tager gods (lastbiler). Gods har ingen bestemt
@@ -367,6 +373,14 @@ eller starte et rigtigt spil. Det tager omkring 5 minutter.
   ligger på centrum. Byer over 500 indbyggere har en kirke.
 - Køretøjer viser deres last, følger svingene og kører bag huse, træer og bakker.
 - Spillerens selskabsfarve bruges på køretøjer og stationer.
+- **Levende verden (kun pynt, påvirker aldrig spillet):** bølger på vandet, røg fra
+  damptog, fabrikker og huse, private biler og fodgængere i byerne (flest i store
+  byer) og bomme, der går ned, når et tog kommer. Bybiler holder tilbage for
+  spillerens køretøjer og sinker dem ikke.
+- **Læsning og losning:** vognene tømmes og fyldes én ad gangen, mens varer og
+  passagerer flyttes mellem vogn og perron. Ventende varer og passagerer kan ses
+  ved stoppene. Betalingen svæver op, når varerne er losset.
+- Alt dette står stille på pause og kan slås fra i ☰ (✨ Animations).
 - **Lyd (senere):** rolig musik og korte effekter ved levering, byggeri og togfløjt.
 
 ## 11. Åbne spørgsmål (besvares senere)

@@ -1,6 +1,6 @@
 /** Ground surfaces: terrain texture, roads, track, water and cliff faces. */
 import * as C from './colors.ts';
-import { PERIOD, type Kind, type Soil } from './kinds.ts';
+import { PERIOD, WATER_FRAMES, type Kind, type Soil } from './kinds.ts';
 import { hash } from './models.ts';
 import { UNIT, type Material, type Ramp, type Texel } from './raster.ts';
 
@@ -19,7 +19,7 @@ function smooth(x: number, y: number, size: number, cells: number, s: number): n
   return (at(xi, yi) * (1 - a) + at(xi + 1, yi) * a) * (1 - b) + (at(xi, yi + 1) * (1 - a) + at(xi + 1, yi + 1) * a) * b;
 }
 
-function terrain(kind: Kind, u: number, v: number): Texel {
+function terrain(kind: Kind, u: number, v: number, time = 0): Texel {
   const tiles = PERIOD[kind];
   const size = tiles * UNIT;
   const gu = mod(Math.floor(u), size) >> 1;
@@ -46,7 +46,7 @@ function terrain(kind: Kind, u: number, v: number): Texel {
       return [C.SAND, -1 + patch * 1.3 + (ripple > 0.86 ? -0.7 : 0) + (fine > 0.97 ? -1 : 0)];
     }
     case 'water': {
-      const wave = Math.sin(((u + v) / size) * Math.PI * 2 * tiles + Math.sin(((u - v) / size) * Math.PI * 4) * 2.2 + patch * 5);
+      const wave = Math.sin(((u + v) / size) * Math.PI * 2 * tiles + Math.sin(((u - v) / size) * Math.PI * 4) * 2.2 + patch * 5 - time * Math.PI * 2);
       return [C.WATER, -1.75 + patch * 0.45 + (wave > 0.95 && hash(gu >> 2, gv >> 2, 4) > 0.62 ? 2 : 0)];
     }
     case 'paving':
@@ -58,6 +58,9 @@ function terrain(kind: Kind, u: number, v: number): Texel {
 
 /** Texture of land tile (i, j) within the repeating pattern. */
 export const land = (kind: Kind, i: number, j: number): Material => (a, b) => terrain(kind, i * UNIT + a, j * UNIT + b);
+
+/** Water tile (i, j) at one moment of the moving waves. */
+export const waves = (i: number, j: number, k: number): Material => (a, b) => terrain('water', i * UNIT + a, j * UNIT + b, k / WATER_FRAMES);
 
 /** Direction bits as in the simulation: 1 = -v, 2 = +u, 4 = +v, 8 = -u. */
 const ENDS: Record<number, [number, number]> = { 1: [16, 0], 2: [32, 16], 4: [16, 32], 8: [0, 16] };
@@ -96,7 +99,7 @@ export const road = (bits: number, town: boolean, diagonal = false): Material =>
   const { d, s } = line(bits, a, b, diagonal);
   const straight = diagonal || bits === 5 || bits === 10;
   if (d < 7.2) {
-    if (straight && d < 0.7 && mod(s, 8) < 4) return [C.PAVING, 0.8];
+    if (straight && d < (diagonal ? 1.1 : 0.7) && mod(s, 8) < 4) return [C.PAVING, 0.8];
     if (d > 6.2) return [C.ASPHALT, -1.6];
     return [C.ASPHALT, -1 + (hash(Math.floor(a / 2), Math.floor(b / 2), bits) - 0.5) * 0.7];
   }

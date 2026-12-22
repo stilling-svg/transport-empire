@@ -75,6 +75,7 @@ for (const e of catalog()) {
     const s = renderShadow(items, x0, y0, wide, y1 - y0);
     for (let i = 0; i < s.data.length; i += 4) if (img.data[i + 3] === 0) img.data.set(s.data.subarray(i, i + 4), i);
   }
+  if (e.alpha !== undefined) for (let i = 3; i < img.data.length; i += 4) img.data[i] = img.data[i]! * e.alpha;
   keep(trim(e.name, img, x0 - pad, y0 - pad));
 }
 

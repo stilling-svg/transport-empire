@@ -215,6 +215,8 @@ export function unloadAndLoad(world: World, v: Vehicle, stop: Stop): number {
     paid = Math.round(deliveryPayment(v.cargo, v.load, distance, days) * world.modifiers.payment * world.rules.payment * bonus);
     world.finance.earn(paid);
     v.profitThisYear += paid;
+    world.deliveries.push({ tile: v.tile, amount: paid, tick: world.tick });
+    if (world.deliveries.length > 50) world.deliveries.shift();
     // Processing industries in the catchment receive the delivered input.
     const factory = stop.industries.find(
       (id) => !isClosed(world, id) && industryInfo(world.map.industries[id]!.type).accepts.includes(v.cargo),

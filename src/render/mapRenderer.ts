@@ -5,13 +5,14 @@
  * that is built once and rebuilt only when a tile in it changes (roads, stops,
  * depots, houses). Chunks outside the screen are hidden.
  */
-import { Container, Text, type Mesh } from 'pixi.js';
+import { Container, Text, type Mesh, type MeshGeometry } from 'pixi.js';
+import { CHIMNEYS } from '../art/kinds.ts';
 import industries from '../data/industries.json' with { type: 'json' };
 import type { IndustryType } from '../mapgen/types.ts';
 import type { World } from '../sim/world.ts';
 import { frame, type Frame } from './atlas.ts';
 import { CHUNK, HEIGHT_STEP, TILE_H, TILE_W, tileCenter, tileTop } from './iso.ts';
-import { QuadList, meshFrom } from './quads.ts';
+import { QuadList, meshFrom, repaint } from './quads.ts';
 import { groundPieces, tileAt, tileObject, type TileObject } from './tilePictures.ts';
 import { MapView, type Rotation } from './view.ts';
 
@@ -24,6 +25,17 @@ interface Chunk {
   minY: number;
   maxX: number;
   maxY: number;
+  /** Rectangles showing water, and which water picture they started with. */
+  water: Array<{ quad: number; at: string }>;
+  waterFrame: number;
+  chimneys: Chimney[];
+}
+
+/** Where smoke comes out, in world pixels. */
+export interface Chimney {
+  x: number;
+  y: number;
+  size: number;
 }
 
 export interface ViewRect {
@@ -42,6 +54,28 @@ export interface Clip {
   y0: number;
   x1: number;
   y1: number;
+}
+
+const STILL_WATER = 'land.water.';
+const waterPicture = (at: string, k: number): string => (k === 0 ? STILL_WATER + at : `water.${k}.${at}`);
+
+/** The chimneys of a building drawn at (px, py). About a third of the cottages have a fire going. */
+function chimneysOf(o: TileObject, px: number, py: number, u: number, v: number): Chimney[] {
+  const parts = o.name.split('.');
+  let kind = parts[0]!;
+  if (kind === 'cottage') {
+    if ((u * 7 + v * 13) % 3 !== 0) return [];
+    kind = Number(parts[1]) % 2 === 0 ? 'cottage_u' : 'cottage_v';
+  }
+  const c = CHIMNEYS[kind];
+  if (!c) return [];
+  const turn = Number(parts.at(-1));
+  return c.at.map(([a, b, z]) => {
+    // The same quarter turns as the picture.
+    let [p, q] = [a - c.centre, b - c.centre];
+    for (let k = 0; k < turn; k++) [p, q] = [-q, p];
+    return { x: px + (p - q) / 2, y: py + (p + q + 2 * c.centre) / 4 - z / 2, size: c.size };
+  });
 }
 
 function destroyMesh(m: Mesh): void {
@@ -64,6 +98,10 @@ export class MapRenderer {
   /** What stands on each view tile, for hiding vehicles behind it. */
   private objects: Array<TileObject | null> = [];
 
+  private crossingTiles: number[] | null = null;
+  /** The moment of the moving water being shown (0–7). */
+  waterFrame = 0;
+
   /** World-space bounding box of the whole map. */
   bounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
 
@@ -77,8 +115,25 @@ export class MapRenderer {
     return this.mapView;
   }
 
+  /** Smoking chimneys on the visible part of the map. */
+  *chimneys(): Generator<Chimney> {
+    for (const c of this.chunks) if (c.gfx.visible) yield* c.chimneys;
+  }
+
+  /** All level crossings. */
+  crossings(): readonly number[] {
+    const world = this.world;
+    if (!world) return [];
+    if (!this.crossingTiles) {
+      this.crossingTiles = [];
+      for (let i = 0; i < world.rails.length; i++) if (world.rails[i] !== 0 && world.roads[i] !== 0) this.crossingTiles.push(i);
+    }
+    return this.crossingTiles;
+  }
+
   setWorld(world: World, rotation: Rotation = 0): void {
     this.clear();
+    this.crossingTiles = null;
     this.world = world;
     const { map } = world;
     this.mapView = new MapView(map.width, map.height, rotation);
@@ -107,6 +162,7 @@ export class MapRenderer {
     const world = this.world;
     if (!world || world.dirty.size === 0) return false;
     const { width } = world.map;
+    this.crossingTiles = null;
     const keys = new Set<number>();
     for (const i of world.dirty) {
       const x = i % width;
@@ -141,6 +197,7 @@ export class MapRenderer {
         c.minX <= view.x + view.width + pad &&
         c.maxY >= view.y - pad &&
         c.minY <= view.y + view.height + pad;
+      if (c.gfx.visible && c.waterFrame !== this.waterFrame && c.water.length > 0) this.moveWater(c);
     }
     const s = 1 / zoom;
     for (const t of this.townLabels) t.scale.set(s);
@@ -149,6 +206,14 @@ export class MapRenderer {
       t.visible = showIndustries;
       t.scale.set(s);
     }
+  }
+
+  /** Swaps the water pictures in a chunk; nothing else in it changes. */
+  private moveWater(c: Chunk): void {
+    c.waterFrame = this.waterFrame;
+    const g = c.gfx.geometry as MeshGeometry;
+    for (const w of c.water) repaint(g.uvs, w.quad, frame(waterPicture(w.at, c.waterFrame))!);
+    g.getBuffer('aUV').update();
   }
 
   /** Rebuilds town and industry names (after an industry opens or closes). */
@@ -181,6 +246,8 @@ export class MapRenderer {
     let maxX = -Infinity;
     let maxY = -Infinity;
     const q = new QuadList();
+    const water: Chunk['water'] = [];
+    const chimneys: Chimney[] = [];
 
     const diagonal = (s: number, visit: (u: number, v: number) => void): void => {
       for (let u = Math.max(x0, s - (y1 - 1)); u <= Math.min(x1 - 1, s - y0); u++) visit(u, s - u);
@@ -189,7 +256,7 @@ export class MapRenderer {
       const i = tileAt(view, u, v);
       return i < 0 ? 0 : map.heights[i]!;
     };
-    const ground = (u: number, v: number): void => this.addGround(q, world, u, v);
+    const ground = (u: number, v: number): void => this.addGround(q, world, u, v, undefined, water);
     // A tile that stands higher than those behind it hides what is there.
     const hill = (u: number, v: number): void => {
       if (height(u, v) > Math.min(height(u - 1, v), height(u, v - 1))) ground(u, v);
@@ -217,20 +284,25 @@ export class MapRenderer {
         if (!o) return;
         const { px, py } = tileTop(u, v, height(u, v));
         q.add(frame(o.name)!, px, py - TILE_H * -o.back - o.lift * HEIGHT_STEP);
+        chimneys.push(...chimneysOf(o, px, py - TILE_H * -o.back - o.lift * HEIGHT_STEP, u, v));
       });
       diagonal(s + 1, hill);
     }
     const gfx = meshFrom(q);
     // Shadows fall to the right, so of two chunks side by side the left one goes on top.
     gfx.zIndex = cx + cy - (cx - cy) * 0.001;
-    return { gfx, cx, cy, minX, minY, maxX, maxY };
+    return { gfx, cx, cy, minX, minY, maxX, maxY, water, waterFrame: 0, chimneys };
   }
 
-  private addGround(q: QuadList, world: World, u: number, v: number, clip?: Clip): void {
+  private addGround(q: QuadList, world: World, u: number, v: number, clip?: Clip, water?: Chunk['water']): void {
     const i = tileAt(this.mapView, u, v);
     if (i < 0) return;
     const { px, py } = tileTop(u, v, world.map.heights[i]!);
-    for (const [name, down] of groundPieces(world, this.mapView, u, v)) q.add(frame(name)!, px, py + down * HEIGHT_STEP, clip);
+    for (const [name, down] of groundPieces(world, this.mapView, u, v)) {
+      const at = name.startsWith(STILL_WATER) ? name.slice(STILL_WATER.length) : '';
+      if (at) water?.push({ quad: q.count, at });
+      q.add(frame(at && !water ? waterPicture(at, this.waterFrame) : name)!, px, py + down * HEIGHT_STEP, clip);
+    }
   }
 
   /**

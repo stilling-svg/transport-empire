@@ -1,0 +1,292 @@
+/**
+ * Everything that moves without mattering to the game: smoke, town traffic,
+ * people, crossing gates, waiting cargo and amounts at deliveries. It only
+ * reads the simulation. Time stands still while the game is paused.
+ */
+import { Container, Text } from 'pixi.js';
+import { GATE_FRAMES, ITEMS, PEOPLE, PUFFS, WATER_FRAMES } from '../art/kinds.ts';
+import vehicleData from '../data/vehicles.json' with { type: 'json' };
+import { TICKS_PER_DAY } from '../sim/constants.ts';
+import { crossingClosed } from '../sim/trains.ts';
+import type { World } from '../sim/world.ts';
+import { frame } from './atlas.ts';
+import { HEIGHT_STEP, TILE_H, TILE_W, tileHash, tileTop } from './iso.ts';
+import type { MapRenderer, ViewRect } from './mapRenderer.ts';
+import { LiveMesh, QuadList } from './quads.ts';
+import { TownLife, type Obstacle } from './townLife.ts';
+
+/** A picture drawn among the vehicles: `u`, `v`, `h` decide what hides it. */
+export interface Sprite {
+  picture: string;
+  x: number;
+  y: number;
+  u: number;
+  v: number;
+  h: number;
+}
+
+interface Puff {
+  x: number;
+  y: number;
+  age: number;
+}
+
+interface Amount {
+  text: Text;
+  x: number;
+  y: number;
+  age: number;
+}
+
+/** Below this zoom people and cars are too small to see. */
+const CLOSE = 0.7;
+const PUFF_LIFE = 1.6;
+const AMOUNT_LIFE = 1.8;
+const MAX_AMOUNTS = 12;
+const WATER_STEPS_PER_SECOND = 4;
+/** Game time from arrival until the cargo is off and the payment shows. */
+const PAY_TICKS = (vehicleData.loadingDays * TICKS_PER_DAY) / 2;
+const KEY = 'transport-empire-animations';
+
+function readSetting(): boolean {
+  try {
+    return localStorage.getItem(KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+export class Life {
+  /** Smoke and amounts, above everything on the map. */
+  readonly layer = new Container();
+  private readonly smoke = new LiveMesh();
+  private readonly quads = new QuadList();
+  private readonly amounts: Amount[] = [];
+  private readonly spare: Text[] = [];
+  private puffs: Puff[] = [];
+  private towns = new Map<number, TownLife>();
+  private gates = new Map<number, number>();
+  private world: World | null = null;
+  private time = 0;
+  private sincePuff = 0;
+  private on = readSetting();
+
+  constructor() {
+    this.layer.addChild(this.smoke.mesh);
+  }
+
+  get enabled(): boolean {
+    return this.on;
+  }
+
+  set enabled(on: boolean) {
+    this.on = on;
+    try {
+      localStorage.setItem(KEY, on ? 'on' : 'off');
+    } catch {
+      // Private browsing: the choice lasts until the page is closed.
+    }
+    this.reset();
+  }
+
+  private reset(): void {
+    this.towns.clear();
+    this.puffs = [];
+    this.gates.clear();
+    for (const a of this.amounts.splice(0)) this.retire(a);
+    this.quads.clear();
+    this.smoke.set(this.quads);
+  }
+
+  /** Forgets positions on screen after the map has been turned. */
+  turned(): void {
+    this.puffs = [];
+    for (const a of this.amounts.splice(0)) this.retire(a);
+  }
+
+  /** The picture of the moving water to show. */
+  get waterFrame(): number {
+    return this.on ? Math.floor(this.time * WATER_STEPS_PER_SECOND) % WATER_FRAMES : 0;
+  }
+
+  /**
+   * Moves everything `dt` seconds on (0 while paused) and returns the pictures
+   * to draw among the vehicles. `obstacles` are the vehicles as last drawn.
+   */
+  update(world: World, map: MapRenderer, view: ViewRect, zoom: number, dt: number, obstacles: readonly Obstacle[]): Sprite[] {
+    if (world !== this.world) {
+      this.world = world;
+      this.reset();
+      world.deliveries.length = 0;
+    }
+    const out: Sprite[] = [];
+    this.time += dt;
+    this.addGates(world, map, view, dt, out);
+    if (!this.on) {
+      world.deliveries.length = 0;
+      return out;
+    }
+    if (zoom >= CLOSE) {
+      this.addTowns(world, map, view, dt, obstacles, out);
+      this.addWaiting(world, map, view, out);
+    }
+    this.payments(world, map, view, zoom, dt);
+    return out;
+  }
+
+  /** Draws the smoke; `funnels` are the chimneys of the steam engines on screen. */
+  drawSmoke(map: MapRenderer, view: ViewRect, zoom: number, dt: number, funnels: ReadonlyArray<{ x: number; y: number }>): void {
+    this.quads.clear();
+    if (this.on) {
+      this.sincePuff += dt;
+      if (this.sincePuff > 0.14) {
+        this.sincePuff = 0;
+        if (zoom >= 0.5) for (const f of funnels) this.puffs.push({ ...f, age: 0 });
+      }
+      for (const p of this.puffs) p.age += dt;
+      this.puffs = this.puffs.filter((p) => p.age < PUFF_LIFE);
+      for (const p of this.puffs) this.puff(p.x, p.y, p.age / PUFF_LIFE, 0.7);
+      for (const c of map.chimneys()) {
+        if (c.size < 0.7 ? zoom < CLOSE : zoom < 0.4) continue;
+        if (c.x < view.x - 30 || c.x > view.x + view.width || c.y < view.y || c.y > view.y + view.height + 40) continue;
+        const n = c.size < 0.7 ? 3 : 6;
+        for (let k = 0; k < n; k++) this.puff(c.x, c.y, (this.time / 3.4 + k / n + (c.x % 7) / 7 + 1) % 1, c.size);
+      }
+    }
+    this.smoke.set(this.quads);
+  }
+
+  private puff(x: number, y: number, age: number, size: number): void {
+    const f = frame(`puff.${Math.min(PUFFS - 1, Math.floor(age * PUFFS))}`)!;
+    this.quads.add(f, x + (age * 9 + age * age * 6) * size, y - age * 17 * size, undefined, 0.45 + size * 0.55);
+  }
+
+  private onScreen(view: ViewRect, x: number, y: number, margin = 24): boolean {
+    return x > view.x - margin && x < view.x + view.width + margin && y > view.y - margin && y < view.y + view.height + margin;
+  }
+
+  /** Gates close while a train is near; without animations they jump. */
+  private addGates(world: World, map: MapRenderer, view: ViewRect, dt: number, out: Sprite[]): void {
+    const { width, heights } = world.map;
+    for (const tile of map.crossings()) {
+      const { u, v } = map.view.toView(tile % width, Math.floor(tile / width));
+      const h = heights[tile]!;
+      const { px, py } = tileTop(u, v, h);
+      if (!this.onScreen(view, px, py, 40)) continue;
+      const want = crossingClosed(world, tile) ? 0 : 1;
+      const now = this.gates.get(tile) ?? want;
+      const open = this.on && dt > 0 ? now + Math.max(-dt * 2, Math.min(dt * 2, want - now)) : this.on ? now : want;
+      this.gates.set(tile, open);
+      const turn = map.view.maskToView(world.rails[tile]!) & 10 ? 0 : 1;
+      const k = Math.round(open * (GATE_FRAMES - 1));
+      // The first gate's post is in the back corner, the other one's in front.
+      for (const side of [0, 1] as const) {
+        const [a, b] = side === 0 ? [0.2, 0.2] : [0.8, 0.8];
+        // Turned a quarter, the two posts stay in the same corners but lie across the other way.
+        const [gu, gv] = turn === 0 ? [a, b] : [a, 1 - b];
+        out.push({ picture: `gate.${turn}.${side}.${k}`, x: px, y: py, u: u + gu, v: v + gv, h });
+      }
+    }
+  }
+
+  private addTowns(world: World, map: MapRenderer, view: ViewRect, dt: number, obstacles: readonly Obstacle[], out: Sprite[]): void {
+    const { map: land } = world;
+    for (const town of land.towns) {
+      const c = map.view.pointToView(town.x + 0.5, town.y + 0.5);
+      const x = (c.u - c.v) * (TILE_W / 2);
+      const y = (c.u + c.v) * (TILE_H / 2);
+      if (!this.onScreen(view, x, y, 260)) continue;
+      let life = this.towns.get(town.id);
+      if (!life) this.towns.set(town.id, (life = new TownLife(world, town.id)));
+      const near = obstacles.filter((o) => Math.abs(o.x - town.x) < 20 && Math.abs(o.y - town.y) < 20);
+      life.update(dt, near);
+      for (const w of life.walkers) {
+        const p = w.place;
+        const at = map.view.pointToView(p.x - p.dy * w.side, p.y + p.dx * w.side);
+        const sx = (at.u - at.v) * (TILE_W / 2);
+        const sy = (at.u + at.v) * (TILE_H / 2) - p.h * HEIGHT_STEP;
+        if (!this.onScreen(view, sx, sy)) continue;
+        const { du, dv } = map.view.stepToView(p.dx, p.dy);
+        // People bob a little as they walk.
+        const step = w.car ? 0 : Math.abs(Math.sin(w.progress * 40)) * 0.6;
+        out.push({ picture: w.car ? `${w.picture}.${headingOf(du, dv)}` : w.picture, x: sx, y: sy - step, u: at.u, v: at.v, h: p.h });
+      }
+    }
+  }
+
+  /** People and goods waiting at the stops: the more, the longer the row. */
+  private addWaiting(world: World, map: MapRenderer, view: ViewRect, out: Sprite[]): void {
+    const { width, heights } = world.map;
+    for (const stop of world.stops.values()) {
+      const tiles = stop.kind === 'rail' ? stop.tiles : [stop.tile];
+      let slot = 0;
+      for (const [cargo, amount] of Object.entries(stop.waiting)) {
+        const n = Math.min(tiles.length * 2 + 2, Math.ceil((amount ?? 0) / 12));
+        for (let k = 0; k < n && slot < tiles.length * 5; k++, slot++) {
+          const tile = tiles[slot % tiles.length]!;
+          const { u, v } = map.view.toView(tile % width, Math.floor(tile / width));
+          const alongU = (map.view.maskToView((stop.kind === 'rail' ? world.rails : world.roads)[tile]!) & 10) !== 0;
+          const along = 0.12 + ((Math.floor(slot / tiles.length) * 0.19 + (tileHash(tile, slot) % 10) / 100) % 0.8);
+          const edge = 0.19;
+          const [pu, pv] = alongU ? [u + along, v + edge] : [u + edge, v + 1 - along];
+          const h = heights[tile]!;
+          const x = (pu - pv) * (TILE_W / 2);
+          const y = (pu + pv) * (TILE_H / 2) - h * HEIGHT_STEP - (stop.kind === 'bus' ? 0.7 : 1.7);
+          if (!this.onScreen(view, x, y)) continue;
+          const picture = cargo === 'passengers' ? `person.${tileHash(slot, tile) % PEOPLE}` : (ITEMS as readonly string[]).includes(cargo) ? `item.${cargo}` : '';
+          // Just in front of the platform's own roof and house.
+          if (picture) out.push({ picture, x, y, u: alongU ? pu : u + 0.26, v: alongU ? v + 0.26 : pv, h });
+        }
+      }
+    }
+  }
+
+  private payments(world: World, map: MapRenderer, view: ViewRect, zoom: number, dt: number): void {
+    const { width, heights } = world.map;
+    while (world.deliveries.length > 0 && world.tick - world.deliveries[0]!.tick >= PAY_TICKS) {
+      const d = world.deliveries.shift()!;
+      const { u, v } = map.view.toView(d.tile % width, Math.floor(d.tile / width));
+      const { px, py } = tileTop(u, v, heights[d.tile]!);
+      if (zoom < 0.35 || !this.onScreen(view, px, py, 0)) continue;
+      const text = this.spare.pop() ?? newText();
+      text.text = `+$${d.amount.toLocaleString('en-US')}`;
+      text.visible = true;
+      this.layer.addChild(text);
+      if (this.amounts.length >= MAX_AMOUNTS) this.retire(this.amounts.shift()!);
+      this.amounts.push({ text, x: px, y: py - 10, age: 0 });
+    }
+    for (const a of this.amounts) {
+      a.age += dt;
+      a.text.scale.set(1 / zoom);
+      a.text.position.set(a.x, a.y - (a.age * 26) / zoom);
+      a.text.alpha = Math.min(1, (AMOUNT_LIFE - a.age) * 2);
+    }
+    while (this.amounts.length > 0 && this.amounts[0]!.age >= AMOUNT_LIFE) this.retire(this.amounts.shift()!);
+  }
+
+  private retire(a: Amount): void {
+    a.text.visible = false;
+    a.text.removeFromParent();
+    this.spare.push(a.text);
+  }
+}
+
+/** Which of the eight pictures shows something moving this way in the view. */
+export function headingOf(du: number, dv: number): number {
+  return (Math.round((Math.atan2(dv, du) / (Math.PI * 2)) * 8) + 8) % 8;
+}
+
+function newText(): Text {
+  const text = new Text({
+    text: '',
+    style: {
+      fontFamily: 'system-ui, -apple-system, sans-serif',
+      fontSize: 14,
+      fontWeight: '700',
+      fill: 0x9dff8a,
+      stroke: { color: 0x12301a, width: 3, join: 'round' },
+    },
+  });
+  text.anchor.set(0.5, 1);
+  return text;
+}

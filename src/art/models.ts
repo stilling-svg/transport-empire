@@ -451,13 +451,70 @@ export function bridge(rail: boolean): Solid[] {
 }
 /** Level crossing posts with the arms up, for track along u. */
 export function crossing(): Solid[] {
-  const arm = (u: number, v: number, s: number): Solid[] => [
-    ...box(u - 0.8, v - 0.8, 0, u + 0.8, v + 0.8, 8, plain(C.WHITE)),
-    ...box(u - 0.6, v - 0.6, 8, u + 0.6, v + 0.6, 21, (_a, b) => [mod(b, 4) < 2 ? C.COMPANY : C.WHITE, 1]),
-    ellipsoid(u, v + s, 7, 1.3, 1.3, plain(C.GLOW, 1)),
+  const post = (u: number, v: number): Solid[] => [
+    ...box(u - 1, v - 1, 0, u + 1, v + 1, 7, plain(C.WHITE)),
+    ellipsoid(u, v, 8.4, 1.3, 1.3, plain(C.GLOW, 1)),
   ];
-  return [...arm(7, 25, 1), ...arm(25, 7, 1)];
+  return [...post(6.6, 6.6), ...post(25.4, 25.4)];
 }
+/** The arm of one of the two gates; `open` runs from 0 (across the lane) to 1 (upright). */
+export function gate(side: 0 | 1, open: number): Solid[] {
+  const [u, dir] = side === 0 ? [6.6, 1] : [25.4, -1];
+  const angle = (open * Math.PI) / 2.1;
+  const out: Solid[] = [];
+  for (let k = 0; k < 14; k++) {
+    const a = u + dir * Math.cos(angle) * k * 0.8;
+    const z = 6.4 + Math.sin(angle) * k * 0.8;
+    out.push(...box(a - 0.5, u - 0.6, z - 0.5, a + 0.5, u + 0.6, z + 0.6, plain(k % 5 < 3 ? C.COMPANY : C.WHITE, 1)));
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Life: people, town traffic, cargo being carried and smoke
+
+const COATS: Ramp[] = [C.COMPANY, C.BLUEWALL, C.WHEAT, C.GREEN, C.WOOD, C.CREAM];
+/** A tiny person, standing on (16, 16). */
+export function person(k: number): Solid[] {
+  const coat = COATS[k % COATS.length]!;
+  return [
+    column(16, 16, 0, 2.4, 0.9, 0.9, plain(C.IRON, 1)),
+    column(16, 16, 2.4, 5.6, 1.5, 1, plain(coat, 1)),
+    ellipsoid(16, 16, 6.8, 1.1, 1.2, plain(C.SAND, 1)),
+    ...(k % 2 ? [column(16, 16, 7.4, 8.4, 1.3, 0.9, plain(k % 3 ? C.IRON : C.WOOD, 1))] : []),
+  ];
+}
+/** A small private car, driving along +u. */
+export function townCar(k: number): Solid[] {
+  const paint = [C.BLUEWALL, C.CREAM, C.COPPER, C.IRON][k % 4]!;
+  const cabin: Material = (a, b) => (b > 0.6 && b < 3 && a > 0.7 ? [C.GLASS, 1.4] : [paint, 0.3]);
+  return [
+    ...wheels(12.4, 19.6, 16, 2.1, 7.2, 1.4),
+    ...box(11, 13.8, 1.4, 21, 18.2, 4.2, { top: plain(paint, 0.7), v: plain(paint), u: (a, b) => (b > 1 && b < 2.4 && (a < 1.2 || a > 3.2) ? [C.GLOW, 2] : [paint, -0.6]) }),
+    ...box(11.8, 14, 4.2, 17.2, 18, 7.6, { top: plain(paint, 0.9), v: cabin, u: cabin }),
+  ];
+}
+/** One piece of cargo, standing on (16, 16). */
+export function item(kind: 'coal' | 'grain' | 'wood' | 'food' | 'planks' | 'mail'): Solid[] {
+  switch (kind) {
+    case 'coal':
+      return [ellipsoid(16, 16, 1, 2, 1.7, plain(C.COAL, 1))];
+    case 'grain':
+      return [ellipsoid(16, 16, 1.4, 1.8, 2.2, plain(C.WHEAT, 0.6))];
+    case 'wood':
+      return [logs(12.5, 19.5, 16, 1.3, 1.3)];
+    case 'food':
+      return box(14.2, 14.2, 0, 17.8, 17.8, 3.2, planks(C.WHEAT));
+    case 'planks':
+      return box(12.5, 14.8, 0, 19.5, 17.2, 1.6, plain(C.WHEAT, 0.8));
+    case 'mail':
+      return [ellipsoid(16, 16, 1.6, 1.9, 2.1, plain(C.CREAM, 0.4))];
+  }
+}
+export const puff = (k: number): Solid[] => [
+  ellipsoid(16, 16, 0, 2.6 + k * 1.1, 2.4 + k, plain(C.SMOKE, 0.6)),
+  ellipsoid(17.6 + k * 0.5, 15.4, 1 + k * 0.4, 1.8 + k * 0.7, 1.8 + k * 0.6, plain(C.SMOKE, 1)),
+];
 
 // ---------------------------------------------------------------------------
 // Plants and stones

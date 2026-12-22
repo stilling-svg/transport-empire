@@ -2,6 +2,11 @@
 import { Mesh, MeshGeometry } from 'pixi.js';
 import { atlasTexture, type Frame } from './atlas.ts';
 
+/** Shows another picture of the same size in rectangle `k`. */
+export function repaint(uvs: Float32Array, k: number, f: Frame): void {
+  uvs.set([f.u0, f.v0, f.u1, f.v0, f.u1, f.v1, f.u0, f.v1], k * 8);
+}
+
 export class QuadList {
   readonly positions: number[] = [];
   readonly uvs: number[] = [];
@@ -16,11 +21,11 @@ export class QuadList {
   }
 
   /** Adds a picture with its origin at (px, py), cut to `clip` when given. */
-  add(f: Frame, px: number, py: number, clip?: { x0: number; y0: number; x1: number; y1: number }): void {
-    let x0 = px + f.x;
-    let y0 = py + f.y;
-    let x1 = x0 + f.w;
-    let y1 = y0 + f.h;
+  add(f: Frame, px: number, py: number, clip?: { x0: number; y0: number; x1: number; y1: number }, scale = 1): void {
+    let x0 = px + f.x * scale;
+    let y0 = py + f.y * scale;
+    let x1 = x0 + f.w * scale;
+    let y1 = y0 + f.h * scale;
     let { u0, v0, u1, v1 } = f;
     if (clip) {
       const cx0 = Math.max(x0, clip.x0);

@@ -6,8 +6,8 @@
  * Names end in the view: `.0`-`.3` are quarter turns as seen on screen.
  */
 import * as C from './colors.ts';
-import { STEP, cliff, land, rail, road } from './ground.ts';
-import { CLUMPS, HEADINGS, HOUSES, PERIOD, type Kind, type Soil } from './kinds.ts';
+import { STEP, cliff, land, rail, road, waves } from './ground.ts';
+import { CLUMPS, GATE_FRAMES, HEADINGS, HOUSES, ITEMS, PEOPLE, PERIOD, PUFFS, TOWN_CARS, WATER_FRAMES, type Kind, type Soil } from './kinds.ts';
 import * as M from './models.ts';
 import { face, place, type Material, type Solid } from './raster.ts';
 
@@ -19,6 +19,8 @@ export interface Entry {
   ground?: boolean;
   /** No outline (rock that blends into rock). */
   soft?: boolean;
+  /** How see-through the picture is (1 = solid). */
+  alpha?: number;
   /** Also draw the shadow on the ground as `<name>.s` (or baked in, for vehicles). */
   shadow?: 'separate' | 'baked';
 }
@@ -71,6 +73,10 @@ export function catalog(): Entry[] {
     const n = PERIOD[kind];
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) out.push({ name: `land.${kind}.${i}.${j}`, solids: floor(land(kind, i, j)), ground: true });
   }
+  // The first moment of the moving water is the still picture above.
+  for (let k = 1; k < WATER_FRAMES; k++) {
+    for (let j = 0; j < PERIOD.water; j++) for (let i = 0; i < PERIOD.water; i++) out.push({ name: `water.${k}.${i}.${j}`, solids: floor(waves(i, j, k)), ground: true });
+  }
   for (let bits = 1; bits < 16; bits++) {
     out.push({ name: `road.${bits}`, solids: floor(road(bits, false)), ground: true });
     out.push({ name: `street.${bits}`, solids: floor(road(bits, true)), ground: true });
@@ -119,12 +125,23 @@ export function catalog(): Entry[] {
   turned('bridge.road', M.bridge(false));
   turned('bridge.rail', M.bridge(true));
   turned('crossing', M.crossing());
+  for (const r of [0, 3]) {
+    for (const side of [0, 1] as const) {
+      for (let k = 0; k < GATE_FRAMES; k++) out.push({ name: `gate.${r === 0 ? 0 : 1}.${side}.${k}`, solids: place(M.gate(side, k / (GATE_FRAMES - 1)), 0, 0, 0, r) });
+    }
+  }
+  // Small things; the origin is the point on the ground below them.
+  const small = (name: string, solids: Solid[], more: Partial<Entry> = {}): void => void out.push({ name, solids: place(solids, -16, -16), ...more });
+  for (let k = 0; k < PEOPLE; k++) small(`person.${k}`, M.person(k), { soft: true });
+  for (const kind of ITEMS) small(`item.${kind}`, M.item(kind));
+  for (let k = 0; k < PUFFS; k++) small(`puff.${k}`, M.puff(k), { soft: true, alpha: 0.8 - k * 0.15 });
   // Vehicles in eight headings; the origin is the point on the ground below the middle.
   const moving = (name: string, solids: Solid[]): void => {
     for (let k = 0; k < HEADINGS; k++) {
       out.push({ name: `${name}.${k}`, solids: place(place(solids, 0, 0, 0, (k * 4) / HEADINGS), -16, -16), shadow: 'baked' });
     }
   };
+  for (let k = 0; k < TOWN_CARS; k++) moving(`town_car.${k}`, M.townCar(k));
   moving('bus', M.bus());
   moving('coach', M.metroCoach());
   moving('van', M.van());

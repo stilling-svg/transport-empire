@@ -1,32 +1,36 @@
 /** Draws road vehicles and trains at their interpolated positions every frame. */
 import { Container, Graphics } from 'pixi.js';
-import { HEADINGS } from '../art/kinds.ts';
+import { ITEMS } from '../art/kinds.ts';
+import vehicleData from '../data/vehicles.json' with { type: 'json' };
+import { TICKS_PER_DAY } from '../sim/constants.ts';
 import type { Vehicle } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 import { frame } from './atlas.ts';
 import { HEIGHT_STEP, TILE_H, TILE_W } from './iso.ts';
+import { headingOf, type Sprite } from './life.ts';
+import { filledWagons, loadingLook, type Before } from './loading.ts';
 import type { MapRenderer, ViewRect } from './mapRenderer.ts';
 import { LiveMesh, QuadList } from './quads.ts';
+import type { Obstacle } from './townLife.ts';
 import { carPlace } from './vehiclePath.ts';
 
 /** How far to the right of the centre line road vehicles drive, in tiles. */
 const LANE_OFFSET = 0.11;
 
-interface Car {
-  picture: string;
-  u: number;
-  v: number;
-  h: number;
-  x: number;
-  y: number;
+const LOADING_TICKS = vehicleData.loadingDays * TICKS_PER_DAY;
+
+/** What the renderer remembers about a vehicle to show it loading. */
+interface Memory extends Before {
+  /** When it arrived at the stop it is standing at, or -1. */
+  since: number;
 }
 
-/** Picture of car `k` of a vehicle (0 = the vehicle or locomotive itself). */
-function carPicture(v: Vehicle, k: number): string {
-  if (v.model === 'truck') return `truck.${v.load > 0 ? v.cargo : 'none'}`;
+/** Picture of car `k` of a vehicle (0 = the vehicle or locomotive itself); the first `filled` wagons are loaded. */
+function carPicture(v: Vehicle, k: number, filled: number): string {
+  if (v.model === 'truck') return `truck.${filled > 0 ? v.cargo : 'none'}`;
   if (v.model !== 'train') return v.model;
   if (k === 0) return v.loco;
-  if (v.cargo === 'coal' || v.cargo === 'grain' || v.cargo === 'wood') return `open.${v.load > 0 ? v.cargo : 'none'}`;
+  if (v.cargo === 'coal' || v.cargo === 'grain' || v.cargo === 'wood') return `open.${k <= filled ? v.cargo : 'none'}`;
   return `wagon.${v.cargo}`;
 }
 
@@ -37,18 +41,29 @@ export class VehicleRenderer {
   private readonly signs = new Graphics();
   /** Last drawn world positions, for tapping vehicles. */
   private positions = new Map<number, { x: number; y: number }>();
+  private readonly memory = new Map<number, Memory>();
+  /** Road vehicles as last drawn (in map tiles), for the town traffic to avoid. */
+  readonly obstacles: Obstacle[] = [];
+  /** Chimneys of the steam engines as last drawn. */
+  readonly funnels: Array<{ x: number; y: number }> = [];
 
   constructor() {
     this.layer.addChild(this.live.mesh, this.signs);
   }
 
-  /** Draws all vehicles. Returns true if any vehicle is on screen. */
-  update(world: World, map: MapRenderer, view: ViewRect): boolean {
+  /**
+   * Draws all vehicles together with `extras` (people, gates ...). With
+   * `animate`, cargo is seen moving at the stops. Returns true if any vehicle
+   * is on screen.
+   */
+  update(world: World, map: MapRenderer, view: ViewRect, extras: readonly Sprite[] = [], animate = false): boolean {
     const mapView = map.view;
     const { width, heights } = world.map;
     const track = { layer: world.rails, width, heights };
     const road = { layer: world.roads, width, heights };
-    const cars: Car[] = [];
+    const cars: Sprite[] = [];
+    this.obstacles.length = 0;
+    this.funnels.length = 0;
     this.positions.clear();
     this.signs.clear();
     // Vehicles loading at the same stop are drawn side by side.
@@ -62,21 +77,32 @@ export class VehicleRenderer {
       if (vehicle.state === 'idle' || vehicle.state === 'servicing') continue;
       const train = vehicle.model === 'train';
       const lane = train ? 0 : LANE_OFFSET;
+      const wagons = train ? vehicle.wagons : 1;
+      const since = this.remember(vehicle, world.tick);
+      const t = since < 0 || !animate ? 1 : (world.tick - since) / LOADING_TICKS;
+      const look = loadingLook(t, this.memory.get(vehicle.id)!, vehicle, vehicle.capacity, wagons);
+      const filled = since < 0 ? filledWagons(vehicle.load, vehicle.capacity, wagons) : look.filled;
       for (let k = 0; k <= (train ? vehicle.wagons : 0); k++) {
         const p = carPlace(vehicle, k, train ? track : road);
         // Inside the depot building.
         if (world.depotAt[Math.floor(p.y) * width + Math.floor(p.x)]! >= 0) continue;
         const { u, v } = mapView.pointToView(p.x - p.dy * lane, p.y + p.dx * lane);
         const { du, dv } = mapView.stepToView(p.dx, p.dy);
-        const heading = (Math.round((Math.atan2(dv, du) / (Math.PI * 2)) * HEADINGS) + HEADINGS) % HEADINGS;
+        if (!train) this.obstacles.push({ x: p.x - p.dy * lane, y: p.y + p.dx * lane, dx: p.dx, dy: p.dy });
         const x = (u - v) * (TILE_W / 2) + 7 * slot;
         const y = (u + v) * (TILE_H / 2) - p.h * HEIGHT_STEP - 3.5 * slot;
         if (k === 0) this.positions.set(vehicle.id, { x, y: y - 4 });
         if (x < view.x - 20 || x > view.x + view.width + 20 || y < view.y - 20 || y > view.y + view.height + 20) continue;
         if (k === 0 && vehicle.brokenTicks > 0) this.drawWarning(x, y);
-        cars.push({ picture: `${carPicture(vehicle, k)}.${heading}`, u, v, h: p.h, x, y });
+        cars.push({ picture: `${carPicture(vehicle, k, filled)}.${headingOf(du, dv)}`, u, v, h: p.h, x, y });
+        if (vehicle.loco === 'kestrel' && train && k === 0 && (vehicle.state === 'driving' && vehicle.brokenTicks === 0)) {
+          this.funnels.push({ x: x + (du - dv) * 3.5, y: y + (du + dv) * 1.75 - 8 });
+        }
+        if (look.busy >= 0 && look.busy === (train ? k - 1 : 0)) this.carry(cars, vehicle, look.out, world.tick, { x, y, u, v, h: p.h, du, dv });
       }
     }
+    const any = cars.length > 0;
+    cars.push(...extras);
     cars.sort((a, b) => a.u + a.v - b.u - b.v);
     this.quads.clear();
     for (const c of cars) {
@@ -86,10 +112,53 @@ export class VehicleRenderer {
       map.coverVehicle(this.quads, world, c.u, c.v, c.h, clip);
     }
     this.live.set(this.quads);
-    return cars.length > 0;
+    return any;
+  }
+
+  /** Notes what is on board while driving; returns when loading began, or -1. */
+  private remember(v: Vehicle, tick: number): number {
+    let m = this.memory.get(v.id);
+    if (!m) this.memory.set(v.id, (m = { load: v.load, loadTick: v.loadTick, loadFrom: v.loadFrom, since: -1 }));
+    if (v.state === 'loading') {
+      if (m.since < 0) m.since = tick;
+    } else {
+      m.load = v.load;
+      m.loadTick = v.loadTick;
+      m.loadFrom = v.loadFrom;
+      m.since = -1;
+    }
+    return m.since;
+  }
+
+  /** A few pieces of cargo or people on their way between a wagon and the platform. */
+  private carry(cars: Sprite[], v: Vehicle, out: boolean, tick: number, at: { x: number; y: number; u: number; v: number; h: number; du: number; dv: number }): void {
+    const people = v.cargo === 'passengers';
+    if (!people && !(ITEMS as readonly string[]).includes(v.cargo)) return;
+    const alongU = Math.abs(at.du) > Math.abs(at.dv);
+    for (let k = 0; k < 3; k++) {
+      const t = (tick / (people ? 26 : 16) + k / 3) % 1;
+      // 0 = in the wagon, 1 = on the platform, which is always on the far side.
+      const away = out ? t : 1 - t;
+      const across = -0.06 - away * 0.26;
+      const along = (k - 1) * 0.12;
+      const [du, dv] = alongU ? [along, across] : [across, along];
+      const lift = people ? 1.5 : 3.5 - away * 2 + Math.sin(away * Math.PI) * 5;
+      cars.push({
+        picture: people ? `person.${(v.id + k * 2) % 6}` : `item.${v.cargo}`,
+        x: at.x + (du - dv) * (TILE_W / 2),
+        y: at.y + (du + dv) * (TILE_H / 2) - lift,
+        // Sorted just in front of the wagon when it jumps, behind it when it walks.
+        u: at.u + (people ? du : 0.01),
+        v: at.v + (people ? dv : 0.01),
+        h: at.h,
+      });
+    }
   }
 
   clear(): void {
+    this.memory.clear();
+    this.obstacles.length = 0;
+    this.funnels.length = 0;
     this.positions.clear();
     this.signs.clear();
     this.quads.clear();

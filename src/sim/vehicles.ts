@@ -239,7 +239,8 @@ export function updateVehicle(world: World, v: Vehicle, occ: Occupancy): void {
       let step = tilesPerDay(v.model as RoadModelId) / TICKS_PER_DAY / length;
       step = Math.min(step, roomAhead(world, occ, v));
       // Stop in front of a level crossing while a train is coming.
-      if (world.rails[next] !== 0 && crossingClosed(world, next)) step = Math.min(step, 0.6 - v.progress);
+      // (one that is already past the gate drives on; the train waits for it).
+      if (world.rails[next] !== 0 && v.progress <= 0.42 && crossingClosed(world, next)) step = Math.min(step, 0.36 - v.progress);
       // Wait in front of a full stop.
       const stop = v.goingToDepot ? undefined : targetStop(world, v);
       const lastEdge = v.pathIndex === v.path.length - 2;
