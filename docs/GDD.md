@@ -19,8 +19,10 @@ regelsæt, så opdateres dette dokument først.
 
 ## 2. Spilstart og indstillinger
 
-Når spilleren åbner spillet (eller vælger "New game…" i Map-menuen), vises
-startskærmen. Et delt link med seed starter direkte på det kort.
+Når spilleren åbner spillet, vises hovedmenuen oven på et eksempelkort:
+**Continue** (stor knap, når der findes et autosave), **New game**, **Load game**
+og **Tutorial**. "New game" åbner startskærmen med indstillingerne herunder. Et
+delt link med seed starter direkte på det kort.
 
 | Indstilling | Valg | Standard |
 | --- | --- | --- |
@@ -317,17 +319,38 @@ detaljerne.
   tasterne Q/E. Rotationen ændrer kun visningen, ikke selve spillet.
 - **Fortryd** (Undo) af de seneste 10 byggehandlinger. Fortryd refunderer hele
   prisen.
-- **Top-bar:** penge, dato, hastighed (pause/1x/2x/4x) og fremskridt mod målet.
+- **Top-bar:** ☰-menu, dato, hastighed (pause/1x/2x/4x), rotation, penge,
+  fremskridt mod målet (🎯), tilskud (🏆) og nyheder (📰).
+- **☰-menuen:** gem, indlæs, lister over køretøjer, stationer og byer (tryk for at
+  hoppe derhen på kortet), økonomi, tilskud, nyheder, mål, kopiér kortlink, nyt
+  spil og hovedmenu.
 - **Paneler:** køretøjsliste, stationsoversigt, økonomi (månedsregnskab),
   tilskud og byer.
 - Tryk-mål er mindst 44 punkter. Farver kombineres altid med ikoner.
 
 ## 9. Gem og indlæs
 
-- **Autosave:** hver spilmåned og når appen lukkes eller skjules.
-- Tre manuelle gemmepladser.
-- Gemte spil indeholder seed, indstillinger, versionsnummer og fuld spiltilstand.
+- **Autosave:** hver spilmåned og når appen lukkes eller skjules. Continue i
+  hovedmenuen indlæser det. Eksempelkortet bag menuen og tutorialen gemmes ikke.
+- Tre manuelle gemmepladser (☰ → Save game). Hver plads viser største by, dato,
+  penge, kortstørrelse, sværhedsgrad og hvornår der blev gemt.
+- Gemte spil ligger i browserens database (IndexedDB) på den enhed, de er gemt på.
+- Gemte spil indeholder seed, indstillinger, versionsnummer og fuld spiltilstand
+  (også tilfældighedernes tilstand), så et indlæst spil fortsætter præcis som før.
+  Fortryd-listen gemmes ikke.
 - Gemte spil fra ældre versioner skal kunne indlæses (migrering ved versionsskift).
+  En gemt fil fra version 1 ligger i testene og skal altid kunne indlæses.
+
+## 9½. Tutorial
+
+Et fast, håndlavet kort (40×36, Easy) med to byer, Ashby og Brookfield, en
+kulmine og et kraftværk. En gul boks øverst guider spilleren i 9 trin og går
+selv videre, når trinnet er udført:
+velkomst og styring → vej mellem byerne → to busstop → depot → køb bus og
+giv den en rute → se den køre → vej og læssepladser ved mine og kraftværk →
+køb kullastbil med fuld last → afslutning med tip om tog og ☰-menuen.
+Man kan springe over når som helst. Til sidst kan man spille videre på kortet
+eller starte et rigtigt spil. Det tager omkring 5 minutter.
 
 ## 10. Grafik og lyd
 

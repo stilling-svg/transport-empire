@@ -484,3 +484,111 @@ button:disabled {
   color: #b9c4cc;
   margin: 6px 0 10px;
 }
+
+/* Main menu */
+.menu-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8vh;
+}
+
+.menu-title {
+  margin: 6px 0 0;
+  font-size: 26px;
+  text-align: center;
+}
+
+.menu-sub {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: #b9c4cc;
+  text-align: center;
+}
+
+.menu-big {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 52px;
+  padding: 10px 14px;
+  font-size: 17px;
+  font-weight: 600;
+  text-align: left;
+  border-radius: 10px;
+  border: 1px solid #4a5d6b;
+  background: #2a3d4b;
+  color: #fff;
+}
+
+.menu-big.primary {
+  background: #2f7d4f;
+  border-color: #3f9a64;
+}
+
+.menu-big:disabled {
+  opacity: 0.45;
+}
+
+.menu-note {
+  font-size: 12px;
+  font-weight: 400;
+  color: #c9d3da;
+}
+
+.menubtn {
+  font-size: 18px;
+}
+
+/* Tutorial coach box */
+.coach {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  top: calc(env(safe-area-inset-top) + 64px);
+  z-index: 8;
+  width: min(440px, calc(100% - 20px));
+  box-sizing: border-box;
+  background: #fff7d6;
+  color: #2b2410;
+  border: 2px solid #e2b93b;
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 15px;
+  line-height: 1.35;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+
+.coach[hidden] {
+  display: none;
+}
+
+.coach-step {
+  font-size: 12px;
+  font-weight: 700;
+  color: #8a6d12;
+  margin-bottom: 2px;
+}
+
+.coach-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.coach-actions button {
+  min-height: 36px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  border: 1px solid #c9a227;
+  background: #fff;
+  color: #2b2410;
+  font-size: 14px;
+}
+
+.coach-actions button.primary {
+  background: #e2b93b;
+  font-weight: 700;
+}

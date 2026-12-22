@@ -13,7 +13,13 @@ import { PREVIEW_BAD, PREVIEW_OK } from './render/palette.ts';
 import { VehicleRenderer } from './render/vehicleRenderer.ts';
 import type { Rotation } from './render/view.ts';
 import { cargoInfo, type CargoId } from './sim/cargo.ts';
-import { dateOf } from './sim/calendar.ts';
+import { dateOf, monthIndex } from './sim/calendar.ts';
+import { loadGame, saveGameToString, summarize } from './sim/save.ts';
+import { describeSave } from './ui/mainMenu.ts';
+import { Coach, type CoachButton } from './ui/coach.ts';
+import { tutorialMap } from './mapgen/tutorialMap.ts';
+import { TUTORIAL_STEPS } from './sim/tutorial.ts';
+import { SLOT_NAMES, listSaves, readSave, writeSave, type SlotId } from './ui/storage.ts';
 import { RoadOwner, TICKS_PER_DAY } from './sim/constants.ts';
 import { BANKRUPTCY_LOSE_MONTHS, DEADLINE_YEAR } from './sim/rules.ts';
 import { isAwarded, placeName, placeTile, type Subsidy } from './sim/subsidies.ts';
@@ -125,7 +131,7 @@ export class Game {
     });
 
     this.hud = new Hud(hud, {
-      onNewGame: () => this.openSetup(),
+      onMenu: () => this.showMenu(),
       onSpeed: (s) => this.setSpeed(s),
       onRotate: (dir) => this.rotate(dir),
       onMoney: () => this.showFinances(),
@@ -150,6 +156,13 @@ export class Game {
 
   /** Called by the new game screen (wired up in main.ts). */
   onNewGameRequested: (() => void) | null = null;
+  /** Opens the main menu (wired up in main.ts). */
+  onMainMenuRequested: (() => void) | null = null;
+  /** Opens the list of saved games (wired up in main.ts). */
+  onLoadRequested: (() => void) | null = null;
+  /** Whether this game is written to the autosave (not the sample map or the tutorial). */
+  private autosave = false;
+  private lastAutosaveMonth = -1;
 
   private openSetup(): void {
     this.onNewGameRequested?.();
@@ -160,12 +173,148 @@ export class Game {
     return this.world ? this.world.map.settings : completeSettings();
   }
 
-  newWorld(seed: string, settings: MapSettings): void {
+  /**
+   * Starts a new game on a generated map. `autosave` is off for the sample map
+   * behind the main menu.
+   */
+  newWorld(seed: string, settings: MapSettings, autosave = true): void {
     const t0 = performance.now();
     try {
       const map = generateMap(seed, settings);
       const ms = performance.now() - t0;
-      this.world = new World(map);
+      this.attachWorld(new World(map), autosave, ms);
+      const url = new URL(window.location.href);
+      url.search = '';
+      writeSettings(url.searchParams, seed, map.settings);
+      window.history.replaceState(null, '', url);
+      this.updateRotationParam();
+      if (autosave) this.saveTo('autosave', true);
+    } catch (err) {
+      this.hud.showError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /** Continues a saved game. Returns false (and says why) if it cannot be read. */
+  async loadSlot(slot: SlotId): Promise<boolean> {
+    try {
+      const save = await readSave(slot);
+      if (!save) throw new Error('That save is empty');
+      const world = loadGame(save.data);
+      this.attachWorld(world, save.summary.tutorial !== true, 0);
+      const url = new URL(window.location.href);
+      url.search = '';
+      window.history.replaceState(null, '', url);
+      this.updateRotationParam();
+      this.toolbar.showHint(`Loaded ${SLOT_NAMES[slot].toLowerCase()} · ${formatDate(world.day)}`, 'ok', true);
+      return true;
+    } catch (err) {
+      this.hud.showError(`Could not load: ${err instanceof Error ? err.message : String(err)}`);
+      return false;
+    }
+  }
+
+  /** Writes the game to a slot (quietly for autosaves). */
+  saveTo(slot: SlotId, quiet = false): void {
+    if (!this.world) return;
+    try {
+      const data = saveGameToString(this.world, this.tutorialActive);
+      const summary = summarize(this.world, this.tutorialActive);
+      writeSave(slot, summary, data).then(
+        () => {
+          if (!quiet) this.toolbar.showHint(`Saved to ${SLOT_NAMES[slot].toLowerCase()}`, 'ok', true);
+        },
+        (err: unknown) => this.hud.showError(`Could not save: ${err instanceof Error ? err.message : String(err)}`),
+      );
+    } catch (err) {
+      this.hud.showError(`Could not save: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  /** Autosave when the player leaves Safari or locks the phone. */
+  autosaveNow(): void {
+    if (this.autosave && this.world) this.saveTo('autosave', true);
+  }
+
+  // -------------------------------------------------------------------------
+  // Tutorial
+
+  /** Current tutorial step, or -1 when no tutorial runs (it never touches the autosave). */
+  private tutorialStep = -1;
+  private coach: Coach | null = null;
+  /** Called when the player leaves the tutorial (main.ts opens the main menu). */
+  onTutorialExit: (() => void) | null = null;
+
+  private get tutorialActive(): boolean {
+    return this.tutorialStep >= 0;
+  }
+
+  startTutorial(coachRoot: HTMLElement): void {
+    this.coach ??= new Coach(coachRoot);
+    this.attachWorld(new World(tutorialMap()), false, 0);
+    const url = new URL(window.location.href);
+    url.search = '';
+    window.history.replaceState(null, '', url);
+    this.tutorialStep = 0;
+    this.showTutorialStep();
+  }
+
+  private endTutorial(): void {
+    this.tutorialStep = -1;
+    this.coach?.hide();
+  }
+
+  private showTutorialStep(): void {
+    const k = this.tutorialStep;
+    const step = TUTORIAL_STEPS[k];
+    if (!step || !this.coach) return;
+    const last = k === TUTORIAL_STEPS.length - 1;
+    const buttons: CoachButton[] = last
+      ? [
+          { label: 'Keep playing here', onClick: () => this.endTutorial() },
+          {
+            label: 'Start a real game',
+            primary: true,
+            onClick: () => {
+              this.endTutorial();
+              this.openSetup();
+            },
+          },
+        ]
+      : [
+          {
+            label: 'Skip tutorial',
+            onClick: () => {
+              this.endTutorial();
+              this.setSpeed(0);
+              this.onTutorialExit?.();
+            },
+          },
+          ...(step.done ? [] : [{ label: 'Next', primary: true, onClick: () => this.nextTutorialStep() }]),
+        ];
+    this.coach.show(k + 1, TUTORIAL_STEPS.length, step.title, step.text, buttons);
+  }
+
+  private nextTutorialStep(): void {
+    this.tutorialStep++;
+    this.showTutorialStep();
+  }
+
+  /** Moves on when the player has done what the current step asks. */
+  private checkTutorial(): void {
+    const step = TUTORIAL_STEPS[this.tutorialStep];
+    if (step?.done && step.done(this.world)) {
+      this.toolbar.showHint('✅ Well done!', 'ok', true);
+      this.nextTutorialStep();
+    }
+  }
+
+  private attachWorld(world: World, autosave: boolean, ms: number): void {
+    this.endTutorial();
+    {
+      const map = world.map;
+      this.world = world;
+      this.autosave = autosave;
+      this.lastAutosaveMonth = monthIndex(world.day);
       this.renderer.setWorld(this.world, this.rotation);
       this.overlay.view = this.renderer.view;
       this.vehicles.clear();
@@ -180,13 +329,6 @@ export class Game {
       this.camera.fit(this.renderer.bounds);
       this.hud.showMap(map, ms);
       this.setSpeed(1);
-      const url = new URL(window.location.href);
-      url.search = '';
-      writeSettings(url.searchParams, seed, map.settings);
-      window.history.replaceState(null, '', url);
-      this.updateRotationParam();
-    } catch (err) {
-      this.hud.showError(err instanceof Error ? err.message : String(err));
     }
     this.toolbar.setUndoEnabled(false);
     this.needsRender = true;
@@ -214,6 +356,14 @@ export class Game {
       const busesVisible = this.vehicles.update(this.world, this.renderer.view, view);
       this.hud.setStatus(this.world.day, this.world.money);
       this.hud.setGoal(this.goalBadge());
+      if (this.tutorialActive && this.frameCount % 15 === 0) this.checkTutorial();
+      if (this.autosave) {
+        const month = monthIndex(this.world.day);
+        if (month !== this.lastAutosaveMonth) {
+          this.lastAutosaveMonth = month;
+          this.saveTo('autosave', true);
+        }
+      }
       this.checkNews();
       this.checkGameEvents();
       if (this.world.labelsDirty) {
@@ -1006,6 +1156,135 @@ export class Game {
     const p = tileCenter(u, v, map.heights[tile]!);
     this.camera.centerOn(p.px, p.py);
     this.needsRender = true;
+  }
+
+  // -------------------------------------------------------------------------
+  // The ☰ menu and its lists
+
+  private showMenu(): void {
+    this.selectTool('view');
+    this.showPanel({
+      title: '☰ Menu',
+      lines: [this.hud.mapInfoText, this.autosave ? 'The game saves itself every month.' : ''].filter(Boolean),
+      actions: [
+        ...(this.tutorialActive
+          ? [{ label: '🎓 Leave the tutorial', primary: true, onClick: () => this.toMainMenu() }]
+          : [{ label: '💾 Save game…', primary: true, onClick: () => void this.showSaveSlots() }]),
+        { label: '📂 Load game…', onClick: () => this.onLoadRequested?.() },
+        { label: '🚌 Vehicles', onClick: () => this.showVehicleList() },
+        { label: '🚉 Stations', onClick: () => this.showStationList() },
+        { label: '🏘 Towns', onClick: () => this.showTownList() },
+        { label: '💰 Finances', onClick: () => this.showFinances() },
+        { label: '🏆 Subsidies', onClick: () => this.showSubsidies() },
+        { label: '📰 News', onClick: () => this.showNews() },
+        { label: '🎯 Goal', onClick: () => this.showGoal() },
+        { label: '🔗 Copy map link', onClick: () => void this.copyLink() },
+        { label: '＋ New game…', onClick: () => this.openSetup() },
+        { label: '🏠 Main menu', onClick: () => this.toMainMenu() },
+      ],
+    });
+  }
+
+  private async showSaveSlots(): Promise<void> {
+    const saves = await listSaves();
+    this.showPanel({
+      title: '💾 Save game',
+      lines: ['Choose a slot. A slot that is in use is overwritten.'],
+      actions: [
+        ...(['slot1', 'slot2', 'slot3'] as const).map((slot) => {
+          const s = saves.get(slot);
+          return {
+            label: `${SLOT_NAMES[slot]} · ${s ? describeSave(s) : 'empty'}`,
+            onClick: () => {
+              this.saveTo(slot);
+              this.closePanel();
+            },
+          };
+        }),
+        { label: 'Back', onClick: () => this.showMenu() },
+      ],
+    });
+  }
+
+  private async copyLink(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      this.toolbar.showHint('Link to this map copied', 'ok', true);
+    } catch {
+      this.toolbar.showHint('Could not copy the link', 'error', true);
+    }
+  }
+
+  /** Saves (if this game autosaves), pauses and opens the main menu. */
+  toMainMenu(): void {
+    this.autosaveNow();
+    this.endTutorial();
+    this.setSpeed(0);
+    this.closePanel();
+    this.onMainMenuRequested?.();
+  }
+
+  private showVehicleList(): void {
+    const render = (): void => {
+      const w = this.world;
+      const list = [...w.vehicles].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+      this.showPanel(
+        {
+          title: `🚌 Vehicles (${list.length})`,
+          lines: list.length ? [] : ['No vehicles yet. Buy them in a depot.'],
+          actions: list.map((v) => ({
+            label: `${v.brokenTicks > 0 ? '⚠ ' : ''}${v.name} · ${vehicleStatus(w, v)} · ${signed(v.profitThisYear)} this year`,
+            onClick: () => {
+              if (v.state !== 'idle' || !w.depots.get(v.depotId)) this.jumpTo(v.tile);
+              this.showVehicle(v.id);
+            },
+          })),
+        },
+        render,
+      );
+    };
+    render();
+  }
+
+  private showStationList(): void {
+    const w = this.world;
+    const list = [...w.stops.values()].sort((a, b) => a.name.localeCompare(b.name));
+    const icon = { bus: '🚏', truck: '📦', rail: '🚉' } as const;
+    this.showPanel({
+      title: `🚉 Stations (${list.length})`,
+      lines: list.length ? [] : ['No stations yet.'],
+      actions: list.map((st) => {
+        const waiting = Object.entries(st.waiting)
+          .filter(([, n]) => (n ?? 0) >= 1)
+          .map(([c, n]) => amount(c as CargoId, n ?? 0))
+          .join(', ');
+        return {
+          label: `${icon[st.kind]} ${st.name}${waiting ? ` · waiting: ${waiting}` : ''}`,
+          onClick: () => {
+            this.jumpTo(st.tile);
+            this.showStop(st.id);
+          },
+        };
+      }),
+    });
+  }
+
+  private showTownList(): void {
+    const w = this.world;
+    const list = w.map.towns
+      .map((t) => t)
+      .sort((a, b) => b.population - a.population);
+    this.showPanel({
+      title: `🏘 Towns (${list.length})`,
+      lines: [],
+      actions: list.map((t) => ({
+        label: `${t.name} · ${t.population.toLocaleString('en-US')} people · reputation ${Math.round(w.townStats[t.id]!.reputation)}`,
+        onClick: () => {
+          this.jumpTo(t.y * w.map.width + t.x);
+          this.showTown(t.id);
+        },
+      })),
+    });
   }
 
   // -------------------------------------------------------------------------

@@ -46,6 +46,16 @@ export class Rng {
     for (let i = 0; i < 15; i++) this.nextUint32();
   }
 
+  /** The generator's internal state, for saving a game. */
+  getState(): [number, number, number, number] {
+    return [this.a >>> 0, this.b >>> 0, this.c >>> 0, this.d >>> 0];
+  }
+
+  /** Restores a state from getState(). */
+  setState(state: readonly number[]): void {
+    [this.a, this.b, this.c, this.d] = state as [number, number, number, number];
+  }
+
   nextUint32(): number {
     this.a >>>= 0;
     this.b >>>= 0;

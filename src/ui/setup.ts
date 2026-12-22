@@ -53,6 +53,7 @@ const MIX_LABELS: Record<MixKey, string> = {
 export class SetupScreen {
   private readonly root: HTMLElement;
   private settings: MapSettings = completeSettings();
+  private onCancel: (() => void) | null = null;
   private seed = randomSeedString();
   private readonly onStart: (seed: string, settings: MapSettings) => void;
 
@@ -67,7 +68,8 @@ export class SetupScreen {
   }
 
   /** Opens the screen, starting from the given settings. `canCancel` when a game is running. */
-  open(settings: MapSettings, canCancel: boolean): void {
+  open(settings: MapSettings, canCancel: boolean, onCancel: (() => void) | null = null): void {
+    this.onCancel = onCancel;
     this.settings = { ...settings, mix: { ...settings.mix } };
     this.seed = randomSeedString();
     this.render(canCancel);
@@ -184,7 +186,10 @@ export class SetupScreen {
       this.close();
       this.onStart(seed, completeSettings(this.settings));
     });
-    this.root.querySelector('#setup-cancel')?.addEventListener('click', () => this.close());
+    this.root.querySelector('#setup-cancel')?.addEventListener('click', () => {
+      this.close();
+      this.onCancel?.();
+    });
   }
 
   /** Moves the sliders after one of them pushed the others down. */

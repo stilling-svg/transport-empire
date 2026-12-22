@@ -138,16 +138,20 @@ Færdig når:
 - [x] Konkurs og sejr udløses korrekt (test)
 - [ ] Ejeren har spillet et helt spil igennem og givet feedback
 
-## Milepæl 6 – UI, gem/indlæs og tutorial ⬜
+## Milepæl 6 – UI, gem/indlæs og tutorial 🟨 (venter på test på iPhone)
 **Mål:** Spillet kan bruges af en ny spiller uden hjælp.
 
 Indhold:
-- Hovedmenu, opsætning af nyt spil (GDD 2) og alle paneler (GDD 8).
-- Autosave og tre gemmepladser med versionering (GDD 9).
-- Interaktiv tutorial på et fast, håndlavet kort (højst 5 minutter).
+- Hovedmenu med Continue, New game, Load game og Tutorial (GDD 2).
+- ☰-menu i spillet med gem, indlæs og lister over køretøjer, stationer og byer (GDD 8).
+- Autosave hver måned og når Safari skjules, plus tre gemmepladser i IndexedDB,
+  versioneret med migreringer (GDD 9).
+- Tutorial i 9 trin på et fast kort: vej, busstop, depot, bus, kullastbil (GDD 9½).
 
 Færdig når:
-- [ ] Gemte spil overlever genindlæsning af siden og en ny version af spillet (test)
+- [x] Gemte spil overlever genindlæsning af siden og en ny version af spillet (test:
+  et indlæst spil fortsætter identisk, og en gemt fil fra version 1 kan altid indlæses)
+- [ ] Ejeren har prøvet menu, gem/indlæs og tutorial på iPhone
 - [ ] 3 testspillere gennemfører tutorialen uden hjælp
 
 ## Milepæl 7 – Grafik, lyd og polering ⬜

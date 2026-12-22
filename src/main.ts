@@ -1,7 +1,7 @@
 /**
- * Entry point: sets up PixiJS, the game and the new game screen.
- * A link with a seed starts that map straight away; otherwise the new game
- * screen is shown on top of a sample map.
+ * Entry point: sets up PixiJS, the game, the main menu and the new game screen.
+ * A link with a seed starts that map straight away; otherwise the main menu
+ * is shown on top of a sample map.
  */
 import { Application } from 'pixi.js';
 import { Game } from './game.ts';
@@ -9,7 +9,9 @@ import { randomSeedString } from './mapgen/rng.ts';
 import { completeSettings } from './mapgen/types.ts';
 import { BACKGROUND } from './render/palette.ts';
 import { readSettings } from './ui/settingsUrl.ts';
+import { MainMenu } from './ui/mainMenu.ts';
 import { SetupScreen } from './ui/setup.ts';
+import type { SlotId } from './ui/storage.ts';
 
 async function start(): Promise<void> {
   const host = document.getElementById('game')!;
@@ -30,10 +32,38 @@ async function start(): Promise<void> {
     document.getElementById('toolbar')!,
     document.getElementById('panel')!,
   );
-  const setup = new SetupScreen(document.getElementById('setup')!, (seed, settings) =>
-    game.newWorld(seed, settings),
-  );
+  const setup = new SetupScreen(document.getElementById('setup')!, (seed, settings) => {
+    menu.close();
+    game.newWorld(seed, settings);
+  });
+  const menuRoot = document.getElementById('menu')!;
+  const menu = new MainMenu(menuRoot, {
+    onContinue: () => void loadFrom('autosave'),
+    onNewGame: () => {
+      menu.close();
+      setup.open(game.currentSettings, true, () => void menu.open());
+    },
+    onLoad: (slot) => void loadFrom(slot),
+    onTutorial: () => {
+      menu.close();
+      game.startTutorial(document.getElementById('coach')!);
+    },
+  });
+
+  async function loadFrom(slot: SlotId): Promise<void> {
+    if (await game.loadSlot(slot)) menu.close();
+  }
+
   game.onNewGameRequested = () => setup.open(game.currentSettings, true);
+  game.onMainMenuRequested = () => void menu.open();
+  game.onTutorialExit = () => void menu.open();
+  game.onLoadRequested = () => void menu.openLoad(() => menu.close());
+
+  // Autosave when Safari is hidden or closed (the phone is locked, the app switched).
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') game.autosaveNow();
+  });
+  window.addEventListener('pagehide', () => game.autosaveNow());
 
   const params = new URLSearchParams(window.location.search);
   const rot = Number(params.get('rot'));
@@ -42,9 +72,9 @@ async function start(): Promise<void> {
   if (linked) {
     game.newWorld(linked.seed, linked.settings);
   } else {
-    // A sample map behind the new game screen.
-    game.newWorld(randomSeedString(), completeSettings());
-    setup.open(completeSettings(), false);
+    // A sample map behind the main menu (not autosaved).
+    game.newWorld(randomSeedString(), completeSettings(), false);
+    await menu.open();
   }
 }
 

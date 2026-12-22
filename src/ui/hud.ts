@@ -1,12 +1,12 @@
-/** Top bar: map controls (seed, size, New map) and time controls. Plain DOM over the canvas. */
+/** Top bar: menu, date, speed, rotation, money, goal and news. Plain DOM over the canvas. */
 import type { GameMap, MapSize } from '../mapgen/types.ts';
 import { formatDate } from '../sim/calendar.ts';
 
 export { formatDate };
 
 export interface HudHandlers {
-  /** Opens the new game screen. */
-  onNewGame: () => void;
+  /** Opens the game menu (☰). */
+  onMenu: () => void;
   onSpeed: (speed: number) => void;
   /** +1 turns the map clockwise, -1 anticlockwise. */
   onRotate: (dir: 1 | -1) => void;
@@ -33,8 +33,6 @@ export function formatMoney(amount: number): string {
 }
 
 export class Hud {
-  private readonly info: HTMLElement;
-  private readonly copyButton: HTMLButtonElement;
   private readonly dateEl: HTMLElement;
   private readonly moneyEl: HTMLButtonElement;
   private readonly badge: HTMLElement;
@@ -50,6 +48,7 @@ export class Hud {
   constructor(root: HTMLElement, handlers: HudHandlers) {
     root.innerHTML = `
       <div class="bar">
+        <button type="button" class="newsbtn menubtn" id="menubtn" aria-label="Menu">☰</button>
         <span class="title">Transport Empire</span>
         <span class="date" id="date"></span>
         <span class="speeds" role="group" aria-label="Game speed">
@@ -65,17 +64,8 @@ export class Hud {
         <button type="button" class="newsbtn" id="newsbtn" aria-label="News">📰<span class="badge" id="badge" hidden></span></button>
       </div>
       <button type="button" class="headline" id="headline" hidden></button>
-      <details class="mapbar">
-        <summary>Map</summary>
-        <div class="bar">
-          <button id="new" type="button" class="primary">New game…</button>
-          <button id="copy" type="button">Copy link</button>
-        </div>
-        <div class="info" id="info"></div>
-      </details>
     `;
-    this.info = root.querySelector('#info')!;
-    this.copyButton = root.querySelector('#copy')!;
+    root.querySelector('#menubtn')!.addEventListener('click', handlers.onMenu);
     this.dateEl = root.querySelector('#date')!;
     this.moneyEl = root.querySelector('#money')!;
     this.moneyEl.addEventListener('click', handlers.onMoney);
@@ -88,11 +78,6 @@ export class Hud {
     this.headline.addEventListener('click', handlers.onNews);
     this.speedButtons = [...root.querySelectorAll<HTMLButtonElement>('.speed')];
 
-    root.querySelector('#new')!.addEventListener('click', () => {
-      (root.querySelector('.mapbar') as HTMLDetailsElement).open = false;
-      handlers.onNewGame();
-    });
-    this.copyButton.addEventListener('click', () => void this.copyLink());
     root.querySelector('#rot-left')!.addEventListener('click', () => handlers.onRotate(-1));
     root.querySelector('#rot-right')!.addEventListener('click', () => handlers.onRotate(1));
     for (const b of this.speedButtons) {
@@ -106,11 +91,16 @@ export class Hud {
     this.mapInfo =
       `Seed “${map.seed}” · ${type} · ${SIZE_LABEL[map.settings.size]} · ${map.towns.length} towns · ` +
       `${map.industries.length} industries · ${Math.round(ms)} ms${retry}`;
-    this.info.textContent = this.mapInfo;
+  }
+
+  /** One line about the map being played (seed, type, size…), for the menu. */
+  get mapInfoText(): string {
+    return this.mapInfo;
   }
 
   showError(message: string): void {
-    this.info.textContent = message;
+    this.mapInfo = message;
+    this.showHeadline(message, 'bad');
   }
 
   setSpeed(speed: number): void {
@@ -152,17 +142,4 @@ export class Hud {
     this.badge.textContent = count > 9 ? '9+' : String(count);
   }
 
-  private async copyLink(): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      this.flash('Copied!');
-    } catch {
-      this.flash('Copy failed');
-    }
-  }
-
-  private flash(text: string): void {
-    this.copyButton.textContent = text;
-    window.setTimeout(() => (this.copyButton.textContent = 'Copy link'), 1500);
-  }
 }
