@@ -373,6 +373,11 @@ export class Game {
         this.needsRender = true;
       }
       if (++this.frameCount % 30 === 0 && this.panelRefresh && this.panel.isOpen) this.panelRefresh();
+      // Keep the route line just ahead of the moving vehicle.
+      if (this.shownVehicle >= 0 && !this.routeEdit && this.speed > 0) {
+        const shown = this.world.vehicles.find((x) => x.id === this.shownVehicle);
+        if (shown) this.overlay.showRoute(this.world, shown);
+      }
       if (this.needsRender || (busesVisible && this.speed > 0)) {
         this.app.render();
         this.needsRender = false;

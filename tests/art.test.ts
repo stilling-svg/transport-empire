@@ -4,10 +4,11 @@ import atlas from '../src/assets/atlas.json' with { type: 'json' };
 import { generateMap } from '../src/mapgen/generator.ts';
 import { tutorialMap } from '../src/mapgen/tutorialMap.ts';
 import { groundPieces, tileObject } from '../src/render/tilePictures.ts';
-import { pointOnChain } from '../src/render/vehiclePath.ts';
+import { carPlace, pointOnChain } from '../src/render/vehiclePath.ts';
 import { MapView, type Rotation } from '../src/render/view.ts';
 import { World } from '../src/sim/world.ts';
 import { ExpandingBot, buildCoalLine } from './bot.ts';
+import { col, flatMap, row } from './helpers.ts';
 
 const frames = new Set(Object.keys(atlas.frames));
 
@@ -86,5 +87,42 @@ describe('vehicle movement', () => {
     const heights = new Uint8Array(W * W);
     heights[11] = 2;
     expect(pointOnChain([11, 10], 0.25, W, heights).h).toBeCloseTo(1.5, 6);
+  });
+
+  it('keeps every car of a train of any length moving evenly, also when it turns back', () => {
+    for (let wagons = 1; wagons <= 11; wagons++) {
+      const w = new World(flatMap(40, 40));
+      w.finance.money = 1e7;
+      // A line with a bend and a platform at each end.
+      w.buildRail([...row(w.map, 5, 1, 25), ...col(w.map, 25, 6, 30)]);
+      w.placeStation(row(w.map, 5, 1, 6));
+      w.placeStation(col(w.map, 25, 25, 30));
+      expect(w.placeDepot(6 * 40 + 12, 'rail').ok).toBe(true);
+      const depot = [...w.depots.values()][0]!;
+      const train = w.buyTrain(depot.id, 'coal', wagons)!;
+      w.setRoute(train.id, [...w.stops.values()].map((s) => ({ stopId: s.id, fullLoad: false })));
+      let last: Array<{ x: number; y: number }> = [];
+      for (let t = 0; t < 4000 && train.arrivals < 4; t++) {
+        w.step();
+        train.reliability = 1;
+        train.brokenTicks = 0;
+        const now = Array.from({ length: wagons + 1 }, (_, k) => carPlace(train, k, 40, w.map.heights));
+        if (train.arrivals > 0) {
+          for (let k = 0; k <= wagons; k++) {
+            // Turning back swaps the locomotive to the other end.
+            const from = [last[k]!, last[wagons - k]!].map((q) => Math.hypot(q.x - now[k]!.x, q.y - now[k]!.y));
+            const step = train.pathIndex === 0 ? Math.min(...from) : from[0]!;
+            expect(step, `${wagons} wagons, car ${k}, tick ${t}`).toBeLessThan(0.2);
+            if (k > 0) {
+              const gap = Math.hypot(now[k]!.x - now[k - 1]!.x, now[k]!.y - now[k - 1]!.y);
+              expect(gap, `${wagons} wagons, gap before car ${k}, tick ${t}`).toBeGreaterThan(0.35);
+              expect(gap).toBeLessThan(0.51);
+            }
+          }
+        }
+        last = now;
+      }
+      expect(train.arrivals).toBe(4);
+    }
   });
 });

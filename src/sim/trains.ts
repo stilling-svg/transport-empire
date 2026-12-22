@@ -161,8 +161,11 @@ export function planTrain(world: World, v: Vehicle): boolean {
     const rest = v.trail.slice(0, -1).reverse();
     v.tile = tail;
     v.trail = [...rest, oldHead];
+    v.behind = -1;
     path = backward;
   }
+  // A one-tile train simply sets off the other way.
+  if (path && v.trail.length === 0 && path[1] === v.behind) v.behind = -1;
   if (!path) {
     v.state = 'lost';
     v.waitTicks = RETRY_TICKS;
@@ -201,6 +204,7 @@ function arrive(world: World, v: Vehicle): void {
 function enterDepot(world: World, v: Vehicle): void {
   releaseAll(world, v);
   v.trail = [];
+  v.behind = -1;
   v.state = 'servicing';
   v.waitTicks = SERVICE_TICKS;
   v.progress = 0;
@@ -323,6 +327,7 @@ export function updateTrain(world: World, v: Vehicle): void {
         v.trail.unshift(prev);
         while (v.trail.length > length - 1) {
           const gone = v.trail.pop()!;
+          v.behind = gone;
           if (world.railReserved[gone] === v.id && gone !== v.tile && !v.trail.includes(gone)) {
             world.railReserved[gone] = -1;
           }

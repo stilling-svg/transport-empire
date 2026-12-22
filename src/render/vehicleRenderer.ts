@@ -7,12 +7,10 @@ import { frame } from './atlas.ts';
 import { HEIGHT_STEP, TILE_H, TILE_W } from './iso.ts';
 import type { MapRenderer, ViewRect } from './mapRenderer.ts';
 import { LiveMesh, QuadList } from './quads.ts';
-import { chainOf, pointOnChain } from './vehiclePath.ts';
+import { carPlace } from './vehiclePath.ts';
 
 /** How far to the right of the centre line road vehicles drive, in tiles. */
 const LANE_OFFSET = 0.11;
-/** Distance between two cars of a train, in tiles (two cars per tile). */
-const CAR_SPACING = 0.5;
 
 interface Car {
   picture: string;
@@ -61,10 +59,9 @@ export class VehicleRenderer {
       }
       if (vehicle.state === 'idle' || vehicle.state === 'servicing') continue;
       const train = vehicle.model === 'train';
-      const { chain, nose } = chainOf(vehicle);
       const lane = train ? 0 : LANE_OFFSET;
       for (let k = 0; k <= (train ? vehicle.wagons : 0); k++) {
-        const p = pointOnChain(chain, nose + k * CAR_SPACING, width, heights);
+        const p = carPlace(vehicle, k, width, heights);
         // Inside the depot building.
         if (world.depotAt[Math.floor(p.y) * width + Math.floor(p.x)]! >= 0) continue;
         const { u, v } = mapView.pointToView(p.x - p.dy * lane, p.y + p.dx * lane);

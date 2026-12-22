@@ -86,6 +86,8 @@ export interface Vehicle {
   pendingWagons: number;
   /** Trains: tiles behind the head, nearest first (the rest of the train). */
   trail: number[];
+  /** Trains: the tile the last car just left (-1 or missing after turning around). Only used for drawing. */
+  behind?: number;
   /** Trains: ticks spent waiting for a free path; warns once when stuck. */
   stuckTicks: number;
   stuckNotified: boolean;
