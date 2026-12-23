@@ -257,6 +257,7 @@ export class Game {
     const url = new URL(window.location.href);
     url.search = '';
     window.history.replaceState(null, '', url);
+    this.toolbar.setMode('road');
     this.tutorialStep = 0;
     this.showTutorialStep();
   }
