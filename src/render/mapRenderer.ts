@@ -340,7 +340,10 @@ export class MapRenderer {
         // In front unless the vehicle is past the object's front edge on either side.
         const frontU = o.strip === 'v' ? u + 0.25 : u + 1;
         const frontV = o.strip === 'u' ? v + 0.25 : v + 1;
-        if (cu >= frontU || cv >= frontV || (cu >= u + o.back && cv >= v + o.back)) continue;
+        if (o.front) {
+          // A railing on the near side: only what has passed it is not behind it.
+          if (cu >= u + (o.front === 'v' ? 0.75 : 1) || cv >= v + (o.front === 'u' ? 0.75 : 1)) continue;
+        } else if (cu >= frontU || cv >= frontV || (cu >= u + o.back && cv >= v + o.back)) continue;
         const f: Frame = frame(o.name)!;
         const { px, py } = tileTop(u, v, own);
         q.add(f, px, py - TILE_H * -o.back - o.lift * HEIGHT_STEP, clip);

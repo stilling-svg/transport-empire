@@ -8,7 +8,7 @@
 import * as S from './coast.ts';
 import * as C from './colors.ts';
 import { STEP, cliff, land, rail, road, waves } from './ground.ts';
-import { BOATS, CLUMPS, GATE_FRAMES, HEADINGS, HOUSES, ITEMS, PEOPLE, PERIOD, PROMENADES, PUFFS, REEDS, SHORES, TOWN_CARS, WATER_FRAMES, type Kind, type Soil } from './kinds.ts';
+import { BOATS, CLUMPS, GATE_FRAMES, HEADINGS, HOUSES, ITEMS, PEOPLE, PERIOD, PROMENADES, PUFFS, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, SHORES, TOWN_CARS, WATER_FRAMES, type Kind, type Soil } from './kinds.ts';
 import * as M from './models.ts';
 import { face, place, type Material, type Solid } from './raster.ts';
 
@@ -147,8 +147,14 @@ export function catalog(): Entry[] {
   turned('road_depot', M.roadDepot());
   turned('train_depot', M.trainDepot());
   for (const kind of ['plain', 'canopy', 'house'] as const) turned(`platform.${kind}`, M.platform(kind));
-  turned('bridge.road', M.bridge(false));
-  turned('bridge.rail', M.bridge(true));
+  for (const r of [0, 3]) {
+    for (const [way, kinds] of [['road', ROAD_BRIDGES], ['rail', RAIL_BRIDGES]] as const) {
+      for (const kind of kinds) {
+        out.push({ name: `bridge.${way}.${kind}.${r}`, solids: place(M.bridge(kind, way === 'rail', false), 0, 0, 0, r) });
+        out.push({ name: `bridge_front.${way}.${kind}.${r}`, solids: place(M.bridge(kind, way === 'rail', true), 0, 0, 0, r) });
+      }
+    }
+  }
   turned('crossing', M.crossing());
   for (const r of [0, 3]) {
     for (const side of [0, 1] as const) {

@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { HEADINGS } from '../src/art/kinds.ts';
+import { HEADINGS, RAIL_BRIDGES, ROAD_BRIDGES } from '../src/art/kinds.ts';
 import atlas from '../src/assets/atlas.json' with { type: 'json' };
 import { generateMap } from '../src/mapgen/generator.ts';
+import { WaterKind } from '../src/mapgen/types.ts';
 import { tutorialMap } from '../src/mapgen/tutorialMap.ts';
-import { groundPieces, tileObject } from '../src/render/tilePictures.ts';
+import { bridgeKind, groundPieces, tileObject } from '../src/render/tilePictures.ts';
 import { carPlace, pointOnChain } from '../src/render/vehiclePath.ts';
 import { MapView, type Rotation } from '../src/render/view.ts';
 import { World } from '../src/sim/world.ts';
 import { ExpandingBot, buildCoalLine } from './bot.ts';
-import { col, flatMap, row } from './helpers.ts';
+import { col, flatMap, row, setWater } from './helpers.ts';
 
 const frames = new Set(Object.keys(atlas.frames));
 
@@ -49,7 +50,13 @@ describe('picture atlas', () => {
     for (const t of ['bus_stop', 'loading_bay', 'platform.house', 'platform.canopy', 'platform.plain']) want.push(`${t}.0`, `${t}.3`);
     for (const t of ['road_depot', 'train_depot']) for (let r = 0; r < 4; r++) want.push(`${t}.${r}`);
     for (const b of [3, 6, 9, 12]) want.push(`road.d${b}`, `street.d${b}`, `rail.d${b}`);
-    want.push('cross.5', 'cross.10', 'crossing.0', 'crossing.1', 'bridge.road.0', 'bridge.road.1', 'bridge.rail.0', 'bridge.rail.1');
+    want.push('cross.5', 'cross.10', 'crossing.0', 'crossing.1');
+    for (const part of ['bridge', 'bridge_front']) {
+      for (const r of [0, 3]) {
+        for (const kind of ROAD_BRIDGES) want.push(`${part}.road.${kind}.${r}`);
+        for (const kind of RAIL_BRIDGES) want.push(`${part}.rail.${kind}.${r}`);
+      }
+    }
     const cars = ['bus', 'van', 'coach', 'kestrel', 'falcon', 'swift', 'wagon.passengers', 'wagon.mail', 'wagon.food', 'wagon.planks'];
     for (const c of ['coal', 'grain', 'wood', 'food', 'planks', 'none']) cars.push(`truck.${c}`);
     for (const c of ['coal', 'grain', 'wood', 'none']) cars.push(`open.${c}`);
@@ -132,5 +139,46 @@ describe('vehicle movement', () => {
       }
       expect(train.arrivals).toBe(4);
     }
+  });
+});
+
+describe('bridges', () => {
+  /** A river of `wide` tiles from x = 8, with a road and a railway across it on every other row. */
+  function crossed(wide: number): World {
+    const map = flatMap(24, 24);
+    for (let y = 0; y < 24; y++) for (let x = 8; x < 8 + wide; x++) setWater(map, x, y, WaterKind.River);
+    const w = new World(map);
+    w.finance.money = 1e7;
+    for (let y = 1; y < 23; y += 2) {
+      if (y % 4 === 1) w.buildRoad(row(map, y, 6, 12));
+      else w.buildRail(row(map, y, 6, 12));
+    }
+    return w;
+  }
+
+  it('come in different kinds', () => {
+    const w = crossed(1);
+    const kinds = new Set<string>();
+    for (let y = 1; y < 23; y += 2) kinds.add(bridgeKind(w, y * 24 + 8));
+    expect(kinds.size).toBeGreaterThanOrEqual(3);
+  });
+
+  it('look the same from end to end', () => {
+    const w = crossed(3);
+    for (let y = 1; y < 23; y += 2) expect(new Set([8, 9, 10].map((x) => bridgeKind(w, y * 24 + x))).size).toBe(1);
+  });
+
+  it('are masonry near a town', () => {
+    const w = crossed(1);
+    w.map.towns.push({ id: 0, name: 'Ashby', x: 6, y: 12, population: 400 });
+    for (const y of [5, 9, 13, 17]) expect(['stone', 'brick']).toContain(bridgeKind(w, y * 24 + 8));
+    expect(bridgeKind(w, 11 * 24 + 8)).toBe('stone');
+  });
+
+  it('have a railing in front of the traffic', () => {
+    const w = crossed(1);
+    const view = new MapView(24, 24, 0);
+    expect(tileObject(w, view, 8, 5)).toMatchObject({ front: 'u' });
+    expect(tileObject(w, view, 7, 5)).toBeNull();
   });
 });

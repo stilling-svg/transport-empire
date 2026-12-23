@@ -2,7 +2,7 @@
  * Decides which pictures from the atlas show a tile, in the current view.
  * Plain logic without PixiJS, so it can be tested.
  */
-import { BOATS, CLUMPS, HOUSES, PERIOD, PROMENADES, REEDS, type Kind, type Soil } from '../art/kinds.ts';
+import { BOATS, CLUMPS, HOUSES, PERIOD, PROMENADES, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, type Kind, type RailBridge, type RoadBridge, type Soil } from '../art/kinds.ts';
 import { Occupant, Terrain, WaterKind, type IndustryType } from '../mapgen/types.ts';
 import { isDiagonal } from '../sim/diagonal.ts';
 import type { World } from '../sim/world.ts';
@@ -19,6 +19,8 @@ export interface TileObject {
   back: number;
   /** Part of the tile in front of which vehicles drive: they are never behind it. */
   strip: '' | 'u' | 'v' | 'flat';
+  /** Stands along the tile's near edge in front of vehicles on the tile, which run along u or v. */
+  front?: 'u' | 'v';
   /** Height steps from the tile's surface. */
   lift: number;
 }
@@ -136,6 +138,37 @@ function waterEdge(world: World, view: MapView, u: number, v: number, i: number,
   }
 }
 
+/**
+ * What a bridge looks like: masonry near towns, steel in the hills, timber in
+ * the woods and otherwise by chance. All tiles of one bridge look the same.
+ */
+export function bridgeKind(world: World, i: number): RoadBridge | RailBridge {
+  const { map } = world;
+  const { width } = map;
+  const rail = world.rails[i] !== 0;
+  const layer = rail ? world.rails : world.roads;
+  const step = layer[i]! & 10 ? 1 : width;
+  let first = i;
+  while (first - step >= 0 && map.water[first - step] !== WaterKind.None && layer[first - step] !== 0) first -= step;
+  const x = first % width;
+  const y = (first - x) / width;
+  const roll = (tileHash(x, y) >>> 7) % 100;
+  if (map.towns.some((t) => Math.max(Math.abs(t.x - x), Math.abs(t.y - y)) <= 9)) return rail || roll < 50 ? 'stone' : 'brick';
+  let trees = 0;
+  let top = 0;
+  for (let b = Math.max(0, y - 3); b <= Math.min(map.height - 1, y + 3); b++) {
+    for (let a = Math.max(0, x - 3); a <= Math.min(width - 1, x + 3); a++) {
+      const j = b * width + a;
+      if (map.terrain[j] === Terrain.Forest || map.terrain[j] === Terrain.Jungle) trees++;
+      top = Math.max(top, map.heights[j]!);
+    }
+  }
+  if (top >= 6) return 'steel';
+  if (trees >= 8) return 'wood';
+  if (rail) return RAIL_BRIDGES[roll % 3]!;
+  return ROAD_BRIDGES[roll % 4]!;
+}
+
 /** Ground pictures of a tile, first to last, starting with the steps down to its front neighbours. */
 export function groundPieces(world: World, view: MapView, u: number, v: number): Piece[] {
   const i = tileAt(view, u, v);
@@ -166,7 +199,7 @@ export function groundPieces(world: World, view: MapView, u: number, v: number):
   }
   const road = view.maskToView(world.roads[i]!);
   const rail = view.maskToView(world.rails[i]!);
-  if (wet && (road || rail)) out.push([`bridge.${rail ? 'rail' : 'road'}.${(road || rail) & 10 ? 0 : 1}`, 0]);
+  if (wet && (road || rail)) out.push([`bridge.${rail ? 'rail' : 'road'}.${bridgeKind(world, i)}.${(road || rail) & 10 ? 0 : 3}`, 0]);
   if (road) out.push([`${map.occupant[i] === Occupant.Town ? 'street' : 'road'}.${isDiagonal(world.roads, map.width, i) ? 'd' : ''}${road}`, 0]);
   if (rail) out.push([road ? `cross.${rail & 10 ? 10 : 5}` : `rail.${isDiagonal(world.rails, map.width, i) ? 'd' : ''}${rail}`, 0]);
   return out;
@@ -195,6 +228,9 @@ export function tileObject(world: World, view: MapView, u: number, v: number): T
       return { name: `platform.${part}.${turn}`, back: 0, strip, lift: 0 };
     }
     if (stop) return { name: `${stop.kind === 'truck' ? 'loading_bay' : 'bus_stop'}.${turn}`, back: 0, strip, lift: 0 };
+    if (map.water[i] !== WaterKind.None) {
+      return { name: `bridge_front.${rail ? 'rail' : 'road'}.${bridgeKind(world, i)}.${turn}`, back: 0, strip: '', lift: 0, front: alongU ? 'u' : 'v' };
+    }
     if (road && rail) return { name: `crossing.${alongU ? 0 : 1}`, back: 0, strip: 'flat', lift: 0 };
     return null; // nothing else grows on a road or track
   }

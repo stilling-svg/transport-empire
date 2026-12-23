@@ -397,6 +397,9 @@ eller starte et rigtigt spil. Det tager omkring 5 minutter.
   joller. Fra 500: stenkaj med gelænder, lygter, bænke og både. Fra 900: også
   pakhuse og en kran. Byens folk går tur på kajen. Bygger spilleren på kajen,
   viger pynten.
+- **Broer (kun udseende, samme pris):** vejbroer er af træ, sten, mursten eller
+  stål, og togbroer er træbukke, stenbuer eller stålgitter. Stedet bestemmer:
+  sten eller mursten ved byer, stål i bjerge, træ i skove og ellers tilfældigt.
 - **Læsning og losning:** vognene tømmes og fyldes én ad gangen, mens varer og
   passagerer flyttes mellem vogn og perron. Ventende varer og passagerer kan ses
   ved stoppene. Betalingen svæver op, når varerne er losset.

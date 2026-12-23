@@ -33,3 +33,8 @@ export const CHIMNEYS: Record<string, { at: ReadonlyArray<readonly [number, numb
   cottage_u: { at: [[22.5, 11.5, 27]], centre: 16, size: 0.5 },
   cottage_v: { at: [[11.5, 10.5, 27]], centre: 16, size: 0.5 },
 };
+/** What bridges can look like. */
+export const ROAD_BRIDGES = ['wood', 'stone', 'brick', 'steel'] as const;
+export const RAIL_BRIDGES = ['wood', 'stone', 'steel'] as const;
+export type RoadBridge = (typeof ROAD_BRIDGES)[number];
+export type RailBridge = (typeof RAIL_BRIDGES)[number];

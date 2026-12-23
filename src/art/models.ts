@@ -1,5 +1,6 @@
 /** Pixel-art models of the game's buildings, plants and vehicles (all original). */
 import * as C from './colors.ts';
+import type { RailBridge, RoadBridge } from './kinds.ts';
 import { barrel, box, column, ellipsoid, face, gable, pyramid, type BoxMats, type Material, type Ramp, type Solid } from './raster.ts';
 
 /** Repeatable noise in [0, 1) for a pair of whole numbers. */
@@ -438,15 +439,71 @@ export function trainDepot(): Solid[] {
     ...box(14, 5, 21, 18, 26, 29, { top: seams(C.SLATE, 3), v: plain(C.WOOD, -0.5), u: (a) => [C.WOOD, mod(a, 3) < 1 ? -1.6 : -0.3] }),
   ];
 }
-/** Wooden road bridge or steel rail bridge along u: sides, low rails and a pier. */
-export function bridge(rail: boolean): Solid[] {
-  const side: Material = rail
-    ? (a, b) => (b < 1 || b > 5 || Math.abs(mod(a, 8) - b * 1.3) < 1 || Math.abs(8 - mod(a, 8) - b * 1.3) < 1 ? [C.STEEL, -0.3] : [C.IRON, -1])
-    : planks(C.WOOD);
-  const edge = rail ? C.STEEL : C.WOOD;
-  const out = [...box(0, 7, -5.5, 32, 25, 0, { top: rail ? plain(C.BALLAST, -1) : plain(C.WOOD, -0.6), v: side, u: side })];
-  for (const v of [6.6, 24.6]) out.push(...box(0, v, 0, 32, v + 0.8, 1.6, plain(edge, 0.6)));
-  if (!rail) for (const v of [6.6, 24.6]) for (const u of [3, 13, 23]) out.push(...box(u, v, 0, u + 1, v + 0.8, 3.6, plain(edge, 1)));
+/** A see-through steel lattice, `h` high. */
+const lattice = (r: Ramp, h: number, bay = 8, l = 0): Material => (a, b) => {
+  if (b < 1.1 || b > h - 1.2 || mod(a + 0.5, bay) < 1) return [r, l + (b > h - 1.2 ? 0.8 : 0)];
+  const y = (b / h) * bay;
+  const zig = mod(Math.floor(a / bay), 2) ? bay - y : y;
+  return Math.abs(mod(a, bay) - zig) < 0.9 ? [r, l - 0.4] : null;
+};
+/** A masonry side with `n` low arches; the dark below them is water in the shade. */
+const arches = (wall: Material, ring: Ramp, n: number): Material => (a, b) => {
+  const span = 32 / n;
+  const x = (mod(a, span) - span / 2) / (span / 2 - 2);
+  const top = 4.4 * Math.sqrt(Math.max(0, 1 - x * x));
+  return Math.abs(x) < 1 && b < top ? [C.WATER, -2] : Math.abs(x) < 1.12 && b < top + 1.1 ? [ring, 0.5] : wall(a, b);
+};
+/** Posts with crossed boards between them, over dark water. */
+const trestle: Material = (a, b) => {
+  const x = mod(a + 1, 8);
+  if (b > 4 || x < 2) return [C.WOOD, b > 4 ? 0.4 : 0];
+  return Math.abs(x - 2 - b * 1.5) < 0.8 || Math.abs(8 - x - b * 1.5) < 0.8 ? [C.WOOD, -0.6] : [C.WATER, -2];
+};
+/**
+ * A bridge along u: the deck with the railing on its far side or, as the
+ * `front`, only the railing on the near side, which goes in front of traffic.
+ */
+export function bridge(kind: RoadBridge | RailBridge, rail: boolean, front: boolean): Solid[] {
+  const out: Solid[] = [];
+  const deck = (top: Material, side: Material): void => {
+    if (!front) out.push(...box(0, 7, -5.5, 32, 25, 0, { top, v: side, u: side }));
+  };
+  const v = front ? 24.8 : 6.4;
+  /** A railing as long as the tile, so bridges of several tiles join up. */
+  const railing = (h: number, side: Material, top: Material, thick = 0.9): void => void out.push(...box(0, v, 0, 32, v + thick, h, { top, v: side, u: side }));
+  const posts = (at: readonly number[], h: number, m: Material, half = 0.8): void => {
+    for (const u of at) out.push(...box(u - half, v - 0.3, 0, u + half, v + 1.2, h, m));
+  };
+  const ballast = plain(C.BALLAST, -1);
+  switch (kind) {
+    case 'wood':
+      deck(rail ? ballast : plain(C.WOOD, -0.6), trestle);
+      if (rail) railing(1.4, plain(C.WOOD, 0.3), plain(C.WOOD, 1));
+      else {
+        railing(5, (_a, b) => (b > 3.8 || (b > 1.6 && b < 2.6) ? [C.WOOD, 0.9] : null), (a) => [C.WOOD, mod(a, 8) < 1 ? 0 : 1.2]);
+        posts([4, 12, 20, 28], 6, plain(C.WOOD, 0.6));
+      }
+      break;
+    case 'stone': {
+      const wall = bricks(C.ROCK);
+      deck(rail ? ballast : plain(C.PAVING, -0.4), arches(wall, C.PAVING, rail ? 2 : 1));
+      railing(rail ? 2.2 : 3.8, wall, plain(C.ROCK, 1.2), 1.4);
+      if (!rail) posts([2, 30], 5.4, plain(C.ROCK, 0.9), 1.6);
+      break;
+    }
+    case 'brick':
+      deck(plain(C.PAVING, -0.4), arches(brickMat, C.CREAM, 2));
+      railing(4, (a, b) => (b > 3 ? [C.CREAM, 0] : brickMat(a, b)), plain(C.CREAM, 0.6), 1.4);
+      posts([16], 12, plain(C.IRON, 0.8), 0.5);
+      out.push(ellipsoid(16, v + 0.5, 13, 1.7, 1.8, plain(C.GLOW, 1.5)));
+      break;
+    case 'steel': {
+      const [ramp, h] = rail ? [C.STEEL, 11] : [C.GREEN, 9];
+      deck(rail ? ballast : plain(C.ASPHALT, -0.2), (a, b) => (b > 3.6 ? [ramp, 0.4] : mod(a - 12, 32) < 8 ? [C.PAVING, -0.4] : [C.WATER, -2]));
+      railing(h, lattice(ramp, h, 8, rail ? 0 : 1.3), plain(ramp, rail ? 1.4 : 2.4), 1);
+      break;
+    }
+  }
   return out;
 }
 /** Level crossing posts with the arms up, for track along u. */
