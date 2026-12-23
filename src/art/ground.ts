@@ -1,6 +1,7 @@
 /** Ground surfaces: terrain texture, roads, track, water and cliff faces. */
 import * as C from './colors.ts';
 import { PERIOD, WATER_FRAMES, type Kind, type Soil } from './kinds.ts';
+import { pileWall, quayWall } from './coast.ts';
 import { hash } from './models.ts';
 import { UNIT, type Material, type Ramp, type Texel } from './raster.ts';
 
@@ -51,6 +52,8 @@ function terrain(kind: Kind, u: number, v: number, time = 0): Texel {
     }
     case 'paving':
       return [C.PAVING, -1.3 + (mod(u, 5.34) < 0.8 || mod(v, 5.34) < 0.8 ? -0.6 : 0) + (fine > 0.9 ? 0.4 : 0)];
+    case 'boards':
+      return [C.WOOD, 0.2 + (mod(v, 4) < 0.8 ? -1.2 : (hash(Math.floor(u / 16), Math.floor(v / 4), 9) - 0.5) * 0.9)];
     case 'yard':
       return [fine > 0.75 ? C.BALLAST : C.EARTH, -1.6 + patch + (fine < 0.1 ? -1 : 0)];
   }
@@ -116,10 +119,14 @@ export const rail = (bits: number, crossing: boolean, diagonal = false): Materia
   return null;
 };
 
-const SOIL: Record<Soil, Ramp> = { earth: C.EARTH, stone: C.ROCK, sand: C.SAND, sea: C.WATER };
+const SOIL: Record<Soil, Ramp> = { earth: C.EARTH, stone: C.ROCK, sand: C.SAND, sea: C.WATER, quay: C.PAVING, piles: C.WOOD };
 /** Side of a step in the terrain; row 0 is the grassy top step, the others vary the texture. */
 export const cliff = (soil: Soil, row: number): Material => (a, b) =>
-  soil === 'sea'
+  soil === 'quay'
+    ? quayWall(a, b + row * 8)
+    : soil === 'piles'
+    ? pileWall(a, row === 0 ? b : 0)
+    : soil === 'sea'
     ? [C.WATER, -1]
     : soil === 'earth' && row === 0
       ? [hash(Math.floor(a / 3), Math.floor(b / 2), 6) > 0.86 ? C.EARTH : C.GRASS, -0.6 + (hash(Math.floor(a), Math.floor(b), 7) - 0.5) * 1.2]

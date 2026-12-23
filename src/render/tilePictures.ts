@@ -2,10 +2,11 @@
  * Decides which pictures from the atlas show a tile, in the current view.
  * Plain logic without PixiJS, so it can be tested.
  */
-import { CLUMPS, HOUSES, PERIOD, type Kind, type Soil } from '../art/kinds.ts';
+import { BOATS, CLUMPS, HOUSES, PERIOD, PROMENADES, REEDS, type Kind, type Soil } from '../art/kinds.ts';
 import { Occupant, Terrain, WaterKind, type IndustryType } from '../mapgen/types.ts';
 import { isDiagonal } from '../sim/diagonal.ts';
 import type { World } from '../sim/world.ts';
+import { harboursOf, shoreOf, type Shore } from './coast.ts';
 import { tileHash } from './iso.ts';
 import type { MapView } from './view.ts';
 
@@ -48,6 +49,8 @@ export function tileAt(view: MapView, u: number, v: number): number {
 function landKind(world: World, i: number): Kind {
   const { map } = world;
   if (map.water[i] !== WaterKind.None) return 'water';
+  const quay = harboursOf(world).quays.get(i);
+  if (quay) return quay.stone ? 'paving' : 'boards';
   if (map.occupant[i] === Occupant.Industry) return 'yard';
   if (world.depotAt[i]! >= 0) return 'yard';
   if (map.occupant[i] === Occupant.Town) return world.roads[i] !== 0 || !isCottage(world, i) ? 'paving' : 'grass';
@@ -87,6 +90,52 @@ function storeys(world: World, i: number): number {
 }
 const isCottage = (world: World, i: number): boolean => storeys(world, i) === 0;
 
+/** Neighbours of a view tile with their direction bit: edges, then corners. */
+const EDGES = [[1, 0, -1], [2, 1, 0], [4, 0, 1], [8, -1, 0]] as const;
+const CORNERS = [[1, 1, -1, 3], [2, 1, 1, 6], [4, -1, 1, 12], [8, -1, -1, 9]] as const;
+
+/** Which edges and corners of a view tile touch tiles that pass `test`, as in the shore pictures. */
+function touching(view: MapView, u: number, v: number, test: (tile: number) => boolean): [edges: number, corners: number] {
+  let edges = 0;
+  let corners = 0;
+  for (const [bit, du, dv] of EDGES) {
+    const j = tileAt(view, u + du, v + dv);
+    if (j >= 0 && test(j)) edges |= bit;
+  }
+  for (const [bit, du, dv, beside] of CORNERS) {
+    if (edges & beside) continue;
+    const j = tileAt(view, u + du, v + dv);
+    if (j >= 0 && test(j)) corners |= bit;
+  }
+  return [edges, corners];
+}
+
+const SHORE_PICTURE: Record<Exclude<Shore, ''>, string> = { beach: 'beach', cliff: 'rim', green: 'bank', quay: 'kerb' };
+
+/** Shallows, foam and sand running into the water, for a water tile. */
+function waterEdge(world: World, view: MapView, u: number, v: number, i: number, sink: number, out: Piece[]): void {
+  const { map } = world;
+  const [landE, landC] = touching(view, u, v, (j) => map.water[j] === WaterKind.None);
+  if (!landE && !landC) return;
+  const [e, c] = touching(view, u, v, (j) => shoreOf(world, j) === 'beach');
+  if (map.water[i] === WaterKind.River) return;
+  if (e || c) out.push([`shallow.${e}.${c}`, sink]);
+  // Beach edges can hide a corner of the other land and the other way round.
+  for (let k = 0; k < 4; k++) {
+    // Foam lies at the foot of the sand on the far sides, else right at the land.
+    if (landE & (1 << k)) out.push([`foam.0.${k}.${e & (1 << k) & 9 ? 1 : 0}`, sink]);
+    if (landC & (1 << k)) out.push([`foam.0.${k + 4}.${c & (1 << k) & 13 ? 1 : 0}`, sink]);
+  }
+  const [backE, backC] = [e & 9, c & 13];
+  // A corner next to a front edge needs its own look-up, as that edge is left out here.
+  if (backE || backC) {
+    let drop = 0;
+    for (const [bit, du, dv] of EDGES) if (backE & bit) drop = Math.max(drop, map.heights[tileAt(view, u + du, v + dv)]! - map.heights[i]!);
+    for (const [bit, du, dv] of CORNERS) if (backC & bit) drop = Math.max(drop, map.heights[tileAt(view, u + du, v + dv)]! - map.heights[i]!);
+    out.push([`slope.${drop >= 1 ? 1 : 0}.${backE}.${backC}`, sink]);
+  }
+}
+
 /** Ground pictures of a tile, first to last, starting with the steps down to its front neighbours. */
 export function groundPieces(world: World, view: MapView, u: number, v: number): Piece[] {
   const i = tileAt(view, u, v);
@@ -97,8 +146,12 @@ export function groundPieces(world: World, view: MapView, u: number, v: number):
   const own = surface(world, i);
   const sink = map.heights[i]! - own;
   const kind = landKind(world, i);
-  const soil: Soil = wet ? 'sea' : kind === 'rock' || kind === 'snow' ? 'stone' : kind === 'desert' ? 'sand' : 'earth';
+  const shore = shoreOf(world, i);
+  const quay = harboursOf(world).quays.get(i);
+  const base: Soil = wet ? 'sea' : quay ? (quay.stone ? 'quay' : 'piles') : kind === 'rock' || kind === 'snow' ? 'stone' : kind === 'desert' ? 'sand' : 'earth';
   for (const [side, j] of [['right', tileAt(view, u + 1, v)], ['left', tileAt(view, u, v + 1)]] as const) {
+    const coastal = j >= 0 && map.water[j] !== WaterKind.None;
+    const soil: Soil = coastal && shore === 'beach' ? 'sand' : coastal && shore === 'cliff' ? 'stone' : base;
     const drop = own - (j < 0 ? -1 : surface(world, j));
     for (let k = 0; k < drop; k++) {
       out.push([`cliff.${side}.${soil}.${k === 0 ? 0 : 1 + ((u + v + k) % 2)}${drop - k < 1 ? '.half' : ''}`, sink + k]);
@@ -106,6 +159,11 @@ export function groundPieces(world: World, view: MapView, u: number, v: number):
   }
   const n = PERIOD[kind];
   out.push([`land.${kind}.${u % n}.${v % n}`, sink]);
+  if (wet) waterEdge(world, view, u, v, i, sink, out);
+  else if (shore) {
+    const [e, c] = touching(view, u, v, (j) => map.water[j] !== WaterKind.None);
+    out.push([`${SHORE_PICTURE[shore]}.${e}.${c}`, 0]);
+  }
   const road = view.maskToView(world.roads[i]!);
   const rail = view.maskToView(world.rails[i]!);
   if (wet && (road || rail)) out.push([`bridge.${rail ? 'rail' : 'road'}.${(road || rail) & 10 ? 0 : 1}`, 0]);
@@ -164,9 +222,20 @@ export function tileObject(world: World, view: MapView, u: number, v: number): T
     const model = tall === 0 ? 'cottage' : (`town${tall as 2 | 3 | 4}` as const);
     return { name: `${model}.${r % HOUSES[model]}.${turn}`, back: 0, strip: '', lift: 0 };
   }
-  if (map.water[i] !== WaterKind.None) return null;
+  if (map.water[i] !== WaterKind.None) return waterObject(world, view, u, v, i, r);
+  const quay = harboursOf(world).quays.get(i);
+  if (quay) {
+    const [edges] = touching(view, u, v, (j) => map.water[j] !== WaterKind.None);
+    if (quay.prop === 'warehouse' || quay.prop === 'crane') return { name: `${quay.prop}.${FACING[lowest(edges)]}`, back: 0, strip: '', lift: 0 };
+    const k = (r >>> 4) % PROMENADES;
+    // Low things: people walk in front of them.
+    return { name: `quay.${edges}.${edges === 0 && k === 1 ? 0 : k}`, back: 0, strip: 'flat', lift: 0 };
+  }
+  const shore = shoreOf(world, i);
   let clump: keyof typeof CLUMPS | '' = '';
-  if (map.terrain[i] === Terrain.Forest) clump = 'forest';
+  if (shore === 'beach' && map.terrain[i] !== Terrain.Forest && map.terrain[i] !== Terrain.Jungle) clump = r % 8 === 0 ? 'beach_thing' : '';
+  else if (shore === 'cliff' && (map.terrain[i] === Terrain.Grass || map.terrain[i] === Terrain.Rough) && r % 3 === 0) clump = 'rough';
+  else if (map.terrain[i] === Terrain.Forest) clump = 'forest';
   else if (map.terrain[i] === Terrain.Jungle) clump = 'jungle';
   else if (map.terrain[i] === Terrain.Rock) {
     // Peaks stand apart; the rock between them stays open.
@@ -176,6 +245,39 @@ export function tileObject(world: World, view: MapView, u: number, v: number): T
   else if (map.terrain[i] === Terrain.Rough && r % 3 === 0) clump = 'rough';
   if (clump === '') return null;
   return { name: `${clump}.${(r >>> 5) % CLUMPS[clump]}`, back: 0, strip: '', lift: 0 };
+}
+
+/** Quarter turns that make something at the -v side lie at a view direction. */
+const TOWARDS: Record<number, number> = { 1: 0, 2: 1, 4: 2, 8: 3 };
+
+/** Boats, jetties, reeds and rocks in the water. */
+function waterObject(world: World, view: MapView, u: number, v: number, i: number, r: number): TileObject | null {
+  const { map } = world;
+  const { quays, jetties } = harboursOf(world);
+  const on = (name: string): TileObject => ({ name, back: 0, strip: '', lift: -0.5 });
+  const from = jetties.get(i);
+  if (from !== undefined) {
+    const [edge] = touching(view, u, v, (j) => j === from);
+    return on(`jetty.${TOWARDS[lowest(edge)]}`);
+  }
+  const edges = touching(view, u, v, (j) => map.water[j] === WaterKind.None)[0];
+  if (!edges) {
+    const [, c] = touching(view, u, v, (j) => shoreOf(world, j) === 'cliff');
+    return c && r % 4 === 0 ? on(`sea_rocks.${(r >>> 5) % CLUMPS.sea_rocks}`) : null;
+  }
+  const quay = touching(view, u, v, (j) => quays.has(j))[0];
+  if (quay) {
+    if (r % 5 > 2) return null;
+    const big = map.water[i] !== WaterKind.River && [...EDGES].some(([, du, dv]) => quays.get(tileAt(view, u + du, v + dv))?.stone);
+    const k = big ? (r >>> 5) % BOATS : (r >>> 5) % 2;
+    return on(`boat.${k}.${TOWARDS[lowest(quay)]}`);
+  }
+  const river = map.water[i] === WaterKind.River;
+  const cliff = touching(view, u, v, (j) => shoreOf(world, j) === 'cliff')[0];
+  if (cliff && !river) return r % 5 < 2 ? on(`sea_rocks.${(r >>> 5) % CLUMPS.sea_rocks}`) : null;
+  const green = touching(view, u, v, (j) => shoreOf(world, j) === 'green')[0];
+  if (green && r % (map.water[i] === WaterKind.Lake ? 2 : river ? 3 : 4) === 0) return on(`reeds.${(r >>> 5) % REEDS}.${TOWARDS[lowest(green)]}`);
+  return null;
 }
 
 const lowest = (bits: number): number => bits & -bits;

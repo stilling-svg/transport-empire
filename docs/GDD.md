@@ -382,6 +382,15 @@ eller starte et rigtigt spil. Det tager omkring 5 minutter.
 - **Røg fra industrier:** skorstenene ryger kun, når industrien er i drift: et
   køretøj med en rute (vej eller bane) forbinder den med en aftager eller
   leverandør af varen. Så kan man se på kortet, hvad der er koblet på.
+- **Kyster (kun udseende, ingen ændrede priser):** ved hav og søer skifter kysten i
+  strækninger mellem strand (sand, lavt vand og skum), klipper med sten i vandet og
+  grønne skrænter med siv. Høje kyster og bjerge får altid klipper, og ørken får
+  strand. Floder har de samme bredder uden skum og lavt vand.
+- **Havnefront (kun udseende):** byer med vand tæt på husene får en havnefront, og
+  den bliver større, når byen vokser. Under 500 indbyggere: trædæk, en træbro og
+  joller. Fra 500: stenkaj med gelænder, lygter, bænke og både. Fra 900: også
+  pakhuse og en kran. Byens folk går tur på kajen. Bygger spilleren på kajen,
+  viger pynten.
 - **Læsning og losning:** vognene tømmes og fyldes én ad gangen, mens varer og
   passagerer flyttes mellem vogn og perron. Ventende varer og passagerer kan ses
   ved stoppene. Betalingen svæver op, når varerne er losset.

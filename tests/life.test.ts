@@ -53,7 +53,7 @@ describe('town life', () => {
         const last = new Map(life.walkers.map((a) => [a, a.place]));
         life.update(0.05, []);
         for (const a of life.walkers) {
-          expect(w.roads[Math.floor(a.place.y) * width + Math.floor(a.place.x)]).not.toBe(0);
+          if (!a.quay) expect(w.roads[Math.floor(a.place.y) * width + Math.floor(a.place.x)]).not.toBe(0);
           const p = last.get(a);
           if (p) expect(Math.hypot(a.place.x - p.x, a.place.y - p.y)).toBeLessThan(0.1);
         }

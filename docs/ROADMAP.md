@@ -164,6 +164,8 @@ Indhold:
 - ✅ Animationer: vand, røg, bomme, bytrafik og fodgængere, læsning og losning samt
   beløb ved levering. Kan slås fra i ☰.
 - ✅ Skrå veje og spor (ønsket af ejeren).
+- ✅ Kyster med strand og klipper samt havnefront ved byer tæt på vand (ønsket af ejeren).
+- ✅ Ingen skov omkring gårde, og kun industrier i drift ryger (ønsket af ejeren).
 - Musik og lydeffekter, lavet i koden, med til/fra-knap.
 - Balancering ud fra spiltests og ydelsesoptimering.
 

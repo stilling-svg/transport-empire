@@ -1,11 +1,19 @@
 /** Names shared by the drawing tool and the game; keeps the models out of the web build. */
-export type Kind = 'grass' | 'rough' | 'field' | 'rock' | 'snow' | 'desert' | 'jungle' | 'paving' | 'yard' | 'water';
+export type Kind = 'grass' | 'rough' | 'field' | 'rock' | 'snow' | 'desert' | 'jungle' | 'paving' | 'yard' | 'boards' | 'water';
 /** The texture repeats after this many tiles in each direction. */
-export const PERIOD: Record<Kind, number> = { grass: 8, rough: 4, field: 4, rock: 4, snow: 4, desert: 6, jungle: 4, paving: 2, yard: 4, water: 6 };
-export type Soil = 'earth' | 'stone' | 'sand' | 'sea';
+export const PERIOD: Record<Kind, number> = { grass: 8, rough: 4, field: 4, rock: 4, snow: 4, desert: 6, jungle: 4, paving: 2, yard: 4, boards: 2, water: 6 };
+export type Soil = 'earth' | 'stone' | 'sand' | 'sea' | 'quay' | 'piles';
 /** How many different pictures there are of each. */
 export const HOUSES = { cottage: 10, town2: 6, town3: 6, town4: 3 } as const;
-export const CLUMPS = { forest: 8, jungle: 6, desert: 5, rough: 4, crag: 6, peak: 5 } as const;
+export const CLUMPS = { forest: 8, jungle: 6, desert: 5, rough: 4, crag: 6, peak: 5, sea_rocks: 5, beach_thing: 5 } as const;
+/** Pictures of boats (0-1 small, 2-3 big), reeds and things on a quay. */
+export const BOATS = 4;
+export const REEDS = 2;
+export const PROMENADES = 3;
+/** Shore shapes: every mix of edges with the corners that do not touch one of them. */
+export const SHORES: ReadonlyArray<readonly [edges: number, corners: number]> = Array.from({ length: 256 }, (_, k) => [k & 15, k >> 4] as const).filter(
+  ([e, c]) => (e || c) && !(c & 1 && e & 3) && !(c & 2 && e & 6) && !(c & 4 && e & 12) && !(c & 8 && e & 9),
+);
 export const HEADINGS = 8;
 /** Pictures in one round of moving water. */
 export const WATER_FRAMES = 8;

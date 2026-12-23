@@ -6,11 +6,14 @@ import { PEOPLE, TOWN_CARS } from '../art/kinds.ts';
 import { DIRS, RoadOwner } from '../sim/constants.ts';
 import { tileLength } from '../sim/diagonal.ts';
 import type { World } from '../sim/world.ts';
+import { harboursOf } from './coast.ts';
 import { pointOnChain, type Place, type Way } from './vehiclePath.ts';
 
 export interface Walker {
   picture: string;
   car: boolean;
+  /** Strolls along the harbour front instead of the streets. */
+  quay: boolean;
   /** Tiles it comes from, is on, goes to next and after that. */
   prev: number;
   cur: number;
@@ -51,6 +54,8 @@ export function crowd(population: number): { cars: number; people: number } {
 export class TownLife {
   walkers: Walker[] = [];
   private streets = new Set<number>();
+  private promenade = new Set<number>();
+  private readonly noRoads: Uint8Array;
   private seed: number;
   private sinceScan = Infinity;
   private readonly world: World;
@@ -60,6 +65,7 @@ export class TownLife {
     this.world = world;
     this.townId = townId;
     this.seed = (townId + 1) * 7919;
+    this.noRoads = new Uint8Array(world.roads.length);
   }
 
   private random(): number {
@@ -82,44 +88,54 @@ export class TownLife {
       for (const d of DIRS) if (roads[i]! & d.bit) queue.push(i + d.dx + d.dy * map.width);
     }
     const want = crowd(town.population);
-    this.walkers = this.walkers.filter((w) => this.streets.has(w.cur) && this.streets.has(w.next) && this.streets.has(w.after));
+    this.promenade = new Set();
+    for (const [i, q] of harboursOf(world).quays) if (q.town === this.townId && q.prop === 'promenade') this.promenade.add(i);
+    this.walkers = this.walkers.filter((w) => {
+      const on = w.quay ? this.promenade : this.streets;
+      return on.has(w.cur) && on.has(w.next) && on.has(w.after);
+    });
+    const front = [...this.promenade];
+    for (let k = this.walkers.filter((w) => w.quay).length; k < Math.min(12, front.length); k++) {
+      this.add(front[Math.floor(this.random() * front.length)]!, false, true);
+    }
     const tiles = [...this.streets];
     if (tiles.length < 2) return;
     for (const [car, n] of [[true, Math.min(want.cars, tiles.length >> 2)], [false, Math.min(want.people, tiles.length * 2)]] as const) {
-      const have = this.walkers.filter((w) => w.car === car);
+      const have = this.walkers.filter((w) => !w.quay && w.car === car);
       for (const extra of have.slice(n)) this.walkers.splice(this.walkers.indexOf(extra), 1);
       for (let k = have.length; k < n; k++) this.add(tiles[Math.floor(this.random() * tiles.length)]!, car);
     }
   }
 
-  private add(cur: number, car: boolean): void {
-    const next = this.choose(cur, -1);
+  private add(cur: number, car: boolean, quay = false): void {
+    const next = this.choose(cur, -1, quay);
     if (next < 0) return;
     const w: Walker = {
       picture: car ? `town_car.${Math.floor(this.random() * TOWN_CARS)}` : `person.${Math.floor(this.random() * PEOPLE)}`,
       car,
+      quay,
       prev: next,
       cur,
       next,
-      after: this.choose(next, cur),
+      after: this.choose(next, cur, quay),
       progress: this.random(),
       speed: car ? 1 + this.random() * 0.3 : 0.16 + this.random() * 0.1,
-      side: car ? CAR_LANE : this.random() < 0.5 ? PAVEMENT : -PAVEMENT,
+      side: quay ? this.random() * 0.24 - 0.12 : car ? CAR_LANE : this.random() < 0.5 ? PAVEMENT : -PAVEMENT,
       held: 0,
       place: { x: 0, y: 0, h: 0, dx: 1, dy: 0 },
     };
     // Coming from the opposite side if possible, so it does not start by turning round.
-    w.prev = this.choose(cur, next);
+    w.prev = this.choose(cur, next, quay);
     this.walkers.push(w);
   }
 
   /** A street tile to go to from `cur`, going back to `from` only at a dead end. */
-  private choose(cur: number, from: number): number {
+  private choose(cur: number, from: number, quay: boolean): number {
     const { roads, map } = this.world;
     const options: number[] = [];
     for (const d of DIRS) {
       const n = cur + d.dx + d.dy * map.width;
-      if ((roads[cur]! & d.bit) !== 0 && n !== from && this.streets.has(n)) options.push(n);
+      if (n !== from && (quay ? this.promenade.has(n) : (roads[cur]! & d.bit) !== 0 && this.streets.has(n))) options.push(n);
     }
     return options.length > 0 ? options[Math.floor(this.random() * options.length)]! : from;
   }
@@ -131,23 +147,26 @@ export class TownLife {
       this.scan();
     }
     const { world } = this;
-    const way: Way = { layer: world.roads, width: world.map.width, heights: world.map.heights };
+    const { width, heights } = world.map;
+    const street: Way = { layer: world.roads, width, heights };
+    const front: Way = { layer: this.noRoads, width, heights };
     // A street may have been demolished since the last look.
-    this.walkers = this.walkers.filter((w) => world.roads[w.cur] !== 0 && world.roads[w.next] !== 0);
+    this.walkers = this.walkers.filter((w) => w.quay || (world.roads[w.cur] !== 0 && world.roads[w.next] !== 0));
     for (const w of this.walkers) {
       let speed = w.speed;
+      const way = w.quay ? front : street;
       if (w.car) {
         const ahead = this.blocked(w, obstacles);
         w.held = ahead ? w.held + dt : Math.max(0, w.held - dt * 2);
         if (ahead && w.held < PATIENCE) speed = 0;
       }
-      w.progress += (speed * dt) / tileLength(world.roads, world.map.width, w.progress < 0.5 ? w.cur : w.next);
+      w.progress += (speed * dt) / tileLength(way.layer, width, w.progress < 0.5 ? w.cur : w.next);
       while (w.progress >= 1) {
         w.progress -= 1;
         w.prev = w.cur;
         w.cur = w.next;
         w.next = w.after;
-        w.after = this.choose(w.next, w.cur);
+        w.after = this.choose(w.next, w.cur, w.quay);
       }
       w.place = pointOnChain([w.after, w.next, w.cur, w.prev], 2 - w.progress, way);
     }

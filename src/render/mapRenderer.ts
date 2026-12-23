@@ -11,6 +11,7 @@ import industries from '../data/industries.json' with { type: 'json' };
 import { Occupant, type IndustryType } from '../mapgen/types.ts';
 import type { World } from '../sim/world.ts';
 import { frame, type Frame } from './atlas.ts';
+import { refreshHarbours } from './coast.ts';
 import { CHUNK, HEIGHT_STEP, TILE_H, TILE_W, tileCenter, tileTop } from './iso.ts';
 import { QuadList, meshFrom, repaint } from './quads.ts';
 import { groundPieces, tileAt, tileObject, type TileObject } from './tilePictures.ts';
@@ -59,7 +60,11 @@ export interface Clip {
 }
 
 const STILL_WATER = 'land.water.';
-const waterPicture = (at: string, k: number): string => (k === 0 ? STILL_WATER + at : `water.${k}.${at}`);
+const STILL_FOAM = 'foam.0.';
+const moves = (name: string): boolean => name.startsWith(STILL_WATER) || name.startsWith(STILL_FOAM);
+/** The picture of moving water or foam at moment `k`, from its name at moment 0. */
+const waterPicture = (name: string, k: number): string =>
+  k === 0 ? name : name.startsWith(STILL_FOAM) ? `foam.${k}.${name.slice(STILL_FOAM.length)}` : `water.${k}.${name.slice(STILL_WATER.length)}`;
 
 /** The chimneys of a building drawn at (px, py). About a third of the cottages have a fire going. */
 function chimneysOf(o: TileObject, px: number, py: number, u: number, v: number, industry: number): Chimney[] {
@@ -165,13 +170,15 @@ export class MapRenderer {
     if (!world || world.dirty.size === 0) return false;
     const { width } = world.map;
     this.crossingTiles = null;
+    // Towns grow and the player builds: harbour fronts may change with it.
+    for (const i of refreshHarbours(world)) world.dirty.add(i);
     const keys = new Set<number>();
     for (const i of world.dirty) {
       const x = i % width;
       const y = (i - x) / width;
       const { u, v } = this.mapView.toView(x, y);
-      // The neighbours too: whether a bend is part of a diagonal depends on the tiles next to it.
-      for (const [du, dv] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      // The neighbours too: whether a bend is part of a diagonal depends on the tiles next to it, and so does the shore.
+      for (const [du, dv] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]] as const) {
         const [a, b] = [u + du, v + dv];
         if (a < 0 || b < 0 || a >= this.mapView.viewWidth || b >= this.mapView.viewHeight) continue;
         keys.add(Math.floor(b / CHUNK) * this.chunksX + Math.floor(a / CHUNK));
@@ -199,7 +206,8 @@ export class MapRenderer {
         c.minX <= view.x + view.width + pad &&
         c.maxY >= view.y - pad &&
         c.minY <= view.y + view.height + pad;
-      if (c.gfx.visible && c.waterFrame !== this.waterFrame && c.water.length > 0) this.moveWater(c);
+      // From far away the waves cannot be seen, so they rest.
+      if (zoom >= 0.5 && c.gfx.visible && c.waterFrame !== this.waterFrame && c.water.length > 0) this.moveWater(c);
     }
     const s = 1 / zoom;
     for (const t of this.townLabels) t.scale.set(s);
@@ -303,9 +311,9 @@ export class MapRenderer {
     if (i < 0) return;
     const { px, py } = tileTop(u, v, world.map.heights[i]!);
     for (const [name, down] of groundPieces(world, this.mapView, u, v)) {
-      const at = name.startsWith(STILL_WATER) ? name.slice(STILL_WATER.length) : '';
-      if (at) water?.push({ quad: q.count, at });
-      q.add(frame(at && !water ? waterPicture(at, this.waterFrame) : name)!, px, py + down * HEIGHT_STEP, clip);
+      const moving = moves(name);
+      if (moving) water?.push({ quad: q.count, at: name });
+      q.add(frame(moving && !water ? waterPicture(name, this.waterFrame) : name)!, px, py + down * HEIGHT_STEP, clip);
     }
   }
 

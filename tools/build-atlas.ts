@@ -16,7 +16,8 @@ interface Picture {
 }
 
 /** Cuts away empty edges. */
-function trim(name: string, img: Image, ox: number, oy: number): Picture | null {
+function trim(name: string, img: Image, ox: number, oy: number, fixed = false): Picture | null {
+  if (fixed) return { name, img, ox, oy };
   let [x0, y0, x1, y1] = [img.width, img.height, -1, -1];
   for (let y = 0; y < img.height; y++) {
     for (let x = 0; x < img.width; x++) {
@@ -76,7 +77,7 @@ for (const e of catalog()) {
     for (let i = 0; i < s.data.length; i += 4) if (img.data[i + 3] === 0) img.data.set(s.data.subarray(i, i + 4), i);
   }
   if (e.alpha !== undefined) for (let i = 3; i < img.data.length; i += 4) img.data[i] = img.data[i]! * e.alpha;
-  keep(trim(e.name, img, x0 - pad, y0 - pad));
+  keep(trim(e.name, img, x0 - pad, y0 - pad, e.fixed));
 }
 
 // Pack in rows, tallest first, with a gap so pictures do not bleed when zoomed out.

@@ -5,9 +5,10 @@
  *
  * Names end in the view: `.0`-`.3` are quarter turns as seen on screen.
  */
+import * as S from './coast.ts';
 import * as C from './colors.ts';
 import { STEP, cliff, land, rail, road, waves } from './ground.ts';
-import { CLUMPS, GATE_FRAMES, HEADINGS, HOUSES, ITEMS, PEOPLE, PERIOD, PUFFS, TOWN_CARS, WATER_FRAMES, type Kind, type Soil } from './kinds.ts';
+import { BOATS, CLUMPS, GATE_FRAMES, HEADINGS, HOUSES, ITEMS, PEOPLE, PERIOD, PROMENADES, PUFFS, REEDS, SHORES, TOWN_CARS, WATER_FRAMES, type Kind, type Soil } from './kinds.ts';
 import * as M from './models.ts';
 import { face, place, type Material, type Solid } from './raster.ts';
 
@@ -21,6 +22,8 @@ export interface Entry {
   soft?: boolean;
   /** How see-through the picture is (1 = solid). */
   alpha?: number;
+  /** Keep the empty edges, so all pictures of a moving thing have the same size. */
+  fixed?: boolean;
   /** Also draw the shadow on the ground as `<name>.s` (or baked in, for vehicles). */
   shadow?: 'separate' | 'baked';
 }
@@ -59,6 +62,10 @@ function clump(kind: keyof typeof CLUMPS, k: number): Solid[] {
     case 'crag':
       out.push(...M.crag(k + 1, 0.4 + (k % 3) * 0.2, 0));
       break;
+    case 'sea_rocks':
+      return S.seaRocks(k);
+    case 'beach_thing':
+      return S.beachThing(k);
     case 'peak':
       out.push(...M.crag(k + 11, 1 + (k % 3) * 0.35, 0.6));
       break;
@@ -77,6 +84,18 @@ export function catalog(): Entry[] {
   for (let k = 1; k < WATER_FRAMES; k++) {
     for (let j = 0; j < PERIOD.water; j++) for (let i = 0; i < PERIOD.water; i++) out.push({ name: `water.${k}.${i}.${j}`, solids: floor(waves(i, j, k)), ground: true });
   }
+  // Shores.
+  for (const [e, c] of SHORES) {
+    for (const kind of ['beach', 'rim', 'bank', 'kerb'] as const) out.push({ name: `${kind}.${e}.${c}`, solids: floor(S.shore[kind](e, c)), ground: true });
+    out.push({ name: `shallow.${e}.${c}`, solids: floor(S.shallow(e, c)), ground: true, alpha: 0.55 });
+    // Only slopes from the land behind can be seen.
+    if ((e & 6) === 0 && (c & 2) === 0) for (const [k, top] of [STEP / 2, STEP * 1.5].entries()) out.push({ name: `slope.${k}.${e}.${c}`, solids: [S.slope(e, c, top)], ground: true });
+  }
+  for (let k = 0; k < WATER_FRAMES; k++) {
+    for (let part = 0; part < 8; part++) {
+      for (const far of [0, 1]) out.push({ name: `foam.${k}.${part}.${far}`, solids: floor(S.foam(part, far === 1, k)), ground: true, alpha: 0.75, fixed: true });
+    }
+  }
   for (let bits = 1; bits < 16; bits++) {
     out.push({ name: `road.${bits}`, solids: floor(road(bits, false)), ground: true });
     out.push({ name: `street.${bits}`, solids: floor(road(bits, true)), ground: true });
@@ -89,7 +108,7 @@ export function catalog(): Entry[] {
   }
   for (const bits of [5, 10]) out.push({ name: `cross.${bits}`, solids: floor(rail(bits, true)), ground: true });
   // Steps in the terrain, hanging down from the front edges of a tile.
-  for (const soil of ['earth', 'stone', 'sand', 'sea'] as Soil[]) {
+  for (const soil of ['earth', 'stone', 'sand', 'sea', 'quay', 'piles'] as Soil[]) {
     for (let row = 0; row < 3; row++) {
       for (const [h, size] of [[STEP, ''], [STEP / 2, '.half']] as const) {
         const m = cliff(soil, row);
@@ -117,6 +136,12 @@ export function catalog(): Entry[] {
   turned('food_factory', M.foodFactory(), true);
   turned('forest_camp', M.lumberCamp(), true);
   turned('sawmill', M.sawmill(), true);
+  for (let k = 0; k < BOATS; k++) turned(`boat.${k}`, S.boat(k));
+  for (let k = 0; k < REEDS; k++) for (let r = 0; r < 4; r++) out.push({ name: `reeds.${k}.${r}`, solids: place(S.reeds(k), 0, 0, 0, r), soft: true });
+  turned('jetty', S.jetty());
+  turned('warehouse', S.warehouse());
+  turned('crane', S.crane());
+  for (let e = 0; e < 16; e++) for (let k = 0; k < PROMENADES; k++) if (e || k !== 1) out.push({ name: `quay.${e}.${k}`, solids: S.promenade(e, k), shadow: 'separate' });
   turned('bus_stop', M.busStop());
   turned('loading_bay', M.loadingBay());
   turned('road_depot', M.roadDepot());
