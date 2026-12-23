@@ -8,7 +8,7 @@
 import { Container, Text, type Mesh, type MeshGeometry } from 'pixi.js';
 import { CHIMNEYS } from '../art/kinds.ts';
 import industries from '../data/industries.json' with { type: 'json' };
-import type { IndustryType } from '../mapgen/types.ts';
+import { Occupant, type IndustryType } from '../mapgen/types.ts';
 import type { World } from '../sim/world.ts';
 import { frame, type Frame } from './atlas.ts';
 import { CHUNK, HEIGHT_STEP, TILE_H, TILE_W, tileCenter, tileTop } from './iso.ts';
@@ -33,6 +33,8 @@ interface Chunk {
 
 /** Where smoke comes out, in world pixels. */
 export interface Chimney {
+  /** The industry it belongs to, or -1 for a house. */
+  industry: number;
   x: number;
   y: number;
   size: number;
@@ -60,7 +62,7 @@ const STILL_WATER = 'land.water.';
 const waterPicture = (at: string, k: number): string => (k === 0 ? STILL_WATER + at : `water.${k}.${at}`);
 
 /** The chimneys of a building drawn at (px, py). About a third of the cottages have a fire going. */
-function chimneysOf(o: TileObject, px: number, py: number, u: number, v: number): Chimney[] {
+function chimneysOf(o: TileObject, px: number, py: number, u: number, v: number, industry: number): Chimney[] {
   const parts = o.name.split('.');
   let kind = parts[0]!;
   if (kind === 'cottage') {
@@ -74,7 +76,7 @@ function chimneysOf(o: TileObject, px: number, py: number, u: number, v: number)
     // The same quarter turns as the picture.
     let [p, q] = [a - c.centre, b - c.centre];
     for (let k = 0; k < turn; k++) [p, q] = [-q, p];
-    return { x: px + (p - q) / 2, y: py + (p + q + 2 * c.centre) / 4 - z / 2, size: c.size };
+    return { industry, x: px + (p - q) / 2, y: py + (p + q + 2 * c.centre) / 4 - z / 2, size: c.size };
   });
 }
 
@@ -284,7 +286,9 @@ export class MapRenderer {
         if (!o) return;
         const { px, py } = tileTop(u, v, height(u, v));
         q.add(frame(o.name)!, px, py - TILE_H * -o.back - o.lift * HEIGHT_STEP);
-        chimneys.push(...chimneysOf(o, px, py - TILE_H * -o.back - o.lift * HEIGHT_STEP, u, v));
+        const i = tileAt(view, u, v);
+        const industry = map.occupant[i] === Occupant.Industry ? map.occupantId[i]! : -1;
+        chimneys.push(...chimneysOf(o, px, py - TILE_H * -o.back - o.lift * HEIGHT_STEP, u, v, industry));
       });
       diagonal(s + 1, hill);
     }

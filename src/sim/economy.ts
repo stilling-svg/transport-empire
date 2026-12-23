@@ -100,6 +100,32 @@ function servedStops(world: World): Map<CargoId, Set<number>> {
   return served;
 }
 
+/**
+ * Industries at work: a vehicle's route links them to a buyer (for a source) or
+ * a supplier (for a factory or power station). Only these smoke on the map.
+ */
+export function workingIndustries(world: World): Set<number> {
+  const working = new Set<number>();
+  for (const v of world.vehicles) {
+    // Without a road to the next stop nothing gets through (a "lost" train is only waiting).
+    if (v.state === 'idle' || (v.state === 'lost' && v.model !== 'train')) continue;
+    const stops = v.orders.map((o) => world.stops.get(o.stopId)).filter((s): s is Stop => s !== undefined);
+    for (const a of stops) {
+      if (!stopSupplies(world, a).includes(v.cargo)) continue;
+      const buyers = stops.filter((b) => b !== a && stopAccepts(world, b, v.cargo));
+      if (buyers.length === 0) continue;
+      const mark = (stop: Stop, role: 'produces' | 'accepts'): void => {
+        for (const id of stop.industries) {
+          if (!isClosed(world, id) && industryInfo(world.map.industries[id]!.type)[role].includes(v.cargo)) working.add(id);
+        }
+      };
+      mark(a, 'produces');
+      for (const b of buyers) mark(b, 'accepts');
+    }
+  }
+  return working;
+}
+
 /** Hands `amount` of cargo to the served stops around a source. Returns how much was taken. */
 function distribute(
   world: World,

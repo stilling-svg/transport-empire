@@ -7,6 +7,7 @@
  * - nothing bad happens during the first year (grace period).
  * All randomness comes from the world's seeded event RNG.
  */
+import { layFields } from '../mapgen/farmland.ts';
 import events from '../data/events.json' with { type: 'json' };
 import { Occupant, Terrain, WaterKind, type IndustryType } from '../mapgen/types.ts';
 import { TICKS_PER_DAY } from './constants.ts';
@@ -262,6 +263,10 @@ export function addIndustry(world: World, type: IndustryType, tile: number): num
       map.terrain[i] = Terrain.Grass;
       world.dirty.add(i);
     }
+  }
+  if (type === 'farm') {
+    const built = (i: number): boolean => world.roads[i] !== 0 || world.rails[i] !== 0 || world.stopAt[i]! >= 0 || world.depotAt[i]! >= 0;
+    for (const i of layFields(map, map.industries[id]!, built)) world.dirty.add(i);
   }
   // Stops nearby now see the new industry.
   for (const stop of world.stops.values()) {

@@ -64,7 +64,9 @@ kan være lidt højere. Seed, korttype og terræn gemmes i linket.
 5. **Byer:** placeres på fladt land nær vand og med god afstand til hinanden.
 6. **Industrier:** placeres efter terræn (miner i bakker, skov i skovområder,
    gårde på sletter) og nær relevante aftagere.
-7. **Landbrugsjord:** lægges rundt om gårde.
+7. **Landbrugsjord:** lægges rundt om gårde i en afstand af 3 felter. Skov og jungle
+   vokser hverken på markerne eller på felterne lige op ad dem. Det gælder også
+   gårde, der åbner senere i spillet.
 8. **Validering** (afsnit 3.3). Fejler kortet, rettes det, eller der genereres
    igen med et afledt seed.
 
@@ -298,7 +300,7 @@ Lån optages og tilbagebetales i trin af $10.000.
 
 Fortjenesten er alle indtægter minus alle udgifter siden start (byggeri og nye
 køretøjer tæller som udgifter). Målene er kalibreret med en simpel bot, der kun
-bygger godsbaner: den når Normal på 46 af 50 kort, Easy på næsten alle og Hard
+bygger godsbaner: den når Normal på 45 af 50 kort, Easy på næsten alle og Hard
 på omkring hvert fjerde. Top-baren viser fremskridtet (🎯 41 %), og et tryk viser
 detaljerne.
 
@@ -377,6 +379,9 @@ eller starte et rigtigt spil. Det tager omkring 5 minutter.
   damptog, fabrikker og huse, private biler og fodgængere i byerne (flest i store
   byer) og bomme, der går ned, når et tog kommer. Bybiler holder tilbage for
   spillerens køretøjer og sinker dem ikke.
+- **Røg fra industrier:** skorstenene ryger kun, når industrien er i drift: et
+  køretøj med en rute (vej eller bane) forbinder den med en aftager eller
+  leverandør af varen. Så kan man se på kortet, hvad der er koblet på.
 - **Læsning og losning:** vognene tømmes og fyldes én ad gangen, mens varer og
   passagerer flyttes mellem vogn og perron. Ventende varer og passagerer kan ses
   ved stoppene. Betalingen svæver op, når varerne er losset.

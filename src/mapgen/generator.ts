@@ -6,6 +6,7 @@
  * is regenerated from a derived seed ("<seed>#<attempt>").
  */
 import cfg from '../data/mapgen.json' with { type: 'json' };
+import { layFields } from './farmland.ts';
 import { fbm, createNoise2D } from './noise.ts';
 import { generateTownNames } from './names.ts';
 import { Rng } from './rng.ts';
@@ -684,19 +685,5 @@ function forestDensity(map: GameMap, x: number, y: number, r: number): number {
 // Farmland
 
 function addFarmland(map: GameMap): void {
-  const r = cfg.farmlandRadius;
-  const { width, height } = map;
-  for (const farm of map.industries) {
-    if (farm.type !== 'farm') continue;
-    for (let y = farm.y - r; y <= farm.y + 1 + r; y++) {
-      for (let x = farm.x - r; x <= farm.x + 1 + r; x++) {
-        if (x < 0 || y < 0 || x >= width || y >= height) continue;
-        const j = y * width + x;
-        if (map.occupant[j] !== Occupant.None || !isPassable(map.water[j]!)) continue;
-        if (map.water[j] !== WaterKind.None) continue;
-        const t = map.terrain[j];
-        if (t === Terrain.Grass || t === Terrain.Rough) map.terrain[j] = Terrain.Farmland;
-      }
-    }
-  }
+  for (const farm of map.industries) if (farm.type === 'farm') layFields(map, farm);
 }

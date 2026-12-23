@@ -9,13 +9,14 @@
  * Older saves are upgraded step by step by MIGRATIONS. Fields a save does not
  * have keep the values a new game starts with, so adding state later is safe.
  */
+import { layFields } from '../mapgen/farmland.ts';
 import { Rng } from '../mapgen/rng.ts';
 import type { GameMap } from '../mapgen/types.ts';
 import { Finance } from './finance.ts';
 import { World } from './world.ts';
 
 /** Bump when the save format changes in a way that needs a migration. */
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 const GAME_ID = 'transport-empire';
 
 /** Short facts shown in the load list without reading the whole save. */
@@ -41,7 +42,8 @@ export interface SaveFile {
 
 /** Upgrades a save from version n to n + 1. */
 const MIGRATIONS: Record<number, (save: SaveFile) => SaveFile> = {
-  // 1: (save) => { ...change save.world...; return save; },
+  // Version 2 keeps trees away from farms; loadGame clears them once the map is decoded.
+  1: (save) => save,
 };
 
 /** World fields that are not saved: derived from other state or only for this session. */
@@ -182,6 +184,7 @@ export function loadGame(input: SaveFile | string): World {
   let save = (typeof input === 'string' ? JSON.parse(input) : structuredClone(input)) as SaveFile;
   if (save.game !== GAME_ID) throw new Error('This is not a Transport Empire save');
   if (save.version > SAVE_VERSION) throw new Error('This save comes from a newer version of the game');
+  const from = save.version;
   while (save.version < SAVE_VERSION) {
     const migrate = MIGRATIONS[save.version];
     if (!migrate) throw new Error(`Cannot upgrade a save from version ${save.version}`);
@@ -200,6 +203,12 @@ export function loadGame(input: SaveFile | string): World {
     if (SKIP.has(k)) continue;
     if (w[k] instanceof Finance || (w[k] !== null && typeof w[k] === 'object')) w[k] = restoreInto(w[k], v);
     else w[k] = v;
+  }
+  if (from < 2) {
+    const built = (i: number): boolean => world.roads[i] !== 0 || world.rails[i] !== 0 || world.stopAt[i]! >= 0 || world.depotAt[i]! >= 0;
+    for (const ind of world.map.industries) {
+      if (ind.type === 'farm' && !world.industryStats[ind.id]?.closed) layFields(world.map, ind, built);
+    }
   }
   world.labelsDirty = true;
   return world;

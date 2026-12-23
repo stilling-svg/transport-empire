@@ -7,6 +7,7 @@ import { Container, Text } from 'pixi.js';
 import { GATE_FRAMES, ITEMS, PEOPLE, PUFFS, WATER_FRAMES } from '../art/kinds.ts';
 import vehicleData from '../data/vehicles.json' with { type: 'json' };
 import { TICKS_PER_DAY } from '../sim/constants.ts';
+import { workingIndustries } from '../sim/economy.ts';
 import { crossingClosed } from '../sim/trains.ts';
 import type { World } from '../sim/world.ts';
 import { frame } from './atlas.ts';
@@ -69,6 +70,9 @@ export class Life {
   private world: World | null = null;
   private time = 0;
   private sincePuff = 0;
+  /** Industries on a route in use: only their chimneys smoke. */
+  private working = new Set<number>();
+  private sinceLook = Infinity;
   private on = readSetting();
 
   constructor() {
@@ -90,6 +94,7 @@ export class Life {
   }
 
   private reset(): void {
+    this.sinceLook = Infinity;
     this.towns.clear();
     this.puffs = [];
     this.gates.clear();
@@ -121,6 +126,11 @@ export class Life {
     }
     const out: Sprite[] = [];
     this.time += dt;
+    this.sinceLook += dt;
+    if (this.sinceLook > 1) {
+      this.sinceLook = 0;
+      this.working = workingIndustries(world);
+    }
     this.addGates(world, map, view, dt, out);
     if (!this.on) {
       world.deliveries.length = 0;
@@ -147,6 +157,7 @@ export class Life {
       this.puffs = this.puffs.filter((p) => p.age < PUFF_LIFE);
       for (const p of this.puffs) this.puff(p.x, p.y, p.age / PUFF_LIFE, 0.7);
       for (const c of map.chimneys()) {
+        if (c.industry >= 0 && !this.working.has(c.industry)) continue;
         if (c.size < 0.7 ? zoom < CLOSE : zoom < 0.4) continue;
         if (c.x < view.x - 30 || c.x > view.x + view.width || c.y < view.y || c.y > view.y + view.height + 40) continue;
         const n = c.size < 0.7 ? 3 : 6;
