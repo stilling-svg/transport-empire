@@ -2,6 +2,8 @@
 import type { GameMap, MapSize } from '../mapgen/types.ts';
 import { formatDate } from '../sim/calendar.ts';
 
+import { iconize, rich } from './icons.ts';
+
 export { formatDate };
 
 export interface HudHandlers {
@@ -48,23 +50,28 @@ export class Hud {
   constructor(root: HTMLElement, handlers: HudHandlers) {
     root.innerHTML = `
       <div class="bar">
-        <button type="button" class="newsbtn menubtn" id="menubtn" aria-label="Menu">☰</button>
-        <span class="title">Transport Empire</span>
-        <span class="date" id="date"></span>
+        <div class="group">
+          <button type="button" class="newsbtn menubtn" id="menubtn" aria-label="Menu">☰</button>
+          <span class="title">Transport Empire</span>
+          <span class="date" id="date"></span>
+          <button type="button" class="money" id="money" aria-label="Finances"></button>
+          <button type="button" class="goal" id="goal" aria-label="Goal"></button>
+        </div>
+        <div class="group controls">
         <span class="speeds" role="group" aria-label="Game speed">
-          ${SPEEDS.map((s) => `<button type="button" class="speed" data-speed="${s}">${s === 0 ? '❚❚' : `${s}x`}</button>`).join('')}
+          ${SPEEDS.map((s) => `<button type="button" class="speed" data-speed="${s}">${s === 0 ? '⏸' : `${s}x`}</button>`).join('')}
         </span>
         <span class="rotate" role="group" aria-label="Rotate map">
           <button type="button" id="rot-left" aria-label="Rotate map anticlockwise">⟲</button>
           <button type="button" id="rot-right" aria-label="Rotate map clockwise">⟳</button>
         </span>
-        <button type="button" class="money" id="money" aria-label="Finances"></button>
-        <button type="button" class="goal" id="goal" aria-label="Goal"></button>
         <button type="button" class="newsbtn" id="subsbtn" aria-label="Subsidies">🏆</button>
         <button type="button" class="newsbtn" id="newsbtn" aria-label="News">📰<span class="badge" id="badge" hidden></span></button>
+        </div>
       </div>
       <button type="button" class="headline" id="headline" hidden></button>
     `;
+    iconize(root);
     root.querySelector('#menubtn')!.addEventListener('click', handlers.onMenu);
     this.dateEl = root.querySelector('#date')!;
     this.moneyEl = root.querySelector('#money')!;
@@ -111,7 +118,7 @@ export class Hud {
   setGoal(text: string): void {
     if (text === this.lastGoal) return;
     this.lastGoal = text;
-    this.goalEl.textContent = text;
+    this.goalEl.replaceChildren(rich(text));
   }
 
   /** Cheap to call every frame: only touches the DOM when the text changes. */
@@ -130,7 +137,7 @@ export class Hud {
 
   /** Shows the newest headline for a few seconds and the number of unread items. */
   showHeadline(text: string, kind: 'good' | 'bad' | 'info'): void {
-    this.headline.textContent = text;
+    this.headline.replaceChildren(rich(`${{ good: '🟢', bad: '🔴', info: '🔵' }[kind]} `), text);
     this.headline.dataset.kind = kind;
     this.headline.hidden = false;
     window.clearTimeout(this.headlineTimer);

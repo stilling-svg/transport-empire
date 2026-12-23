@@ -291,9 +291,8 @@ function newText(): Text {
   const text = new Text({
     text: '',
     style: {
-      fontFamily: 'system-ui, -apple-system, sans-serif',
-      fontSize: 14,
-      fontWeight: '700',
+      fontFamily: 'Empire, system-ui, sans-serif',
+      fontSize: 20,
       fill: 0x9dff8a,
       stroke: { color: 0x12301a, width: 3, join: 'round' },
     },

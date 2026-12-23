@@ -1,4 +1,6 @@
 /** The tutorial's coach box: a yellow note at the top with the current step. */
+import { rich } from './icons.ts';
+
 export interface CoachButton {
   label: string;
   primary?: boolean;
@@ -24,7 +26,7 @@ export class Coach {
       <div class="coach-actions">${buttons
         .map((b, k) => `<button type="button" data-k="${k}"${b.primary ? ' class="primary"' : ''}>${b.label}</button>`)
         .join('')}</div>`;
-    this.root.querySelector('.coach-text')!.textContent = text;
+    this.root.querySelector('.coach-text')!.append(rich(text));
     for (const el of this.root.querySelectorAll<HTMLButtonElement>('button[data-k]')) {
       el.addEventListener('click', () => buttons[Number(el.dataset.k)]!.onClick());
     }

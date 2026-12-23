@@ -59,6 +59,8 @@ export interface Clip {
   y1: number;
 }
 
+/** The game's own pixel lettering. */
+const LABEL_FONT = 'Empire, system-ui, sans-serif';
 const STILL_WATER = 'land.water.';
 const STILL_FOAM = 'foam.0.';
 const moves = (name: string): boolean => name.startsWith(STILL_WATER) || name.startsWith(STILL_FOAM);
@@ -355,9 +357,8 @@ export class MapRenderer {
       const label = new Text({
         text: town.name,
         style: {
-          fontFamily: 'system-ui, -apple-system, sans-serif',
-          fontSize: 13,
-          fontWeight: '600',
+          fontFamily: LABEL_FONT,
+          fontSize: 17,
           fill: 0xffffff,
           stroke: { color: 0x1d2b36, width: 3, join: 'round' },
         },
@@ -375,8 +376,8 @@ export class MapRenderer {
       const label = new Text({
         text: industries[ind.type].name,
         style: {
-          fontFamily: 'system-ui, -apple-system, sans-serif',
-          fontSize: 11,
+          fontFamily: LABEL_FONT,
+          fontSize: 13,
           fill: 0xf2e9c9,
           stroke: { color: 0x1d2b36, width: 3, join: 'round' },
         },

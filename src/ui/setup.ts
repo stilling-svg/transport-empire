@@ -1,6 +1,7 @@
 /**
  * "New game" screen: map type, terrain sliders in %, map size, towns and seed.
  */
+import { iconize } from './icons.ts';
 import { randomSeedString } from '../mapgen/rng.ts';
 import { DEADLINE_YEAR, difficultyRules } from '../sim/rules.ts';
 import {
@@ -142,6 +143,7 @@ export class SetupScreen {
         </div>
       </div>
     `;
+    iconize(this.root);
 
     for (const b of this.root.querySelectorAll<HTMLButtonElement>('[data-preset]')) {
       b.addEventListener('click', () => {

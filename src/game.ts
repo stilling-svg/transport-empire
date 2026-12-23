@@ -1159,7 +1159,7 @@ export class Game {
     const icon = { good: '🟢', bad: '🔴', info: '🔵' } as const;
     this.selectTool('view');
     this.showPanel({
-      title: 'News',
+      title: '📰 News',
       lines: items.length
         ? items.map((n) => `${icon[n.kind]} ${formatDate(n.day)} · ${n.text}`)
         : ['Nothing has happened yet.'],
@@ -1190,7 +1190,8 @@ export class Game {
   private showMenu(): void {
     this.selectTool('view');
     this.showPanel({
-      title: '☰ Menu',
+      title: 'Menu',
+      grid: true,
       lines: [this.hud.mapInfoText, this.autosave ? 'The game saves itself every month.' : ''].filter(Boolean),
       actions: [
         ...(this.tutorialActive
@@ -1205,16 +1206,16 @@ export class Game {
         { label: '📰 News', onClick: () => this.showNews() },
         { label: '🎯 Goal', onClick: () => this.showGoal() },
         {
-          label: `✨ Animations: ${this.life.enabled ? 'on' : 'off'}`,
+          label: `✨ Motion: ${this.life.enabled ? 'on' : 'off'}`,
           onClick: () => {
             this.life.enabled = !this.life.enabled;
             this.needsRender = true;
             this.showMenu();
           },
         },
-        { label: '🔗 Copy map link', onClick: () => void this.copyLink() },
+        { label: '🔗 Copy link', onClick: () => void this.copyLink() },
         { label: '＋ New game…', onClick: () => this.openSetup() },
-        { label: '🏠 Main menu', onClick: () => this.toMainMenu() },
+        { label: '🚪 Main menu', onClick: () => this.toMainMenu() },
       ],
     });
   }
@@ -1493,18 +1494,15 @@ export class Game {
       const f = this.world.finance;
       const row = (key: (typeof LEDGER_KEYS)[number], l: Ledger): string =>
         key === 'income' ? signed(l[key]) : l[key] === 0 ? '$0' : signed(-l[key]);
-      const lines = [
-        `Money ${formatMoney(f.money)} · loan ${formatMoney(f.loan)} of ${formatMoney(f.maxLoan)}`,
-        'This month · last month · this year',
-        ...LEDGER_KEYS.map(
-          (k) => `${LEDGER_LABELS[k]}: ${row(k, f.thisMonth)} · ${row(k, f.lastMonth)} · ${row(k, f.thisYear)}`,
-        ),
-        `Total: ${signed(ledgerTotal(f.thisMonth))} · ${signed(ledgerTotal(f.lastMonth))} · ${signed(ledgerTotal(f.thisYear))}`,
+      const rows = [
+        ...LEDGER_KEYS.map((k) => [LEDGER_LABELS[k], row(k, f.thisMonth), row(k, f.lastMonth), row(k, f.thisYear)]),
+        ['Total', signed(ledgerTotal(f.thisMonth)), signed(ledgerTotal(f.lastMonth)), signed(ledgerTotal(f.thisYear))],
       ];
       this.showPanel(
         {
-          title: 'Finances',
-          lines,
+          title: '💰 Finances',
+          lines: [`Money ${formatMoney(f.money)} · loan ${formatMoney(f.loan)} of ${formatMoney(f.maxLoan)}`],
+          table: { head: ['', 'This month', 'Last month', 'This year'], rows },
           actions: [
             {
               label: `Borrow ${formatMoney(f.loanStep)}`,

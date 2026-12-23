@@ -335,7 +335,13 @@ detaljerne.
   spil og hovedmenu.
 - **Paneler:** køretøjsliste, stationsoversigt, økonomi (månedsregnskab),
   tilskud og byer.
-- Tryk-mål er mindst 44 punkter. Farver kombineres altid med ikoner.
+- **Udseende:** et jernbaneselskab fra 1930'erne. Top-bar og værktøjslinje er
+  flaskegrøn lak med messing, paneler er cremefarvet køreplanspapir med et rødt
+  stationsskilt som overskrift, og tal står på mørke skilte. Alt har samme hårde
+  pixelkanter som kortet. Skrifttypen "Empire" og alle ikoner er projektets egne
+  (`tools/build-font.py` og `src/art/icons.ts`). Længere tekst står med telefonens
+  almindelige skrift, så den er let at læse.
+- Trykmål er mindst 40 punkter brede og 44 høje. Farver kombineres altid med ikoner.
 
 ## 9. Gem og indlæs
 
@@ -394,7 +400,7 @@ eller starte et rigtigt spil. Det tager omkring 5 minutter.
 - **Læsning og losning:** vognene tømmes og fyldes én ad gangen, mens varer og
   passagerer flyttes mellem vogn og perron. Ventende varer og passagerer kan ses
   ved stoppene. Betalingen svæver op, når varerne er losset.
-- Alt dette står stille på pause og kan slås fra i ☰ (✨ Animations).
+- Alt dette står stille på pause og kan slås fra i ☰ (✨ Motion).
 - **Lyd (senere):** rolig musik og korte effekter ved levering, byggeri og togfløjt.
 
 ## 11. Åbne spørgsmål (besvares senere)

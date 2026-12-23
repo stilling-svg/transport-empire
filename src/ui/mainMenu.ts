@@ -5,6 +5,8 @@
 import { formatDate } from '../sim/calendar.ts';
 import type { SaveSummary } from '../sim/save.ts';
 import { formatMoney } from './hud.ts';
+import { drawBanner } from './banner.ts';
+import { iconize } from './icons.ts';
 import { SLOTS, SLOT_NAMES, listSaves, type SlotId } from './storage.ts';
 
 export interface MainMenuHandlers {
@@ -50,18 +52,21 @@ export class MainMenu {
     const any = [...saves.values()].some((s) => s !== null);
     this.root.innerHTML = `
       <div class="setup-card menu-card" role="dialog" aria-label="Main menu">
-        <h1 class="menu-title">🚂 Transport Empire</h1>
+        <canvas class="menu-banner" width="352" height="148" aria-hidden="true"></canvas>
+        <h1 class="menu-title">Transport Empire</h1>
         <p class="menu-sub">Build roads and railways, carry goods and grow your company.</p>
         ${
           auto
-            ? `<button type="button" class="menu-big primary" id="m-continue">▶ Continue<span class="menu-note">${describeSave(auto)}</span></button>`
+            ? `<button type="button" class="menu-big primary" id="m-continue">▶ Continue <span class="menu-note">${describeSave(auto)}</span></button>`
             : ''
         }
-        ${this.onPlayLink ? '<button type="button" class="menu-big" id="m-link">🔗 Play the shared map<span class="menu-note">Starts a new game and replaces the autosave</span></button>' : ''}
+        ${this.onPlayLink ? '<button type="button" class="menu-big" id="m-link">🔗 Play the shared map <span class="menu-note">Starts a new game and replaces the autosave</span></button>' : ''}
         <button type="button" class="menu-big${auto ? '' : ' primary'}" id="m-new">＋ New game</button>
         <button type="button" class="menu-big" id="m-load" ${any ? '' : 'disabled'}>📂 Load game</button>
         <button type="button" class="menu-big" id="m-tutorial">🎓 Tutorial <span class="menu-note">5 minutes: roads, a bus and a truck</span></button>
       </div>`;
+    iconize(this.root);
+    drawBanner(this.root.querySelector('canvas')!);
     this.root.hidden = false;
     this.root.querySelector('#m-continue')?.addEventListener('click', () => this.handlers.onContinue());
     this.root.querySelector('#m-link')?.addEventListener('click', () => this.onPlayLink?.());
@@ -75,7 +80,7 @@ export class MainMenu {
     const saves = await listSaves();
     this.root.innerHTML = `
       <div class="setup-card menu-card" role="dialog" aria-label="Load game">
-        <h2>Load game</h2>
+        <h2>📂 Load game</h2>
         ${SLOTS.map((slot) => {
           const s = saves.get(slot);
           return `<button type="button" class="menu-big" data-slot="${slot}" ${s ? '' : 'disabled'}>
@@ -84,6 +89,7 @@ export class MainMenu {
         <p class="menu-sub">Saved games are kept in this browser on this device.</p>
         <button type="button" class="menu-big" id="m-back">Back</button>
       </div>`;
+    iconize(this.root);
     this.root.hidden = false;
     for (const b of this.root.querySelectorAll<HTMLButtonElement>('[data-slot]')) {
       b.addEventListener('click', () => this.handlers.onLoad(b.dataset.slot as SlotId));

@@ -9,12 +9,16 @@ import { randomSeedString } from './mapgen/rng.ts';
 import { completeSettings } from './mapgen/types.ts';
 import { loadAtlas } from './render/atlas.ts';
 import { BACKGROUND } from './render/palette.ts';
+import { setUpIcons } from './ui/icons.ts';
 import { readSettings } from './ui/settingsUrl.ts';
 import { MainMenu } from './ui/mainMenu.ts';
 import { SetupScreen } from './ui/setup.ts';
 import { listSaves, type SlotId } from './ui/storage.ts';
 
 async function start(): Promise<void> {
+  setUpIcons();
+  // Names on the map use the game's own lettering, so it must be there first.
+  await document.fonts.load('20px Empire').catch(() => []);
   const host = document.getElementById('game')!;
   const app = new Application();
   await app.init({

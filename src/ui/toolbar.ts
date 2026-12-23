@@ -1,5 +1,7 @@
 /** Bottom tool bar, within thumb reach, plus a one-line hint above it. */
 
+import { iconize, rich } from './icons.ts';
+
 export type Tool = 'view' | 'road' | 'busstop' | 'truckstop' | 'depot' | 'rail' | 'station' | 'raildepot' | 'demolish';
 export type Mode = 'road' | 'rail';
 
@@ -48,6 +50,7 @@ export class Toolbar {
         <button type="button" class="tool" id="undo"><span class="icon">↶</span><span>Undo</span></button>
       </div>
     `;
+    iconize(root);
     this.hint = root.querySelector('#hint')!;
     this.undoButton = root.querySelector('#undo')!;
     for (const b of root.querySelectorAll<HTMLButtonElement>('.tool[data-tool]')) {
@@ -82,6 +85,7 @@ export class Toolbar {
     this.mode = mode;
     this.modeButton.innerHTML =
       mode === 'road' ? '<span class="icon">🚗</span><span>Road</span>' : '<span class="icon">🚂</span><span>Rail</span>';
+    iconize(this.modeButton);
     for (const t of TOOLS) {
       const b = this.buttons.get(t.id);
       if (b) b.hidden = t.mode !== undefined && t.mode !== mode;
@@ -95,7 +99,7 @@ export class Toolbar {
   /** Shows a hint; a temporary one returns to the tool's default after a few seconds. */
   showHint(text: string, kind: 'info' | 'ok' | 'error' = 'info', temporary = false): void {
     window.clearTimeout(this.hintTimer);
-    this.hint.textContent = text;
+    this.hint.replaceChildren(rich(text));
     this.hint.dataset.kind = kind;
     if (temporary) {
       this.hintTimer = window.setTimeout(() => this.showHint(HINTS[this.tool]), 3500);

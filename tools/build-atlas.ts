@@ -5,6 +5,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { crc32, deflateSync } from 'node:zlib';
 import { catalog } from '../src/art/catalog.ts';
+import { ICON, ICON_NAMES, drawIcon } from '../src/art/icons.ts';
 import { extent, render, renderShadow, type Image } from '../src/art/raster.ts';
 
 interface Picture {
@@ -114,12 +115,24 @@ function part(type: string, body: Buffer): Buffer {
   crc.writeUInt32BE(crc32(b));
   return Buffer.concat([len, b, crc]);
 }
-const head = Buffer.alloc(13);
-head.writeUInt32BE(SIZE, 0);
-head.writeUInt32BE(height, 4);
-head.set([8, 6, 0, 0, 0], 8);
+/** `rows`: every line of pixels with a zero in front. */
+function encode(width: number, height: number, rows: Buffer): Buffer {
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(width, 0);
+  head.writeUInt32BE(height, 4);
+  head.set([8, 6, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), part('IHDR', head), part('IDAT', deflateSync(rows, { level: 9 })), part('IEND', Buffer.alloc(0))]);
+}
 mkdirSync('src/assets', { recursive: true });
-const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), part('IHDR', head), part('IDAT', deflateSync(rows, { level: 9 })), part('IEND', Buffer.alloc(0))]);
+const png = encode(SIZE, height, rows);
 writeFileSync('src/assets/atlas.png', png);
 writeFileSync('src/assets/atlas.json', JSON.stringify({ width: SIZE, height, frames }));
 console.log(`${pictures.length} pictures, ${SIZE}x${height}, ${Math.round(png.length / 1024)} kB`);
+
+// The menu icons in one strip.
+const strip = Buffer.alloc((ICON_NAMES.length * ICON * 4 + 1) * ICON);
+ICON_NAMES.forEach((name, k) => {
+  const img = drawIcon(name);
+  for (let y = 0; y < ICON; y++) strip.set(img.subarray(y * ICON * 4, (y + 1) * ICON * 4), y * (ICON_NAMES.length * ICON * 4 + 1) + 1 + k * ICON * 4);
+});
+writeFileSync('src/assets/icons.png', encode(ICON_NAMES.length * ICON, ICON, strip));
