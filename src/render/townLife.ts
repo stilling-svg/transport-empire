@@ -122,7 +122,7 @@ export class TownLife {
       speed: car ? 1 + this.random() * 0.3 : 0.16 + this.random() * 0.1,
       side: quay ? this.random() * 0.24 - 0.12 : car ? CAR_LANE : this.random() < 0.5 ? PAVEMENT : -PAVEMENT,
       held: 0,
-      place: { x: 0, y: 0, h: 0, dx: 1, dy: 0 },
+      place: { x: 0, y: 0, h: 0, dx: 1, dy: 0, tile: cur },
     };
     // Coming from the opposite side if possible, so it does not start by turning round.
     w.prev = this.choose(cur, next, quay);

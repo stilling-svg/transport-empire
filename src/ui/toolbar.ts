@@ -2,7 +2,7 @@
 
 import { iconize, rich } from './icons.ts';
 
-export type Tool = 'view' | 'road' | 'busstop' | 'truckstop' | 'depot' | 'rail' | 'station' | 'raildepot' | 'demolish';
+export type Tool = 'view' | 'road' | 'busstop' | 'truckstop' | 'depot' | 'tunnel' | 'rail' | 'station' | 'raildepot' | 'demolish';
 export type Mode = 'road' | 'rail';
 
 const TOOLS: Array<{ id: Tool; label: string; icon: string; mode?: Mode }> = [
@@ -14,7 +14,8 @@ const TOOLS: Array<{ id: Tool; label: string; icon: string; mode?: Mode }> = [
   { id: 'rail', label: 'Track', icon: '🛤', mode: 'rail' },
   { id: 'station', label: 'Station', icon: '🚉', mode: 'rail' },
   { id: 'raildepot', label: 'Train depot', icon: '🏭', mode: 'rail' },
-  { id: 'demolish', label: 'Demolish', icon: '✖' },
+  { id: 'tunnel', label: 'Tunnel', icon: '🕳' },
+  { id: 'demolish', label: 'Remove', icon: '✖' },
 ];
 
 const HINTS: Record<Tool, string> = {
@@ -26,7 +27,8 @@ const HINTS: Record<Tool, string> = {
   rail: 'Drag along the tiles to lay track · cross roads and town streets straight over',
   station: 'Drag 2–6 tiles in a line (empty land or track) for a station · tap 1 tile next to a station to extend it',
   raildepot: 'Tap an empty tile at the end of a track to build a train depot',
-  demolish: 'Drag over your roads, track, stops or depots to remove them',
+  tunnel: 'Drag from the foot of a hill towards the other side · the exit is found for you',
+  demolish: 'Drag over your roads, track, tunnels, stops or depots to remove them',
 };
 
 export class Toolbar {
@@ -72,6 +74,11 @@ export class Toolbar {
 
   get current(): Tool {
     return this.tool;
+  }
+
+  /** Whether the bar shows road or rail tools. */
+  get currentMode(): Mode {
+    return this.mode;
   }
 
   setTool(tool: Tool): void {

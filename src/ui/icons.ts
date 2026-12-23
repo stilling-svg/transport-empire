@@ -12,7 +12,7 @@ export const EMOJI: Record<string, string> = {
   '✨': 'sparkle', '⚠': 'warning', '🔧': 'wrench', '⏳': 'hourglass', '✓': 'check', '✅': 'check', '⬜': 'todo', '🟢': 'good', '🔴': 'bad',
   '🔵': 'info', '🏁': 'flag', '💀': 'skull', '⏰': 'clock', '🚪': 'door', '🙂': 'easy', '💼': 'case', '🔥': 'fire', '🏖': 'parasol',
   '🌳': 'tree', '🌲': 'pine', '🏜': 'cactus', '🌴': 'palm', '🏔': 'mountain', '⛰': 'mountain', '🏝': 'island', '✏': 'pencil', '🌊': 'wave',
-  '🌾': 'grass', '🎲': 'dice',
+  '🌾': 'grass', '🕳': 'tunnel', '🎲': 'dice',
 };
 
 const PATTERN = new RegExp(`(${Object.keys(EMOJI).join('|')})\\uFE0F?`, 'gu');

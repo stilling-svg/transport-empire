@@ -9,7 +9,7 @@ import { Rng } from '../mapgen/rng.ts';
 import { Occupant, Terrain, WaterKind, type GameMap } from '../mapgen/types.ts';
 import { dateOf, monthIndex } from './calendar.ts';
 import type { CargoId, StopKind } from './cargo.ts';
-import { DIRS, RoadOwner, TICKS_PER_DAY, dirBetween } from './constants.ts';
+import { DIRS, RoadOwner, TICKS_PER_DAY, dirBetween, dirInfo } from './constants.ts';
 import { industryInfo, newIndustryStats, produceDaily } from './economy.ts';
 import { DEPOT_CAPACITY, dailyVehicleEvents, monthlyEvents } from './events.ts';
 import { Finance } from './finance.ts';
@@ -36,6 +36,7 @@ import {
   wagonTypeFor,
 } from './trains.ts';
 import { MAX_STATION_TILES, fitting, hasKind, joinable, mergeStops, priceOf, stopCatchment, tilesOf, touching } from './stations.ts';
+import { above, planTunnel, tunnelAt, type TunnelKind, type TunnelPlan } from './tunnels.ts';
 import type { Depot, IndustryStats, LocoId, Modifiers, ModelId, NewsItem, NewsKind, Order, Stop, Vehicle } from './types.ts';
 import {
   MODELS,
@@ -58,6 +59,8 @@ export interface ActionResult {
 interface Snapshot {
   roads: Uint8Array;
   rails: Uint8Array;
+  portal: Uint8Array;
+  tunnelHeight: Uint8Array;
   roadOwner: Uint8Array;
   terrain: Uint8Array;
   stopAt: Int32Array;
@@ -75,10 +78,17 @@ const NOT_ENOUGH_MONEY = 'Not enough money';
 
 export class World {
   readonly map: GameMap;
+  /** Number of tiles on the map; a tile's number plus this is the tile below it, in a tunnel. */
+  readonly size: number;
+  /** Road connection bits per tile, first on the ground and then below it (see tunnels.ts). */
   readonly roads: Uint8Array;
   readonly roadOwner: Uint8Array;
   /** Railway connection bits per tile (same layout as roads). */
   readonly rails: Uint8Array;
+  /** Direction bit leading underground at tunnel entrances, else 0. */
+  readonly portal: Uint8Array;
+  /** How high the tunnel below a tile lies. */
+  readonly tunnelHeight: Uint8Array;
   /** Id of the train that has reserved a track tile, or -1. */
   readonly railReserved: Int32Array;
   readonly stopAt: Int32Array;
@@ -132,10 +142,13 @@ export class World {
     this.rules = difficultyRules(map.settings?.difficulty ?? 'normal');
     this.finance = new Finance(this.rules);
     const n = map.width * map.height;
-    this.roads = new Uint8Array(n);
+    this.size = n;
+    this.roads = new Uint8Array(n * 2);
+    this.portal = new Uint8Array(n);
+    this.tunnelHeight = new Uint8Array(n);
     this.roadOwner = new Uint8Array(n);
-    this.rails = new Uint8Array(n);
-    this.railReserved = new Int32Array(n).fill(-1);
+    this.rails = new Uint8Array(n * 2);
+    this.railReserved = new Int32Array(n * 2).fill(-1);
     this.stopAt = new Int32Array(n).fill(-1);
     this.depotAt = new Int32Array(n).fill(-1);
     this.industryStats = map.industries.map((ind) => newIndustryStats(industryInfo(ind.type).productionPerMonth));
@@ -277,7 +290,7 @@ export class World {
   }
 
   addNews(text: string, kind: NewsKind, tile?: number, quiet = false): void {
-    this.news.push({ day: Math.floor(this.day), text, kind, tile, quiet });
+    this.news.push({ day: Math.floor(this.day), text, kind, tile: tile === undefined ? tile : this.surface(tile), quiet });
     if (!quiet) this.newsCount++;
     if (this.news.length > events.maxNews) this.news.shift();
   }
@@ -287,10 +300,25 @@ export class World {
     return v.model === 'train' ? trainRunningCost(v) : MODELS[v.model].runningCost;
   }
 
+  /** The map tile that a vehicle's tile is on or below. */
+  surface(i: number): number {
+    return above(this.size, i);
+  }
+
+  heightOf(i: number): number {
+    return i >= this.size ? this.tunnelHeight[i - this.size]! : this.map.heights[i]!;
+  }
+
+  /** Direction bit from a tile to the next, also into and out of tunnels. */
+  dirBetween(a: number, b: number): number {
+    return dirBetween(this.map.width, this.surface(a), this.surface(b));
+  }
+
   /** What the player's roads, track, bridges, stops and depots would cost to build again. */
   infrastructureValue(): number {
     let value = 0;
-    for (let i = 0; i < this.roads.length; i++) {
+    for (let i = 0; i < this.size; i++) {
+      if (this.roads[i + this.size] !== 0 || this.rails[i + this.size] !== 0) value += costs.tunnelPerTile;
       const bridge = this.map.water[i] === WaterKind.River;
       if (this.roadOwner[i] === RoadOwner.Player && this.depotAt[i]! < 0) {
         value += bridge ? costs.bridgePerTile : costs.roadPerTile;
@@ -375,6 +403,57 @@ export class World {
     }
     this.finance.spend('construction', plan.cost);
     return { ok: true, cost: plan.cost };
+  }
+
+  /** A tunnel from the foot of a hill in the direction of another tile. */
+  planTunnel(kind: TunnelKind, start: number, towards: number): TunnelPlan {
+    return planTunnel(this, kind, start, towards);
+  }
+
+  buildTunnel(kind: TunnelKind, start: number, towards: number): ActionResult {
+    const plan = this.planTunnel(kind, start, towards);
+    if (!plan.ok) return { ok: false, cost: 0, reason: plan.reason };
+    if (!this.finance.canAfford(plan.cost)) return { ok: false, cost: plan.cost, reason: NOT_ENOUGH_MONEY };
+    this.saveUndo(plan.cost);
+    const layer = kind === 'road' ? this.roads : this.rails;
+    const opposite = dirInfo(plan.dir).opposite;
+    const h = this.map.heights[start]!;
+    const last = plan.tiles.length - 1;
+    plan.tiles.forEach((i, k) => {
+      if (k > 0 && k < last) {
+        layer[i + this.size] = plan.dir | opposite;
+        this.tunnelHeight[i] = h;
+        return;
+      }
+      this.portal[i] = k === 0 ? plan.dir : opposite;
+      layer[i] = layer[i]! | this.portal[i]!;
+      if (kind === 'road' && this.roadOwner[i] === RoadOwner.None) this.roadOwner[i] = RoadOwner.Player;
+      this.clearForBuilding(i);
+      this.dirty.add(i);
+    });
+    this.finance.spend('construction', plan.cost);
+    return { ok: true, cost: plan.cost };
+  }
+
+  /** The tunnel behind an entrance, entrance to entrance (empty if there is none). */
+  tunnelAt(entrance: number): number[] {
+    return tunnelAt(this, entrance);
+  }
+
+  /** Fills in the tunnel behind an entrance. The entrances stay as the ends of a road or track. */
+  private removeTunnel(entrance: number): void {
+    const tiles = this.tunnelAt(entrance);
+    const layer = this.rails[entrance]! & this.portal[entrance]! ? this.rails : this.roads;
+    for (const i of tiles.slice(1, -1)) {
+      layer[i + this.size] = 0;
+      this.tunnelHeight[i] = 0;
+    }
+    for (const i of [tiles[0]!, tiles[tiles.length - 1]!]) {
+      layer[i] = layer[i]! & ~this.portal[i]!;
+      this.portal[i] = 0;
+      if (layer[i] === 0 && layer === this.roads) this.roadOwner[i] = RoadOwner.None;
+      this.dirty.add(i);
+    }
   }
 
   /**
@@ -514,11 +593,20 @@ export class World {
     }
 
     for (const i of new Set(tiles)) {
-      if (i < 0 || i >= this.roads.length) continue;
+      if (i < 0 || i >= this.size) continue;
       const hasStuff = this.roads[i] !== 0 || this.rails[i] !== 0 || this.depotAt[i]! >= 0;
       if (hasStuff && (busy.has(i) || this.railReserved[i]! >= 0)) {
         reason ??= this.railReserved[i]! >= 0 ? 'A train is using this track' : 'A vehicle is in the way';
         continue;
+      }
+      if (this.portal[i] !== 0) {
+        const inside = this.tunnelAt(i).map((t) => t + this.size);
+        if (inside.some((t) => busy.has(t) || this.railReserved[t]! >= 0)) {
+          reason ??= 'A vehicle is in the tunnel';
+          continue;
+        }
+        this.removeTunnel(i);
+        removed++;
       }
       if (this.depotAt[i]! >= 0) {
         const id = this.depotAt[i]!;
@@ -567,13 +655,14 @@ export class World {
   }
 
   placeStop(i: number, kind: StopKind = 'bus'): ActionResult {
-    if (i < 0 || i >= this.roads.length) return { ok: false, cost: 0, reason: 'Outside the map' };
+    if (i < 0 || i >= this.size) return { ok: false, cost: 0, reason: 'Outside the map' };
     if (this.stopAt[i]! >= 0) return { ok: false, cost: 0, reason: 'There is already a stop here' };
     if (this.roads[i] === 0 || this.depotAt[i]! >= 0) {
       return { ok: false, cost: 0, reason: 'Stops must be placed on a road' };
     }
     if (this.rails[i] !== 0) return { ok: false, cost: 0, reason: 'Not on a level crossing' };
     if (this.map.water[i] !== WaterKind.None) return { ok: false, cost: 0, reason: 'Not on a bridge' };
+    if (this.portal[i] !== 0) return { ok: false, cost: 0, reason: 'Not in a tunnel entrance' };
     const bits = this.roads[i]!;
     const deadEnd = bits !== 0 && (bits & (bits - 1)) === 0;
     if (!isStraightRoad(bits) && !deadEnd) {
@@ -594,7 +683,7 @@ export class World {
     const { map } = this;
     const layer = kind === 'rail' ? this.rails : this.roads;
     const { width, height } = map;
-    if (i < 0 || i >= this.roads.length) return { ok: false, cost: 0, reason: 'Outside the map' };
+    if (i < 0 || i >= this.size) return { ok: false, cost: 0, reason: 'Outside the map' };
     if (map.water[i] !== WaterKind.None) return { ok: false, cost: 0, reason: 'Cannot build on water' };
     if (map.occupant[i] !== Occupant.None || this.roads[i] !== 0 || this.rails[i] !== 0 || this.depotAt[i]! >= 0) {
       return { ok: false, cost: 0, reason: 'Something is in the way' };
@@ -612,6 +701,7 @@ export class World {
       // Track into a crossing, bridge or platform must stay straight.
       if (kind === 'rail' && (this.roads[n] !== 0 || this.stopAt[n]! >= 0)) continue;
       if (kind === 'road' && this.rails[n] !== 0) continue;
+      if (this.portal[n] !== 0) continue;
       const price = kind === 'rail' ? costs.trainDepot : costs.depot;
       if (!this.finance.canAfford(price)) {
         return { ok: false, cost: price, reason: NOT_ENOUGH_MONEY };
@@ -870,7 +960,7 @@ export class World {
     const s = this.undoStack.pop();
     if (!s) return false;
     const changed = (a: ArrayLike<number>, b: ArrayLike<number>): void => {
-      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) this.dirty.add(i);
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) this.dirty.add(this.surface(i));
     };
     changed(this.roads, s.roads);
     changed(this.rails, s.rails);
@@ -879,6 +969,8 @@ export class World {
     changed(this.depotAt, s.depotAt);
     this.roads.set(s.roads);
     this.rails.set(s.rails);
+    this.portal.set(s.portal);
+    this.tunnelHeight.set(s.tunnelHeight);
     this.roadOwner.set(s.roadOwner);
     this.map.terrain.set(s.terrain);
     this.stopAt.set(s.stopAt);
@@ -938,6 +1030,8 @@ export class World {
     return {
       roads: this.roads.slice(),
       rails: this.rails.slice(),
+      portal: this.portal.slice(),
+      tunnelHeight: this.tunnelHeight.slice(),
       roadOwner: this.roadOwner.slice(),
       terrain: this.map.terrain.slice(),
       stopAt: this.stopAt.slice(),

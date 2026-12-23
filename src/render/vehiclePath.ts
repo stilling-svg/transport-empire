@@ -1,6 +1,7 @@
 /** Where on the map each vehicle and train car is, following bends smoothly. */
 import { DIRS } from '../sim/constants.ts';
 import { isDiagonal, tileLength } from '../sim/diagonal.ts';
+import { above } from '../sim/tunnels.ts';
 import type { Vehicle } from '../sim/types.ts';
 
 /** Distance between two cars of a train, in tiles (two cars per tile). */
@@ -13,6 +14,8 @@ export interface Place {
   h: number;
   dx: number;
   dy: number;
+  /** The tile it is on; numbers past the end of the map are underground (see sim/tunnels.ts). */
+  tile: number;
 }
 
 /** What the road or track looks like: which way it goes on every tile, and the heights. */
@@ -20,6 +23,8 @@ export interface Way {
   layer: Uint8Array;
   width: number;
   heights: Uint8Array;
+  /** Heights of the tunnels below the tiles. */
+  tunnelHeight?: Uint8Array;
 }
 
 /** Tile centres from the tile ahead of the vehicle backwards, and where it is on that chain. */
@@ -47,7 +52,9 @@ export function chainOf(v: Vehicle): { chain: number[]; nose: number } {
  */
 export function pointOnChain(chain: readonly number[], dist: number, way: Way): Place {
   const { layer, width, heights } = way;
-  const xy = (i: number): [number, number] => [(i % width) + 0.5, Math.floor(i / width) + 0.5];
+  const size = heights.length;
+  const xy = (i: number): [number, number] => [(i % width) + 0.5, Math.floor(above(size, i) / width) + 0.5];
+  const heightOf = (i: number): number => (i < size ? heights[i]! : (way.tunnelHeight?.[i - size] ?? 0));
   const last = chain.length - 1;
   const d = Math.max(-0.49, Math.min(last + 0.49, dist));
   const k = Math.max(0, Math.min(last, Math.round(d)));
@@ -61,7 +68,7 @@ export function pointOnChain(chain: readonly number[], dist: number, way: Way): 
   let e = to(front);
   let b = to(back);
   const other = s >= 0 ? front : back;
-  const h = heights[here]! + (other === undefined ? 0 : (heights[other]! - heights[here]!) * Math.abs(s));
+  const h = heightOf(here) + (other === undefined ? 0 : (heightOf(other) - heightOf(here)) * Math.abs(s));
   if (isDiagonal(layer, width, here)) {
     // Straight from the middle of one edge to the middle of the other.
     const ends = DIRS.filter((q) => layer[here]! & q.bit).map((q): [number, number] => [q.dx, q.dy]);
@@ -75,6 +82,7 @@ export function pointOnChain(chain: readonly number[], dist: number, way: Way): 
       h,
       dx: (e[0] - b[0]) * Math.SQRT1_2,
       dy: (e[1] - b[1]) * Math.SQRT1_2,
+      tile: here,
     };
   }
   if (e && b && e[0] * b[0] + e[1] * b[1] === 0) {
@@ -86,11 +94,12 @@ export function pointOnChain(chain: readonly number[], dist: number, way: Way): 
       h,
       dx: e[0] * n * 2 - b[0] * c * 2,
       dy: e[1] * n * 2 - b[1] * c * 2,
+      tile: here,
     };
   }
   const dir = s >= 0 ? (e ?? (b && [-b[0], -b[1]])) : ((b && [-b[0], -b[1]]) ?? e);
   const [dx, dy] = dir ?? [1, 0];
-  return { x: x + dx! * s, y: y + dy! * s, h, dx: dx!, dy: dy! };
+  return { x: x + dx! * s, y: y + dy! * s, h, dx: dx!, dy: dy!, tile: here };
 }
 
 /** Moves `tiles` back along the chain (forwards when negative); diagonal tiles are shorter than others. */

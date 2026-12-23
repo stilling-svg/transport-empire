@@ -12,6 +12,7 @@ import { filledWagons, loadingLook, type Before } from './loading.ts';
 import type { MapRenderer, ViewRect } from './mapRenderer.ts';
 import { LiveMesh, QuadList } from './quads.ts';
 import type { Obstacle } from './townLife.ts';
+import { visiblePart } from './tunnelView.ts';
 import { carPlace } from './vehiclePath.ts';
 
 /** How far to the right of the centre line road vehicles drive, in tiles. */
@@ -59,8 +60,9 @@ export class VehicleRenderer {
   update(world: World, map: MapRenderer, view: ViewRect, extras: readonly Sprite[] = [], animate = false): boolean {
     const mapView = map.view;
     const { width, heights } = world.map;
-    const track = { layer: world.rails, width, heights };
-    const road = { layer: world.roads, width, heights };
+    const { tunnelHeight } = world;
+    const track = { layer: world.rails, width, heights, tunnelHeight };
+    const road = { layer: world.roads, width, heights, tunnelHeight };
     const cars: Sprite[] = [];
     this.obstacles.length = 0;
     this.funnels.length = 0;
@@ -85,17 +87,24 @@ export class VehicleRenderer {
       for (let k = 0; k <= (train ? vehicle.wagons : 0); k++) {
         const p = carPlace(vehicle, k, train ? track : road);
         // Inside the depot building.
-        if (world.depotAt[Math.floor(p.y) * width + Math.floor(p.x)]! >= 0) continue;
+        if (world.depotAt[p.tile]! >= 0) continue;
         const { u, v } = mapView.pointToView(p.x - p.dy * lane, p.y + p.dx * lane);
         const { du, dv } = mapView.stepToView(p.dx, p.dy);
+        const part = visiblePart(world, mapView, p, u, v);
+        if (part === 'hidden') {
+          // Only the sign of a breakdown shows, on the hill above.
+          const top = heights[world.surface(p.tile)]!;
+          if (k === 0 && vehicle.brokenTicks > 0) this.drawWarning((u - v) * (TILE_W / 2), (u + v) * (TILE_H / 2) - top * HEIGHT_STEP);
+          continue;
+        }
         if (!train) this.obstacles.push({ x: p.x - p.dy * lane, y: p.y + p.dx * lane, dx: p.dx, dy: p.dy });
         const x = (u - v) * (TILE_W / 2) + 7 * slot;
         const y = (u + v) * (TILE_H / 2) - p.h * HEIGHT_STEP - 3.5 * slot;
         if (k === 0) this.positions.set(vehicle.id, { x, y: y - 4 });
         if (x < view.x - 20 || x > view.x + view.width + 20 || y < view.y - 20 || y > view.y + view.height + 20) continue;
         if (k === 0 && vehicle.brokenTicks > 0) this.drawWarning(x, y);
-        cars.push({ picture: `${carPicture(vehicle, k, filled)}.${headingOf(du, dv)}`, u, v, h: p.h, x, y });
-        if (vehicle.loco === 'kestrel' && train && k === 0 && (vehicle.state === 'driving' && vehicle.brokenTicks === 0)) {
+        cars.push({ picture: `${carPicture(vehicle, k, filled)}.${headingOf(du, dv)}`, u, v, h: p.h, x, y, clip: part ?? undefined });
+        if (vehicle.loco === 'kestrel' && train && k === 0 && !part && (vehicle.state === 'driving' && vehicle.brokenTicks === 0)) {
           this.funnels.push({ x: x + (du - dv) * 3.5, y: y + (du + dv) * 1.75 - 8 });
         }
         if (look.busy >= 0 && look.busy === (train ? k - 1 : 0)) this.carry(cars, vehicle, look.out, world.tick, { x, y, u, v, h: p.h, du, dv });
@@ -107,8 +116,14 @@ export class VehicleRenderer {
     this.quads.clear();
     for (const c of cars) {
       const f = frame(c.picture)!;
-      this.quads.add(f, c.x, c.y);
-      const clip = { x0: c.x + f.x, y0: c.y + f.y, x1: c.x + f.x + f.w, y1: c.y + f.y + f.h };
+      this.quads.add(f, c.x, c.y, c.clip);
+      const clip = {
+        x0: Math.max(c.x + f.x, c.clip?.x0 ?? -Infinity),
+        y0: c.y + f.y,
+        x1: Math.min(c.x + f.x + f.w, c.clip?.x1 ?? Infinity),
+        y1: c.y + f.y + f.h,
+      };
+      if (clip.x0 >= clip.x1) continue;
       map.coverVehicle(this.quads, world, c.u, c.v, c.h, clip);
     }
     this.live.set(this.quads);

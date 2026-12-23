@@ -506,6 +506,26 @@ export function bridge(kind: RoadBridge | RailBridge, rail: boolean, front: bool
   }
   return out;
 }
+/** A tunnel mouth facing +v, at the back of the tile: a stone (or for trains brick) arch in the hillside. */
+export function portal(rail: boolean): Solid[] {
+  const [half, rise, h] = rail ? [6.5, 9, 18] : [8.5, 6, 16];
+  const stone = rail ? brickMat : bricks(C.ROCK);
+  const front: Material = (a, b) => {
+    const x = Math.abs(a - 12) / half;
+    const top = rise + half * 0.85 * Math.sqrt(Math.max(0, 1 - x * x));
+    if (x < 1 && b < top) return [C.COAL, b < 1.5 ? 0 : -2];
+    return x < 1.22 && b < rise + half * 0.85 * Math.sqrt(Math.max(0, 1.5 - x * x)) + 0.2 ? [C.PAVING, mod(Math.atan2(b - rise, a - 12) * 6, 2) < 0.4 ? -0.6 : 0.8] : stone(a, b);
+  };
+  return [
+    ...box(4, 0, 0, 28, 5.9, h, { top: plain(C.PAVING, 0.4), v: stone, u: stone }),
+    face([[4, 6, 0], [28, 6, 0], [28, 6, h], [4, 6, h]], front, [0, 1, 0]),
+    ...box(3, 0, h, 29, 7, h + 1.8, plain(C.PAVING, 0.9)),
+    ...box(14.5, 6, h - 2.5, 17.5, 7.4, h + 3.4, plain(rail ? C.CREAM : C.PAVING, 1.2)),
+    // Walls that hold the slope on both sides.
+    ...box(0, 0, 0, 4, 5, 9, { top: plain(C.PAVING, 0.6), v: stone, u: stone }),
+    ...box(28, 0, 0, 32, 5, 9, { top: plain(C.PAVING, 0.6), v: stone, u: stone }),
+  ];
+}
 /** Level crossing posts with the arms up, for track along u. */
 export function crossing(): Solid[] {
   const post = (u: number, v: number): Solid[] => [

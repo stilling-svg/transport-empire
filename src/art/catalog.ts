@@ -155,6 +155,8 @@ export function catalog(): Entry[] {
       }
     }
   }
+  turned('portal.road', M.portal(false));
+  turned('portal.rail', M.portal(true));
   turned('crossing', M.crossing());
   for (const r of [0, 3]) {
     for (const side of [0, 1] as const) {

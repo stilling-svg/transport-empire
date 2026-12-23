@@ -215,7 +215,7 @@ function extendStreet(world: World, townId: number): boolean {
   let best = null as [number, number] | null;
   let bestScore = Infinity;
   forArea(world, town.x, town.y, data.maxRadius - 1, (i, x, y) => {
-    if (!isTownStreet(world, i) || world.rails[i] !== 0 || world.stopAt[i]! >= 0) return;
+    if (!isTownStreet(world, i) || world.rails[i] !== 0 || world.stopAt[i]! >= 0 || world.portal[i] !== 0) return;
     // Only streets that belong to this town (nearest town centre).
     if (nearestTown(world, x, y) !== townId) return;
     for (const d of DIRS) {

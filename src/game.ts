@@ -473,6 +473,12 @@ export class Game {
         if (tool === 'road' || tool === 'rail' || tool === 'station' || tool === 'demolish') {
           extendPath(this.dragPath, t, this.world.map.width);
           this.previewDrag();
+        } else if (tool === 'tunnel') {
+          // Only the start and the direction matter.
+          if (t >= 0 && t !== this.tapTile) {
+            this.tapTile = t;
+            this.previewDrag();
+          }
         } else if (t !== this.tapTile) {
           this.tapTile = -1;
           this.overlay.clear();
@@ -485,7 +491,9 @@ export class Game {
         if (tool === 'road') result = this.world.buildRoad(this.lineToBuild(tool));
         else if (tool === 'rail') result = this.world.buildRail(this.lineToBuild(tool));
         else if (tool === 'station') result = this.world.placeStation(this.dragPath);
-        else if (tool === 'raildepot' && this.tapTile >= 0) result = this.world.placeDepot(this.tapTile, 'rail');
+        else if (tool === 'tunnel' && this.dragPath.length > 0 && this.tapTile >= 0) {
+          result = this.world.buildTunnel(this.toolbar.currentMode, this.dragPath[0]!, this.tapTile);
+        } else if (tool === 'raildepot' && this.tapTile >= 0) result = this.world.placeDepot(this.tapTile, 'rail');
         else if (tool === 'demolish' && this.dragPath.length > 0) result = this.world.demolish(this.dragPath);
         else if (tool === 'busstop' && this.tapTile >= 0) result = this.world.placeStop(this.tapTile, 'bus');
         else if (tool === 'truckstop' && this.tapTile >= 0) result = this.world.placeStop(this.tapTile, 'truck');
@@ -540,6 +548,16 @@ export class Game {
       } else if (this.dragPath.length < 2 && plan.reason?.startsWith('A new station')) {
         this.toolbar.showHint('Keep dragging – a new station needs 2–6 tiles');
       } else this.toolbar.showHint(plan.reason ?? 'Cannot build a platform here', 'error');
+    } else if (tool === 'tunnel') {
+      if (this.dragPath.length === 0 || this.tapTile < 0) return;
+      const mode = this.toolbar.currentMode;
+      const plan = this.world.planTunnel(mode, this.dragPath[0]!, this.tapTile);
+      this.overlay.showTiles(this.world, plan.tiles, plan.ok ? PREVIEW_OK : PREVIEW_BAD, 0.3);
+      if (plan.ok) {
+        this.overlay.outline(this.world, [plan.tiles[0]!, plan.tiles[plan.tiles.length - 1]!]);
+        this.toolbar.showHint(`${mode === 'road' ? 'Road' : 'Railway'} tunnel · ${plan.tiles.length} tiles · ${formatMoney(plan.cost)}`, 'ok');
+      } else if (this.tapTile === this.dragPath[0]) this.toolbar.showHint(plan.reason ?? '');
+      else this.toolbar.showHint(plan.reason ?? 'Cannot build a tunnel here', 'error');
     } else if (tool === 'demolish') {
       this.overlay.showTiles(this.world, this.dragPath, PREVIEW_BAD);
     } else if (this.tapTile >= 0) {
@@ -565,6 +583,7 @@ export class Game {
         rail: 'Track built',
         station: 'Station built',
         raildepot: 'Train depot built',
+        tunnel: 'Tunnel built',
         demolish: 'Removed',
         view: '',
       }[tool];
@@ -676,9 +695,12 @@ export class Game {
     const water = map.water[tile]!;
     const lines = [`Height ${map.heights[tile]}`];
     const hasRail = world.rails[tile] !== 0;
-    if (world.roads[tile] !== 0) {
+    if (world.portal[tile] !== 0) lines.push(`${hasRail ? 'Railway' : 'Road'} tunnel · ${world.tunnelAt(tile).length} tiles`);
+    else if (world.roads[tile] !== 0) {
       lines.push(hasRail ? 'Level crossing' : water === WaterKind.River ? 'Road bridge' : 'Road');
     } else if (hasRail) lines.push(water === WaterKind.River ? 'Railway bridge' : 'Railway track');
+    if (world.roads[tile + world.size] !== 0) lines.push('A road tunnel runs below');
+    else if (world.rails[tile + world.size] !== 0) lines.push('A railway tunnel runs below');
     this.showPanel({
       title: water !== WaterKind.None ? WATER_NAMES[water]! : TERRAIN_NAMES[map.terrain[tile]!]!,
       lines,
@@ -1207,8 +1229,9 @@ export class Game {
   }
 
   /** Centres the camera on a tile. */
-  private jumpTo(tile: number): void {
+  private jumpTo(at: number): void {
     const { map } = this.world;
+    const tile = this.world.surface(at);
     const x = tile % map.width;
     const y = (tile - x) / map.width;
     const { u, v } = this.renderer.view.toView(x, y);

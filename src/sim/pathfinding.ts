@@ -1,6 +1,7 @@
 /** A* path finding over the road network. */
 import { DIRS } from './constants.ts';
 import { DIAGONAL_LENGTH, tileLength } from './diagonal.ts';
+import { above, linkedTile } from './tunnels.ts';
 
 /** Binary min-heap keyed by priority. */
 class MinHeap {
@@ -53,7 +54,8 @@ class MinHeap {
 
 /**
  * Finds the shortest road path from `start` to `goal` (tile indices).
- * Two tiles are connected when both have road bits pointing at each other.
+ * Two tiles are connected when both have road bits pointing at each other;
+ * tunnel entrances also lead to the layer below the ground (see tunnels.ts).
  * Returns the tiles from start to goal inclusive, or null if unreachable.
  */
 export function findRoadPath(
@@ -65,8 +67,9 @@ export function findRoadPath(
 ): number[] | null {
   if (start === goal) return [start];
   if (roads[start] === 0 || roads[goal] === 0) return null;
+  const size = width * height;
   const gx = goal % width;
-  const gy = (goal - gx) / width;
+  const gy = Math.floor(above(size, goal) / width);
   const cameFrom = new Map<number, number>();
   const cost = new Map<number, number>([[start, 0]]);
   const open = new MinHeap();
@@ -83,17 +86,12 @@ export function findRoadPath(
       }
       return path.reverse();
     }
-    const cx = cur % width;
-    const cy = (cur - cx) / width;
-    const bits = roads[cur]!;
     const g = cost.get(cur)!;
     for (const d of DIRS) {
-      if ((bits & d.bit) === 0) continue;
-      const nx = cx + d.dx;
-      const ny = cy + d.dy;
-      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
-      const n = ny * width + nx;
-      if ((roads[n]! & d.opposite) === 0) continue;
+      const n = linkedTile(roads, width, size, cur, d);
+      if (n < 0) continue;
+      const nx = n % width;
+      const ny = Math.floor(above(size, n) / width);
       const ng = g + tileLength(roads, width, n);
       const known = cost.get(n);
       if (known !== undefined && known <= ng) continue;
@@ -122,6 +120,7 @@ export function findPathToAny(
   if (goals.size === 0) return null;
   if (goals.has(start)) return [start];
   if (bits[start] === 0) return null;
+  const size = width * height;
   const goalXY = [...goals].map((g) => [g % width, Math.floor(g / width)] as const);
   const h = (x: number, y: number): number => {
     let best = Infinity;
@@ -143,16 +142,12 @@ export function findPathToAny(
       }
       return path.reverse();
     }
-    const cx = cur % width;
-    const cy = (cur - cx) / width;
     const g = cost.get(cur)!;
     for (const d of DIRS) {
-      if ((bits[cur]! & d.bit) === 0) continue;
-      const nx = cx + d.dx;
-      const ny = cy + d.dy;
-      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
-      const n = ny * width + nx;
-      if ((bits[n]! & d.opposite) === 0) continue;
+      const n = linkedTile(bits, width, size, cur, d);
+      if (n < 0) continue;
+      const nx = n % width;
+      const ny = Math.floor(above(size, n) / width);
       if (cur === start && n === avoidFirst) continue;
       if (blocked(n)) continue;
       const ng = g + tileLength(bits, width, n);

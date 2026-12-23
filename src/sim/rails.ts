@@ -7,6 +7,7 @@ import vehicleData from '../data/vehicles.json' with { type: 'json' };
 import { Occupant, Terrain, WaterKind } from '../mapgen/types.ts';
 import { DIRS, dirBetween } from './constants.ts';
 import { TERRAIN_MULT, axisOf, straightAxis, type PlannedTile, type RoadPlan, type RoadState } from './roads.ts';
+import { portalProblem } from './tunnels.ts';
 
 export const MIN_STATION = vehicleData.trains.minStationLength;
 export const MAX_STATION = vehicleData.trains.maxStationLength;
@@ -39,6 +40,9 @@ export function planRail(state: RoadState, path: readonly number[]): RoadPlan {
       if (map.occupant[i] === Occupant.Industry) fail('An industry is in the way');
       if (state.depotAt[i]! >= 0) fail('A depot is in the way');
       if (map.occupant[i] === Occupant.Town && state.roads[i] === 0) fail('Houses are in the way');
+
+      const entrance = portalProblem(state, 'rail', i, [prev, next].filter((n) => n >= 0).map((n) => dirBetween(width, i, n)));
+      if (entrance) fail(entrance);
 
       if (state.roads[i] !== 0) {
         // Level crossing: the track runs straight over the road tile. The road
@@ -229,6 +233,7 @@ export function checkPlatform(
     }
     if ((rails[i]! & ~bits) !== 0) return { reason: 'Platforms need straight track without junctions' };
     if (state.roads[i] !== 0) return { reason: 'Not on a level crossing' };
+    if (state.portal[i] !== 0) return { reason: 'Not in a tunnel entrance' };
     if (map.water[i] !== WaterKind.None) return { reason: 'Not on a bridge' };
     if (state.stopAt[i]! >= 0) return { reason: 'There is already a platform here' };
   }

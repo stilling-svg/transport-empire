@@ -4,6 +4,7 @@
 import costs from '../data/costs.json' with { type: 'json' };
 import { Occupant, Terrain, WaterKind, type GameMap } from '../mapgen/types.ts';
 import { DIRS, RoadOwner, dirBetween } from './constants.ts';
+import { portalProblem } from './tunnels.ts';
 
 /** Minimal view of the world the road rules need. */
 export interface RoadState {
@@ -13,6 +14,8 @@ export interface RoadState {
   depotAt: Int32Array;
   rails: Uint8Array;
   stopAt: Int32Array;
+  /** At a tunnel entrance: the direction bit leading underground, else 0. */
+  portal: Uint8Array;
 }
 
 export interface PlannedTile {
@@ -70,6 +73,9 @@ export function planRoad(state: RoadState, path: readonly number[]): RoadPlan {
       if (map.occupant[i] === Occupant.Industry) fail('An industry is in the way');
       if (state.depotAt[i]! >= 0) fail('A depot is in the way');
       if (map.occupant[i] === Occupant.Town && roads[i] === 0) fail('Houses are in the way');
+
+      const entrance = portalProblem(state, 'road', i, [prev, next].filter((n) => n >= 0).map((n) => dirBetween(width, i, n)));
+      if (entrance) fail(entrance);
 
       if (water === WaterKind.River) {
         tile.bridge = true;

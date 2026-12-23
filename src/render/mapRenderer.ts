@@ -135,7 +135,7 @@ export class MapRenderer {
     if (!world) return [];
     if (!this.crossingTiles) {
       this.crossingTiles = [];
-      for (let i = 0; i < world.rails.length; i++) if (world.rails[i] !== 0 && world.roads[i] !== 0) this.crossingTiles.push(i);
+      for (let i = 0; i < world.size; i++) if (world.rails[i] !== 0 && world.roads[i] !== 0) this.crossingTiles.push(i);
     }
     return this.crossingTiles;
   }
@@ -341,8 +341,9 @@ export class MapRenderer {
         const frontU = o.strip === 'v' ? u + 0.25 : u + 1;
         const frontV = o.strip === 'u' ? v + 0.25 : v + 1;
         if (o.front) {
-          // A railing on the near side: only what has passed it is not behind it.
-          if (cu >= u + (o.front === 'v' ? 0.75 : 1) || cv >= v + (o.front === 'u' ? 0.75 : 1)) continue;
+          // A railing or tunnel mouth on the near side: only what has passed it is not behind it.
+          const passed = o.name.startsWith('portal') ? 1 : 0.75;
+          if (cu >= u + (o.front === 'v' ? passed : 1) || cv >= v + (o.front === 'u' ? passed : 1)) continue;
         } else if (cu >= frontU || cv >= frontV || (cu >= u + o.back && cv >= v + o.back)) continue;
         const f: Frame = frame(o.name)!;
         const { px, py } = tileTop(u, v, own);

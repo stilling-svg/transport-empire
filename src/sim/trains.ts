@@ -65,7 +65,7 @@ export function trainCapacity(cargo: CargoId, wagons: number): number {
 
 /** Depot tiles are never reserved: trains inside a depot are off the track. */
 function reserve(world: World, v: Vehicle, tiles: Iterable<number>): void {
-  for (const t of tiles) if (world.depotAt[t]! < 0) world.railReserved[t] = v.id;
+  for (const t of tiles) if (!(world.depotAt[t]! >= 0)) world.railReserved[t] = v.id;
 }
 
 /** A train standing in a depot (just bought or being serviced) is off the track. */
@@ -317,7 +317,7 @@ export function updateTrain(world: World, v: Vehicle): void {
       }
       // Wait at a level crossing until the road vehicle on it has left.
       if (world.roads[next] !== 0 && v.progress > 0.4 && roadVehicleOn(world, next)) return;
-      const uphill = world.map.heights[next]! > world.map.heights[v.tile]!;
+      const uphill = world.heightOf(next) > world.heightOf(v.tile);
       const tilesPerDay = LOCOS[v.loco].speedKmh * vehicleData.kmhToTilesPerDay;
       // A diagonal tile is shorter, so the train gets through it sooner.
       const lengthOf = (t: number): number => tileLength(world.rails, world.map.width, t);

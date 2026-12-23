@@ -14,7 +14,7 @@ import { crossingClosed } from '../sim/trains.ts';
 import type { World } from '../sim/world.ts';
 import { frame } from './atlas.ts';
 import { HEIGHT_STEP, TILE_H, TILE_W, tileHash, tileTop } from './iso.ts';
-import type { MapRenderer, ViewRect } from './mapRenderer.ts';
+import type { Clip, MapRenderer, ViewRect } from './mapRenderer.ts';
 import { LiveMesh, QuadList } from './quads.ts';
 import { TownLife, type Obstacle } from './townLife.ts';
 
@@ -26,6 +26,8 @@ export interface Sprite {
   u: number;
   v: number;
   h: number;
+  /** The part of the screen it shows in, at a tunnel mouth. */
+  clip?: Clip;
 }
 
 interface Puff {

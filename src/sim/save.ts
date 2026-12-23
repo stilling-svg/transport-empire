@@ -17,7 +17,7 @@ import type { Stop, StopKind } from './types.ts';
 import { World } from './world.ts';
 
 /** Bump when the save format changes in a way that needs a migration. */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 const GAME_ID = 'transport-empire';
 
 /** Short facts shown in the load list without reading the whole save. */
@@ -47,6 +47,8 @@ const MIGRATIONS: Record<number, (save: SaveFile) => SaveFile> = {
   1: (save) => save,
   // Version 3 lets a station have several kinds of stop; loadGame fills in `kinds`.
   2: (save) => save,
+  // Version 4 adds tunnels: roads and rails got a second, empty half.
+  3: (save) => save,
 };
 
 /** World fields that are not saved: derived from other state or only for this session. */
@@ -125,7 +127,8 @@ function restoreInto(target: unknown, saved: unknown): unknown {
   if (ArrayBuffer.isView(target) && ArrayBuffer.isView(saved)) {
     const t = target as TypedArray;
     const s = saved as TypedArray;
-    if (t.length === s.length) {
+    // An array that has grown since keeps its new part as in a new game.
+    if (s.length <= t.length) {
       t.set(s as never);
       return t;
     }

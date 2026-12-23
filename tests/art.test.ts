@@ -51,6 +51,7 @@ describe('picture atlas', () => {
     for (const t of ['road_depot', 'train_depot']) for (let r = 0; r < 4; r++) want.push(`${t}.${r}`);
     for (const b of [3, 6, 9, 12]) want.push(`road.d${b}`, `street.d${b}`, `rail.d${b}`);
     want.push('cross.5', 'cross.10', 'crossing.0', 'crossing.1');
+    for (let r = 0; r < 4; r++) want.push(`portal.road.${r}`, `portal.rail.${r}`);
     for (const part of ['bridge', 'bridge_front']) {
       for (const r of [0, 3]) {
         for (const kind of ROAD_BRIDGES) want.push(`${part}.road.${kind}.${r}`);

@@ -7,7 +7,7 @@ import economy from '../data/economy.json' with { type: 'json' };
 import vehicleData from '../data/vehicles.json' with { type: 'json' };
 import type { CargoId, StopKind } from './cargo.ts';
 import { crossingClosed } from './trains.ts';
-import { TICKS_PER_DAY, dirBetween } from './constants.ts';
+import { TICKS_PER_DAY } from './constants.ts';
 import { tileLength } from './diagonal.ts';
 import { loadMore, unloadAndLoad } from './economy.ts';
 import { SERVICE_TICKS, needsService, servicedReliability } from './events.ts';
@@ -46,9 +46,8 @@ const RETRY_TICKS = vehicleData.lostRetryDays * TICKS_PER_DAY;
 export const VEHICLE_GAP = 0.5;
 
 function linked(world: World, a: number, b: number): boolean {
-  const w = world.map.width;
-  const d = dirBetween(w, a, b);
-  const back = dirBetween(w, b, a);
+  const d = world.dirBetween(a, b);
+  const back = world.dirBetween(b, a);
   return d !== 0 && (world.roads[a]! & d) !== 0 && (world.roads[b]! & back) !== 0;
 }
 
@@ -181,12 +180,11 @@ export type Occupancy = Map<number, LaneEntry[]>;
 
 export function buildOccupancy(world: World): Occupancy {
   const occ: Occupancy = new Map();
-  const w = world.map.width;
   for (const v of world.vehicles) {
     if (v.state !== 'driving' || v.model === 'train') continue;
     const next = v.path[v.pathIndex + 1];
     if (next === undefined) continue;
-    const key = v.tile * 16 + dirBetween(w, v.tile, next);
+    const key = v.tile * 16 + world.dirBetween(v.tile, next);
     const entry = { progress: v.progress, id: v.id };
     const list = occ.get(key);
     if (list) list.push(entry);
@@ -201,19 +199,15 @@ function roomAhead(world: World, occ: Occupancy, v: Vehicle): number {
   const a = v.tile;
   const b = v.path[v.pathIndex + 1]!;
   let room = Infinity;
-  for (const q of occ.get(a * 16 + dirBetween(w, a, b)) ?? []) {
+  for (const q of occ.get(a * 16 + world.dirBetween(a, b)) ?? []) {
     // Vehicles side by side (e.g. leaving a depot together) queue up by id.
     const ahead = q.progress > v.progress || (q.progress === v.progress && q.id < v.id);
     if (ahead) room = Math.min(room, q.progress - v.progress);
   }
   // Vehicles that have already moved on from the next tile (not coming back towards us).
-  const bx = b % w;
-  const by = (b - bx) / w;
+  const back = world.dirBetween(b, a);
   for (const bit of [1, 2, 4, 8]) {
-    const dx = bit === 2 ? 1 : bit === 8 ? -1 : 0;
-    const dy = bit === 4 ? 1 : bit === 1 ? -1 : 0;
-    const c = (by + dy) * w + (bx + dx);
-    if (c === a) continue;
+    if (bit === back) continue;
     for (const q of occ.get(b * 16 + bit) ?? []) room = Math.min(room, 1 - v.progress + q.progress);
   }
   return room - VEHICLE_GAP / tileLength(world.roads, w, v.progress < 0.5 ? a : b);

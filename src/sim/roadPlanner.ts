@@ -61,6 +61,7 @@ export function findBuildPath(
   const enterable = (i: number): boolean => {
     const water = map.water[i]!;
     if (water === WaterKind.Sea || water === WaterKind.Lake) return false;
+    if (world.portal[i] !== 0) return false;
     if (map.occupant[i] === Occupant.Industry || world.depotAt[i]! >= 0) return false;
     if (map.occupant[i] === Occupant.Town && world.roads[i] === 0) return false;
     if (water === WaterKind.River && layer[i] !== 0) return false;

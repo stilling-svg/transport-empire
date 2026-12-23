@@ -154,6 +154,7 @@ Byer bygger nye huse og veje automatisk. De river aldrig spillerens anlæg ned.
 | Vej | $100 | Byernes egne veje må bruges gratis |
 | Jernbane | $200 | Lige stykker, sving og skrå stykker |
 | Bro (vej/bane) | $1.000 | Spænder over vand eller dale, maks. 10 felter |
+| Tunnel (vej/bane) | $2.000 | Lige, højst 20 felter med åbningerne |
 | Busstoppested / læsseplads | $800 | Opland 3 felter; på lige vej eller for enden af en vej |
 | Banegård | $1.500 pr. perronfelt | Opland 4 felter, 2–6 felter på lige spor; tager alle varer |
 | Depot (vej/tog) | $1.000 | Her købes og vedligeholdes køretøjer; maks. 8 køretøjer pr. depot |
@@ -166,6 +167,15 @@ skrå linje. Prisen pr. felt er den samme som ellers, men linjen er kortere end 
 køre rundt om hjørnerne (0,71 felt pr. felt), så køretøjerne kommer hurtigere
 frem. Stop, perroner, broer og overkørsler skal ligge på lige stykker. Teknisk er
 en skrå linje en trappe af sving på det almindelige grid.
+
+**Tunneler:** vej eller spor kan gå lige igennem en bakke eller et bjerg. Man
+trækker fra bakkens fod mod den anden side, og tunnelen kommer selv ud, hvor
+jorden igen er i samme højde. Prisen er $2.000 pr. felt med begge åbninger, og en
+tunnel er højst 20 felter lang. Alt ovenpå bliver stående: skov, marker, huse, veje
+og spor. Tunneler kan ikke gå under vand eller krydse hinanden. Ved en åbning kan
+der kun bygges lige ud, og stop, perroner og depoter kan ikke ligge i den.
+Køretøjer er skjult i tunnelen, kører på fladt spor og går stadig i stykker (skiltet
+ses på bakken ovenover). En tunnel fjernes helt ved at fjerne den ene åbning.
 
 **To slags vejstop:** busstoppesteder tager passagerer og post (busser og
 postvogne); læssepladser tager gods (lastbiler). Gods har ingen bestemt
@@ -324,10 +334,10 @@ detaljerne.
 
 ## 8. Styring og UI (touch først)
 
-- **Tilstande:** Se · Vej · Jernbane · Station · Depot · Nedrivning. Tilstanden
+- **Tilstande:** Se · Vej · Jernbane · Station · Depot · Tunnel · Nedrivning. Tilstanden
   vælges i en værktøjslinje nederst, hvor tommelfingeren når. En knap 🚗/🚂
   skifter mellem vejværktøjer (vej, busstop, læsseplads, depot) og
-  jernbaneværktøjer (spor, banegård, togdepot).
+  jernbaneværktøjer (spor, banegård, togdepot). Tunnel findes begge steder.
 - **Se-tilstand:** træk med én finger for at panorere, knib for at zoome, tryk
   for at se info om et felt, et køretøj eller en by.
 - **Byggetilstande:** træk med fingeren for at bygge. En gennemsigtig
@@ -350,7 +360,7 @@ detaljerne.
   pixelkanter som kortet. Skrifttypen "Empire" og alle ikoner er projektets egne
   (`tools/build-font.py` og `src/art/icons.ts`). Længere tekst står med telefonens
   almindelige skrift, så den er let at læse.
-- Trykmål er mindst 40 punkter brede og 44 høje. Farver kombineres altid med ikoner.
+- Trykmål er mindst 40 punkter brede (36 på de smalleste telefoner) og 44 høje. Farver kombineres altid med ikoner.
 
 ## 9. Gem og indlæs
 
@@ -409,6 +419,8 @@ eller starte et rigtigt spil. Det tager omkring 5 minutter.
 - **Broer (kun udseende, samme pris):** vejbroer er af træ, sten, mursten eller
   stål, og togbroer er træbukke, stenbuer eller stålgitter. Stedet bestemmer:
   sten eller mursten ved byer, stål i bjerge, træ i skove og ellers tilfældigt.
+- **Tunnelåbninger:** af sten til veje og af mursten til tog. Køretøjerne forsvinder
+  ind i mørket og kommer til syne på den anden side.
 - **Læsning og losning:** vognene tømmes og fyldes én ad gangen, mens varer og
   passagerer flyttes mellem vogn og perron. Ventende varer og passagerer kan ses
   ved stoppene. Betalingen svæver op, når varerne er losset.

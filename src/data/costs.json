@@ -19,5 +19,7 @@
   "jungleClearing": 100,
   "railPerTile": 200,
   "stationPerTile": 1500,
-  "trainDepot": 1000
+  "trainDepot": 1000,
+  "tunnelPerTile": 2000,
+  "maxTunnelTiles": 20
 }

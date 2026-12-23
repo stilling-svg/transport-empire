@@ -222,6 +222,12 @@ export function tileObject(world: World, view: MapView, u: number, v: number): T
     const turn = alongU ? 0 : 3;
     const depot = world.depots.get(world.depotAt[i]!);
     if (depot) return { name: `${depot.kind === 'rail' ? 'train_depot' : 'road_depot'}.${FACING[lowest(rail || road)]}`, back: 0, strip: '', lift: 0 };
+    const into = view.maskToView(world.portal[i]!);
+    if (into) {
+      // Seen from behind, the entrance stands in front of what drives into it.
+      const out = into & 10 ? 10 - into : 5 - into;
+      return { name: `portal.${rail ? 'rail' : 'road'}.${FACING[out]}`, back: 0, strip: '', lift: 0, front: into === 2 ? 'v' : into === 4 ? 'u' : undefined };
+    }
     const stop = world.stops.get(world.stopAt[i]!);
     if (stop && kindAt(stop, i) === 'rail') {
       const platforms = tilesOf(stop, 'rail');
