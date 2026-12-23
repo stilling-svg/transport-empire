@@ -5,6 +5,7 @@
 import { BOATS, CLUMPS, HOUSES, PERIOD, PROMENADES, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, type Kind, type RailBridge, type RoadBridge, type Soil } from '../art/kinds.ts';
 import { Occupant, Terrain, WaterKind, type IndustryType } from '../mapgen/types.ts';
 import { isDiagonal } from '../sim/diagonal.ts';
+import { kindAt, tilesOf } from '../sim/stations.ts';
 import type { World } from '../sim/world.ts';
 import { harboursOf, shoreOf, type Shore } from './coast.ts';
 import { tileHash } from './iso.ts';
@@ -222,12 +223,13 @@ export function tileObject(world: World, view: MapView, u: number, v: number): T
     const depot = world.depots.get(world.depotAt[i]!);
     if (depot) return { name: `${depot.kind === 'rail' ? 'train_depot' : 'road_depot'}.${FACING[lowest(rail || road)]}`, back: 0, strip: '', lift: 0 };
     const stop = world.stops.get(world.stopAt[i]!);
-    if (stop?.kind === 'rail') {
-      const k = stop.tiles.indexOf(i);
-      const part = k === stop.tiles.length >> 1 ? 'house' : k % 3 === 2 ? 'plain' : 'canopy';
+    if (stop && kindAt(stop, i) === 'rail') {
+      const platforms = tilesOf(stop, 'rail');
+      const k = platforms.indexOf(i);
+      const part = k === platforms.length >> 1 ? 'house' : k % 3 === 2 ? 'plain' : 'canopy';
       return { name: `platform.${part}.${turn}`, back: 0, strip, lift: 0 };
     }
-    if (stop) return { name: `${stop.kind === 'truck' ? 'loading_bay' : 'bus_stop'}.${turn}`, back: 0, strip, lift: 0 };
+    if (stop) return { name: `${kindAt(stop, i) === 'truck' ? 'loading_bay' : 'bus_stop'}.${turn}`, back: 0, strip, lift: 0 };
     if (map.water[i] !== WaterKind.None) {
       return { name: `bridge_front.${rail ? 'rail' : 'road'}.${bridgeKind(world, i)}.${turn}`, back: 0, strip: '', lift: 0, front: alongU ? 'u' : 'v' };
     }

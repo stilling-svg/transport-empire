@@ -5,12 +5,13 @@ export type { CargoId, StopKind };
 
 export interface Stop {
   id: number;
-  /** First tile; for train stations also see `tiles`. */
+  /** First tile, for finding the stop on the map. */
   tile: number;
-  /** All tiles of the stop (one for road stops, the platforms for stations). */
+  /** All tiles of the stop: stops side by side are one station. */
   tiles: number[];
+  /** What each of the tiles is: bus stop, loading bay or platform. */
+  kinds: StopKind[];
   name: string;
-  kind: StopKind;
   /** Cargo waiting to be picked up. */
   waiting: Partial<Record<CargoId, number>>;
   /** Industries (ids) and towns (ids) inside the catchment area. */

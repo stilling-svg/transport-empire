@@ -172,6 +172,15 @@ postvogne); læssepladser tager gods (lastbiler). Gods har ingen bestemt
 destination: det betales ved ethvert stop, hvor varen modtages. Industrier og
 byer lægger kun gods ved stop, som et køretøj med den vare har i sin rute.
 
+**Fælles stationer:** stop og perroner, der ligger side om side, er én station,
+uanset om det er busstop, læssepladser eller perroner. Stationen har ét navn og ét
+fælles lager, og oplandet er alt, hvad delene når hver for sig (3 felter fra stop,
+4 fra perroner). Busser og tog deler altså de ventende passagerer. Hvert køretøj
+bruger kun de dele, der passer til det, og kører til det nærmeste med plads. En
+station kan højst blive på 12 felter. Fyldes hullet mellem to stationer, bliver de
+til én, og ruterne følger med. Stationer fra ældre gemte spil lægges sammen med
+knappen "Join into one station" i stationens panel. Det er gratis og kan fortrydes.
+
 **Spor og huse:** spor river aldrig huse ned. Et spor kan krydse byens gader,
 men ikke køre gennem husene.
 
@@ -238,7 +247,7 @@ Køretøjer har en levetid på 25 år. Derefter går de oftere i stykker (afsnit
   signaler, som spilleren placerer selv; rigtige signaler kommer efter v1.0.
 - Vejkøretøjer kan overhale og møde hinanden. De kører ikke gennem hinanden.
   (Milepæl 3: køretøjer holder kø bag hinanden i samme vognbane; overhaling kommer
-  senere. Højst 2 køretøjer læsser ved et stop ad gangen.)
+  senere. Højst 2 køretøjer læsser på et stopfelt ad gangen.)
 - Køretøjer kan sælges for 75 % af købsprisen.
 
 ## 6. Økonomi

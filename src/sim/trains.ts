@@ -15,6 +15,7 @@ import { tileLength } from './diagonal.ts';
 import { loadMore, unloadAndLoad } from './economy.ts';
 import { SERVICE_TICKS, needsService, servicedReliability } from './events.ts';
 import { findPathToAny } from './pathfinding.ts';
+import { tilesOf } from './stations.ts';
 import type { LocoId, Vehicle } from './types.ts';
 import type { World } from './world.ts';
 
@@ -125,7 +126,7 @@ function toPlatformEnd(world: World, path: number[], stopId: number): number[] {
  */
 export function planTrain(world: World, v: Vehicle): boolean {
   const { width, height } = world.map;
-  v.orders = v.orders.filter((o) => world.stops.has(o.stopId));
+  v.orders = v.orders.filter((o) => world.stopFits(o.stopId, v.model));
   let goals: Set<number>;
   let stopId = -1;
   if (v.goingToDepot) {
@@ -145,7 +146,7 @@ export function planTrain(world: World, v: Vehicle): boolean {
     v.orderIndex %= v.orders.length;
     const stop = targetStop(world, v)!;
     stopId = stop.id;
-    goals = new Set(stop.tiles.filter((t) => world.railReserved[t] === -1 || world.railReserved[t] === v.id));
+    goals = new Set(tilesOf(stop, 'rail').filter((t) => world.railReserved[t] === -1 || world.railReserved[t] === v.id));
   }
 
   const blocked = freeFor(world, v);

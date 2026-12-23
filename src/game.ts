@@ -27,7 +27,8 @@ import { MIN_REPUTATION_FOR_STATIONS, growthRate } from './sim/towns.ts';
 import { industryInfo, stopAccepts, stopSupplies } from './sim/economy.ts';
 import { LEDGER_KEYS, LEDGER_LABELS, ledgerTotal, type Ledger } from './sim/finance.ts';
 import { DEPOT_CAPACITY, SERVICE_INTERVAL_DAYS, industryName, vehicleAgeYears } from './sim/events.ts';
-import type { LocoId, Order, Vehicle } from './sim/types.ts';
+import { hasKind, tilesOf } from './sim/stations.ts';
+import type { LocoId, Order, Stop, StopKind, Vehicle } from './sim/types.ts';
 import { MODELS, stopKindFor, type RoadModelId } from './sim/vehicles.ts';
 import { LOCOS, LOCO_IDS, MAX_WAGONS, WAGONS, trainCapacity, trainLength, trainPrice, wagonTypeFor } from './sim/trains.ts';
 import type { ActionResult } from './sim/world.ts';
@@ -54,6 +55,7 @@ const WATER_NAMES: Record<number, string> = {
   [WaterKind.Lake]: 'Lake',
   [WaterKind.River]: 'River',
 };
+const PART_NAMES: Record<StopKind, string> = { rail: 'platform tile', bus: 'bus stop', truck: 'loading bay' };
 const STOP_KIND_NAMES = { bus: 'bus stops', truck: 'loading bays', rail: 'train stations' } as const;
 const ALL_CARGO: CargoId[] = ['passengers', 'mail', 'coal', 'grain', 'wood', 'food', 'planks'];
 
@@ -532,7 +534,7 @@ export class Game {
       if (plan.ok) {
         const track = plan.trackCost > 0 ? ` + track ${formatMoney(plan.trackCost)}` : '';
         this.toolbar.showHint(
-          `Platform · ${this.dragPath.length} tiles · ${formatMoney(plan.stationCost)}${track}`,
+          `Platform · ${this.dragPath.length} tiles · ${formatMoney(plan.stationCost)}${track}${this.joinNote(this.dragPath)}`,
           'ok',
         );
       } else if (this.dragPath.length < 2 && plan.reason?.startsWith('A new station')) {
@@ -542,8 +544,15 @@ export class Game {
       this.overlay.showTiles(this.world, this.dragPath, PREVIEW_BAD);
     } else if (this.tapTile >= 0) {
       this.overlay.showTiles(this.world, [this.tapTile], PREVIEW_OK, 0.35);
+      const note = tool === 'busstop' || tool === 'truckstop' ? this.joinNote([this.tapTile]) : '';
+      if (note && this.world.stopAt[this.tapTile]! < 0) this.toolbar.showHint(`${tool === 'busstop' ? 'Bus stop' : 'Loading bay'}${note}`, 'ok');
     }
     this.needsRender = true;
+  }
+
+  private joinNote(tiles: readonly number[]): string {
+    const names = this.world.joins(tiles);
+    return names.length ? ` · joins ${names.join(' and ')}` : '';
   }
 
   private report(result: ActionResult, tool: Tool): void {
@@ -690,26 +699,49 @@ export class Game {
       const waiting = (Object.entries(stop.waiting) as Array<[CargoId, number]>)
         .filter(([, n]) => n > 0)
         .map(([c, n]) => `${cargoName(c)} ${amount(c, n)}`);
+      const others = this.world.joinable(stopId);
       const calling = this.world.vehicles.filter((v) => v.orders.some((o) => o.stopId === stopId)).length;
       this.showPanel(
         {
           title: stop.name,
           lines: [
-            stop.kind === 'bus'
-              ? 'Bus stop'
-              : stop.kind === 'truck'
-                ? 'Loading bay'
-                : `Train station · all cargo · longest platform ${this.world.longestPlatform(stop)} tiles (trains up to ${this.world.longestPlatform(stop) * 2 - 1} wagons)`,
+            this.stationParts(stop),
+            hasKind(stop, 'rail')
+              ? `Longest platform ${this.world.longestPlatform(stop)} tiles (trains up to ${this.world.longestPlatform(stop) * 2 - 1} wagons)`
+              : '',
             `Waiting: ${waiting.length ? waiting.join(', ') : 'nothing'}`,
             `Supplies: ${supplies.length ? supplies.map(cargoName).join(', ') : 'nothing nearby'}`,
             `Accepts: ${accepts.length ? accepts.map(cargoName).join(', ') : 'nothing nearby'}`,
             `Vehicles calling here: ${calling}`,
-          ],
+            others.length ? `Next to ${others.map((s) => s.name).join(' and ')}. As one station they share the waiting cargo and reach everything both reach.` : '',
+          ].filter(Boolean),
+          actions: others.length
+            ? [{ label: 'Join into one station', primary: true, onClick: () => this.joinStations(stopId) }]
+            : [],
         },
         render,
       );
     };
     render();
+  }
+
+  /** "2 bus stops · 1 loading bay · 4 platform tiles". */
+  private stationParts(stop: Stop): string {
+    return (Object.keys(PART_NAMES) as StopKind[])
+      .map((k) => [k, tilesOf(stop, k).length] as const)
+      .filter(([, n]) => n > 0)
+      .map(([k, n]) => `${n} ${PART_NAMES[k]}${n > 1 ? 's' : ''}`)
+      .join(' · ');
+  }
+
+  private joinStations(stopId: number): void {
+    const tile = this.world.stops.get(stopId)?.tile ?? -1;
+    const res = this.world.joinStations(stopId);
+    this.toolbar.showHint(res.ok ? `One station now: ${res.reason}` : (res.reason ?? 'Not possible here'), res.ok ? 'ok' : 'error', true);
+    this.toolbar.setUndoEnabled(this.world.canUndo);
+    this.needsRender = true;
+    const id = this.world.stopAt[tile] ?? -1;
+    if (id >= 0) this.showStop(id);
   }
 
   private showIndustry(id: number): void {
@@ -1123,7 +1155,7 @@ export class Game {
     this.overlay.clear();
     this.overlay.outline(
       this.world,
-      edit.orders.map((o) => this.world.stops.get(o.stopId)!.tile),
+      edit.orders.flatMap((o) => tilesOf(this.world.stops.get(o.stopId)!, stopKindFor(v.model))),
     );
     this.toolbar.showHint(`Choosing ${kind}: tap them on the map`, 'info');
     this.needsRender = true;
@@ -1289,7 +1321,7 @@ export class Game {
   private showStationList(): void {
     const w = this.world;
     const list = [...w.stops.values()].sort((a, b) => a.name.localeCompare(b.name));
-    const icon = { bus: '🚏', truck: '📦', rail: '🚉' } as const;
+    const icon = { rail: '🚉', bus: '🚏', truck: '📦' } as const;
     this.showPanel({
       title: `🚉 Stations (${list.length})`,
       lines: list.length ? [] : ['No stations yet.'],
@@ -1299,7 +1331,7 @@ export class Game {
           .map(([c, n]) => amount(c as CargoId, n ?? 0))
           .join(', ');
         return {
-          label: `${icon[st.kind]} ${st.name}${waiting ? ` · waiting: ${waiting}` : ''}`,
+          label: `${(Object.keys(icon) as StopKind[]).filter((k) => hasKind(st, k)).map((k) => icon[k]).join('')} ${st.name}${waiting ? ` · waiting: ${waiting}` : ''}`,
           onClick: () => {
             this.jumpTo(st.tile);
             this.showStop(st.id);

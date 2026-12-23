@@ -8,8 +8,9 @@
 import economy from '../data/economy.json' with { type: 'json' };
 import industries from '../data/industries.json' with { type: 'json' };
 import { Occupant, type GameMap, type IndustryType } from '../mapgen/types.ts';
-import { TOWN_ACCEPTS, cargoInfo, deliveryPayment, type CargoId } from './cargo.ts';
+import { TOWN_ACCEPTS, deliveryPayment, type CargoId } from './cargo.ts';
 import { TICKS_PER_DAY } from './constants.ts';
+import { callTile, handles } from './stations.ts';
 import { subsidyMultiplier } from './subsidies.ts';
 import { recordTownCargo } from './towns.ts';
 import type { IndustryStats, Stop, Vehicle } from './types.ts';
@@ -52,19 +53,9 @@ export function computeCatchment(
   return { industries: [...inds].sort((a, b) => a - b), towns: [...towns].sort((a, b) => a - b) };
 }
 
-/** Catchment of any stop: road stops reach 3 tiles, stations 4. */
-export function stopCatchment(map: GameMap, stop: Stop): { industries: number[]; towns: number[] } {
-  return computeCatchment(map, stop.tiles, stop.kind === 'rail' ? economy.stationCatchmentRadius : economy.catchmentRadius);
-}
-
-/** Whether a stop kind can handle a cargo: road stops by type, stations everything. */
-export function kindHandles(kind: Stop['kind'], cargo: CargoId): boolean {
-  return kind === 'rail' || cargoInfo(cargo).stop === kind;
-}
-
 /** True if the stop takes deliveries of this cargo. */
 export function stopAccepts(world: World, stop: Stop, cargo: CargoId): boolean {
-  if (!kindHandles(stop.kind, cargo)) return false;
+  if (!handles(stop, cargo)) return false;
   if (TOWN_ACCEPTS.includes(cargo) && stop.towns.length > 0) return true;
   return stop.industries.some(
     (id) => !isClosed(world, id) && industryInfo(world.map.industries[id]!.type).accepts.includes(cargo),
@@ -86,7 +77,7 @@ export function stopSupplies(world: World, stop: Stop): CargoId[] {
     out.add('passengers');
     out.add('mail');
   }
-  return [...out].filter((c) => kindHandles(stop.kind, c));
+  return [...out].filter((c) => handles(stop, c));
 }
 
 /** Stops served for each cargo: a vehicle carrying that cargo has the stop in its orders. */
@@ -140,7 +131,7 @@ function distribute(
   const targets: Stop[] = [];
   for (const id of set) {
     const stop = world.stops.get(id);
-    if (stop && kindHandles(stop.kind, cargo) && wants(stop)) targets.push(stop);
+    if (stop && handles(stop, cargo) && wants(stop)) targets.push(stop);
   }
   if (targets.length === 0) return 0;
   targets.sort((a, b) => a.id - b.id);
@@ -229,12 +220,13 @@ export function newIndustryStats(production: number): IndustryStats {
  */
 export function unloadAndLoad(world: World, v: Vehicle, stop: Stop): number {
   let paid = 0;
-  if (v.load > 0 && v.loadFrom !== stop.tile && stopAccepts(world, stop, v.cargo)) {
+  const here = callTile(stop, v);
+  if (v.load > 0 && world.stopAt[v.loadFrom] !== stop.id && stopAccepts(world, stop, v.cargo)) {
     const w = world.map.width;
     const fx = v.loadFrom % w;
     const fy = (v.loadFrom - fx) / w;
-    const tx = stop.tile % w;
-    const ty = (stop.tile - tx) / w;
+    const tx = here % w;
+    const ty = (here - tx) / w;
     const distance = Math.abs(fx - tx) + Math.abs(fy - ty);
     const days = (world.tick - v.loadTick) / TICKS_PER_DAY;
     const bonus = subsidyMultiplier(world, v, stop);
@@ -272,7 +264,7 @@ export function loadMore(world: World, v: Vehicle, stop: Stop): void {
   const take = Math.min(v.capacity - v.load, waiting);
   if (take <= 0) return;
   if (v.load === 0) {
-    v.loadFrom = stop.tile;
+    v.loadFrom = callTile(stop, v);
     v.loadTick = world.tick;
   }
   v.load += take;

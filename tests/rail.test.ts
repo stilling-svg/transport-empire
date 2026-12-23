@@ -225,7 +225,7 @@ describe('trains', () => {
     w.placeStop(11 * W + 14, 'bus');
     w.placeDepot(3 * W + 15, 'road');
     const bus = w.buyVehicle(1, 'bus')!;
-    const busStops = [...w.stops.values()].filter((s) => s.kind === 'bus').map((s) => s.id);
+    const busStops = [...w.stops.values()].filter((s) => s.kinds[0] === 'bus').map((s) => s.id);
     w.setRoute(bus.id, busStops);
     const t = w.buyTrain(0, 'coal', 3)!;
     w.setRoute(t.id, [mine, plant]);
@@ -301,7 +301,7 @@ describe('performance', () => {
     w.placeStation(row(map, 7, 55, 60));
     for (const x of [20, 30, 40]) w.placeDepot(5 * M + x, 'rail');
     const railDepots = [...w.depots.values()].filter((d) => d.kind === 'rail').map((d) => d.id);
-    const stations = [...w.stops.values()].filter((s) => s.kind === 'rail').map((s) => s.id);
+    const stations = [...w.stops.values()].filter((s) => s.kinds[0] === 'rail').map((s) => s.id);
     for (let k = 0; k < 20; k++) {
       const t = w.buyTrain(railDepots[k % 3]!, 'coal', 3)!;
       w.setRoute(t.id, stations);

@@ -66,13 +66,13 @@ export class VehicleRenderer {
     this.funnels.length = 0;
     this.positions.clear();
     this.signs.clear();
-    // Vehicles loading at the same stop are drawn side by side.
+    // Vehicles loading on the same stop tile are drawn side by side.
     const loaders = new Map<number, number>();
     for (const vehicle of world.vehicles) {
       let slot = 0;
       if (vehicle.loadingAt >= 0) {
-        slot = loaders.get(vehicle.loadingAt) ?? 0;
-        loaders.set(vehicle.loadingAt, slot + 1);
+        slot = loaders.get(vehicle.tile) ?? 0;
+        loaders.set(vehicle.tile, slot + 1);
       }
       if (vehicle.state === 'idle' || vehicle.state === 'servicing') continue;
       const train = vehicle.model === 'train';

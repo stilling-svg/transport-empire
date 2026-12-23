@@ -244,7 +244,7 @@ describe('traffic', () => {
     let most = 0;
     for (let t = 0; t < 60 * TICKS_PER_DAY; t++) {
       w.step();
-      most = Math.max(most, w.loadersAt(from));
+      most = Math.max(most, w.loadersAt(w.stops.get(from)!.tile));
     }
     expect(most).toBeLessThanOrEqual(economy.maxLoadersPerStop);
   });

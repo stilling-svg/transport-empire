@@ -4,6 +4,7 @@
  * step is done. The UI only shows the text; this file decides progress.
  */
 import { findRoadPath } from './pathfinding.ts';
+import { hasKind } from './stations.ts';
 import type { World } from './world.ts';
 
 export interface TutorialStep {
@@ -42,11 +43,11 @@ function townsLinked(w: World): boolean {
 }
 
 function busStopFor(w: World, townId: number) {
-  return [...w.stops.values()].find((s) => s.kind === 'bus' && s.towns.includes(townId));
+  return [...w.stops.values()].find((s) => hasKind(s, 'bus') && s.towns.includes(townId));
 }
 
 function bayFor(w: World, industryId: number) {
-  return [...w.stops.values()].find((s) => s.kind === 'truck' && s.industries.includes(industryId));
+  return [...w.stops.values()].find((s) => hasKind(s, 'truck') && s.industries.includes(industryId));
 }
 
 export const TUTORIAL_STEPS: readonly TutorialStep[] = [

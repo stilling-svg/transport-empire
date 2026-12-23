@@ -50,7 +50,7 @@ describe('tutorial', () => {
     expect(progress(w)).toBe(7);
 
     const truck = w.buyVehicle(0, 'truck', 'coal')!;
-    const bays = [...w.stops.values()].filter((s) => s.kind === 'truck').map((s) => s.id);
+    const bays = [...w.stops.values()].filter((s) => s.kinds[0] === 'truck').map((s) => s.id);
     expect(w.setRoute(truck.id, [{ stopId: bays[0]!, fullLoad: true }, bays[1]!]).ok).toBe(true);
     expect(progress(w)).toBe(TUTORIAL_STEPS.length);
     runDays(w, 90);

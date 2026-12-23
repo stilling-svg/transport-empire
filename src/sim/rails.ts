@@ -257,20 +257,3 @@ export function checkPlatform(
   if (tiles.length < MIN_STATION && !touches) return { reason: `A new station needs at least ${MIN_STATION} tiles` };
   return { axis, extends: extendsTile };
 }
-
-/** Neighbouring tiles of a platform that could belong to the same station. */
-export function stationNeighbours(width: number, height: number, tiles: readonly number[]): number[] {
-  const out = new Set<number>();
-  for (const i of tiles) {
-    const x = i % width;
-    const y = (i - x) / width;
-    for (const d of DIRS) {
-      const nx = x + d.dx;
-      const ny = y + d.dy;
-      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
-      out.add(ny * width + nx);
-    }
-  }
-  for (const i of tiles) out.delete(i);
-  return [...out];
-}

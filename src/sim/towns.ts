@@ -11,7 +11,7 @@ import data from '../data/towns.json' with { type: 'json' };
 import { Occupant, Terrain, WaterKind } from '../mapgen/types.ts';
 import type { CargoId } from './cargo.ts';
 import { DIRS, RoadOwner, dirBetween } from './constants.ts';
-import { stopCatchment } from './economy.ts';
+import { stopCatchment } from './stations.ts';
 import type { World } from './world.ts';
 
 export const TOWN_RULES = data;

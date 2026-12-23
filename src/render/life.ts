@@ -6,8 +6,10 @@
 import { Container, Text } from 'pixi.js';
 import { GATE_FRAMES, ITEMS, PEOPLE, PUFFS, WATER_FRAMES } from '../art/kinds.ts';
 import vehicleData from '../data/vehicles.json' with { type: 'json' };
+import { cargoInfo, type CargoId } from '../sim/cargo.ts';
 import { TICKS_PER_DAY } from '../sim/constants.ts';
 import { workingIndustries } from '../sim/economy.ts';
+import { kindAt } from '../sim/stations.ts';
 import { crossingClosed } from '../sim/trains.ts';
 import type { World } from '../sim/world.ts';
 import { frame } from './atlas.ts';
@@ -229,20 +231,22 @@ export class Life {
   private addWaiting(world: World, map: MapRenderer, view: ViewRect, out: Sprite[]): void {
     const { width, heights } = world.map;
     for (const stop of world.stops.values()) {
-      const tiles = stop.kind === 'rail' ? stop.tiles : [stop.tile];
       let slot = 0;
       for (const [cargo, amount] of Object.entries(stop.waiting)) {
+        // Goods stand at the loading bays and people at the bus stops, and both on platforms.
+        const tiles = stop.tiles.filter((_, k) => stop.kinds[k] === 'rail' || stop.kinds[k] === cargoInfo(cargo as CargoId).stop);
+        if (tiles.length === 0) continue;
         const n = Math.min(tiles.length * 2 + 2, Math.ceil((amount ?? 0) / 12));
         for (let k = 0; k < n && slot < tiles.length * 5; k++, slot++) {
           const tile = tiles[slot % tiles.length]!;
           const { u, v } = map.view.toView(tile % width, Math.floor(tile / width));
-          const alongU = (map.view.maskToView((stop.kind === 'rail' ? world.rails : world.roads)[tile]!) & 10) !== 0;
+          const alongU = (map.view.maskToView((kindAt(stop, tile) === 'rail' ? world.rails : world.roads)[tile]!) & 10) !== 0;
           const along = 0.12 + ((Math.floor(slot / tiles.length) * 0.19 + (tileHash(tile, slot) % 10) / 100) % 0.8);
           const edge = 0.19;
           const [pu, pv] = alongU ? [u + along, v + edge] : [u + edge, v + 1 - along];
           const h = heights[tile]!;
           const x = (pu - pv) * (TILE_W / 2);
-          const y = (pu + pv) * (TILE_H / 2) - h * HEIGHT_STEP - (stop.kind === 'bus' ? 0.7 : 1.7);
+          const y = (pu + pv) * (TILE_H / 2) - h * HEIGHT_STEP - (kindAt(stop, tile) === 'bus' ? 0.7 : 1.7);
           if (!this.onScreen(view, x, y)) continue;
           const picture = cargo === 'passengers' ? `person.${tileHash(slot, tile) % PEOPLE}` : (ITEMS as readonly string[]).includes(cargo) ? `item.${cargo}` : '';
           // Just in front of the platform's own roof and house.

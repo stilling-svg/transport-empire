@@ -1,7 +1,9 @@
 /** Build previews and highlights drawn on top of the map. */
 import { Graphics } from 'pixi.js';
 import type { RoadPlan } from '../sim/roads.ts';
+import { tilesOf } from '../sim/stations.ts';
 import type { Vehicle } from '../sim/types.ts';
+import { stopKindFor } from '../sim/vehicles.ts';
 import type { World } from '../sim/world.ts';
 import { HEIGHT_STEP, TILE_H, TILE_W, tileTop } from './iso.ts';
 import { HIGHLIGHT, PREVIEW_BAD, PREVIEW_OK } from './palette.ts';
@@ -47,7 +49,7 @@ export class Overlay {
     this.gfx.clear();
     const stops = v.orders.map((o) => world.stops.get(o.stopId)).filter((s) => s !== undefined);
     const next = v.orders[v.orderIndex]?.stopId;
-    for (const s of stops) this.diamond(world, s.tile, s.id === next && !v.goingToDepot ? HIGHLIGHT : 0x8fd3ff, 0.45);
+    for (const s of stops) for (const t of tilesOf(s, stopKindFor(v.model))) this.diamond(world, t, s.id === next && !v.goingToDepot ? HIGHLIGHT : 0x8fd3ff, 0.45);
     // The line starts just ahead of the vehicle and bends like the road or track.
     const rest = v.path.slice(v.pathIndex).reverse();
     const start = rest.length - 1 - v.progress - 0.45;

@@ -14,6 +14,7 @@
   "minTimeFactor": 0.25,
   "catchmentRadius": 3,
   "maxLoadersPerStop": 2,
+  "maxStationTiles": 12,
   "maxWaitingPerCargo": 2000,
   "townPassengersPerPopulation": 0.125,
   "townMailPerPopulation": 0.05,

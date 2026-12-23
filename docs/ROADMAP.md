@@ -168,6 +168,7 @@ Indhold:
 - ✅ Ingen skov omkring gårde, og kun industrier i drift ryger (ønsket af ejeren).
 - ✅ Menuer og paneler i 1930'er-jernbanestil med egne ikoner og egen pixelskrift (godkendt af ejeren).
 - ✅ Broer med forskelligt udseende efter stedet (ønsket af ejeren).
+- ✅ Stop og perroner side om side bliver til én større station (ønsket af ejeren).
 - Musik og lydeffekter, lavet i koden, med til/fra-knap.
 - Balancering ud fra spiltests og ydelsesoptimering.
 

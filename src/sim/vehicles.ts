@@ -12,7 +12,8 @@ import { tileLength } from './diagonal.ts';
 import { loadMore, unloadAndLoad } from './economy.ts';
 import { SERVICE_TICKS, needsService, servicedReliability } from './events.ts';
 import { findRoadPath } from './pathfinding.ts';
-import type { ModelId, Vehicle } from './types.ts';
+import { tilesOf } from './stations.ts';
+import type { ModelId, Stop, Vehicle } from './types.ts';
 import type { World } from './world.ts';
 
 export interface ModelInfo {
@@ -56,9 +57,33 @@ function targetStop(world: World, v: Vehicle) {
   return order ? world.stops.get(order.stopId) : undefined;
 }
 
+/**
+ * The way to a stop. Of a station's tiles for this kind of vehicle it picks the
+ * nearest with room, counting the vehicles that load there or are on their way.
+ */
+function pathToStop(world: World, v: Vehicle, stop: Stop): number[] | null {
+  const { width, height } = world.map;
+  const tiles = tilesOf(stop, stopKindFor(v.model));
+  if (tiles.length === 1) return findRoadPath(world.roads, width, height, v.tile, tiles[0]!);
+  let best: number[] | null = null;
+  let bestScore = Infinity;
+  for (const t of tiles) {
+    const path = findRoadPath(world.roads, width, height, v.tile, t);
+    if (!path) continue;
+    const taken = world.vehicles.filter(
+      (o) => o !== v && o.model !== 'train' && (o.loadingAt >= 0 ? o.tile === t : o.state === 'driving' && !o.goingToDepot && o.path[o.path.length - 1] === t),
+    ).length;
+    const score = path.length + taken * 0.5 + Math.max(0, taken + 1 - economy.maxLoadersPerStop) * 100;
+    if (score >= bestScore) continue;
+    best = path;
+    bestScore = score;
+  }
+  return best;
+}
+
 /** Plans a path to the stop (or depot) the vehicle is heading for. */
 export function planToTarget(world: World, v: Vehicle): void {
-  v.orders = v.orders.filter((o) => world.stops.has(o.stopId));
+  v.orders = v.orders.filter((o) => world.stopFits(o.stopId, v.model));
   if (v.goingToDepot) {
     const depot = world.depots.get(v.depotId);
     const path = depot
@@ -86,7 +111,7 @@ export function planToTarget(world: World, v: Vehicle): void {
   }
   v.orderIndex %= v.orders.length;
   const stop = targetStop(world, v)!;
-  const path = findRoadPath(world.roads, world.map.width, world.map.height, v.tile, stop.tile);
+  const path = pathToStop(world, v, stop);
   v.progress = 0;
   v.pathIndex = 0;
   if (!path) {
@@ -97,7 +122,7 @@ export function planToTarget(world: World, v: Vehicle): void {
   }
   v.path = path;
   if (path.length === 1) {
-    if (world.loadersAt(stop.id) < economy.maxLoadersPerStop) arrive(world, v);
+    if (world.loadersAt(v.tile) < economy.maxLoadersPerStop) arrive(world, v);
     else {
       // Already at the stop but it is full: try again shortly.
       v.state = 'lost';
@@ -244,7 +269,7 @@ export function updateVehicle(world: World, v: Vehicle, occ: Occupancy): void {
       // Wait in front of a full stop.
       const stop = v.goingToDepot ? undefined : targetStop(world, v);
       const lastEdge = v.pathIndex === v.path.length - 2;
-      if (stop && lastEdge && world.loadersAt(stop.id) >= economy.maxLoadersPerStop) {
+      if (stop && lastEdge && world.loadersAt(next) >= economy.maxLoadersPerStop) {
         step = Math.min(step, 1 - VEHICLE_GAP - v.progress);
       }
       if (step <= 0) return;
@@ -255,7 +280,8 @@ export function updateVehicle(world: World, v: Vehicle, occ: Occupancy): void {
         v.tile = v.path[v.pathIndex]!;
         if (v.pathIndex >= v.path.length - 1) {
           if (v.goingToDepot) enterDepot(v);
-          else arrive(world, v);
+          else if (targetStop(world, v)?.id === world.stopAt[v.tile]) arrive(world, v);
+          else planToTarget(world, v); // the stop was moved or taken away
           return;
         }
         const after = v.path[v.pathIndex + 1]!;

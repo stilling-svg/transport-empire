@@ -13,10 +13,11 @@ import { layFields } from '../mapgen/farmland.ts';
 import { Rng } from '../mapgen/rng.ts';
 import type { GameMap } from '../mapgen/types.ts';
 import { Finance } from './finance.ts';
+import type { Stop, StopKind } from './types.ts';
 import { World } from './world.ts';
 
 /** Bump when the save format changes in a way that needs a migration. */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 const GAME_ID = 'transport-empire';
 
 /** Short facts shown in the load list without reading the whole save. */
@@ -44,6 +45,8 @@ export interface SaveFile {
 const MIGRATIONS: Record<number, (save: SaveFile) => SaveFile> = {
   // Version 2 keeps trees away from farms; loadGame clears them once the map is decoded.
   1: (save) => save,
+  // Version 3 lets a station have several kinds of stop; loadGame fills in `kinds`.
+  2: (save) => save,
 };
 
 /** World fields that are not saved: derived from other state or only for this session. */
@@ -208,6 +211,13 @@ export function loadGame(input: SaveFile | string): World {
     const built = (i: number): boolean => world.roads[i] !== 0 || world.rails[i] !== 0 || world.stopAt[i]! >= 0 || world.depotAt[i]! >= 0;
     for (const ind of world.map.industries) {
       if (ind.type === 'farm' && !world.industryStats[ind.id]?.closed) layFields(world.map, ind, built);
+    }
+  }
+  if (from < 3) {
+    for (const stop of world.stops.values()) {
+      const old = stop as Stop & { kind?: StopKind };
+      stop.kinds = stop.tiles.map(() => old.kind ?? 'bus');
+      delete old.kind;
     }
   }
   world.labelsDirty = true;
