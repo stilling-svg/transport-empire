@@ -154,7 +154,7 @@ Færdig når:
 - [ ] Ejeren har prøvet menu, gem/indlæs og tutorial på iPhone
 - [ ] 3 testspillere gennemfører tutorialen uden hjælp
 
-## Milepæl 7 – Grafik, lyd og polering 🟨 (grafik og animationer er klar til test på iPhone; lyd mangler)
+## Milepæl 7 – Grafik, lyd og polering 🟨 (grafik, animationer og lyd er klar til test på iPhone; balancering og ydelse mangler)
 **Mål:** Spillet ser ud og lyder som et færdigt produkt.
 
 Indhold:
@@ -176,7 +176,7 @@ Indhold:
 - ✅ Byggepile til vej og spor ved siden af at trække med fingeren (ønsket af ejeren).
 - ✅ Lave felter fyldes op under veje, spor og perroner, og trin tegnes som ramper (ønsket af ejeren).
 - ✅ Byer lægger aldrig nye gader klods op ad en anden vej (ønsket af ejeren).
-- Musik og lydeffekter, lavet i koden, med til/fra-knap.
+- ✅ Musik i 1930'er-stil (valgt af ejeren) og lydeffekter, lavet i koden, med til/fra-knapper.
 - Balancering ud fra spiltests og ydelsesoptimering.
 
 Færdig når:

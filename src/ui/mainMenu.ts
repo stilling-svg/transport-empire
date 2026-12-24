@@ -14,6 +14,9 @@ export interface MainMenuHandlers {
   onNewGame: () => void;
   onLoad: (slot: SlotId) => void;
   onTutorial: () => void;
+  /** Whether music or sounds are on, and the switch for them. */
+  isOn: (channel: 'music' | 'sounds') => boolean;
+  onToggle: (channel: 'music' | 'sounds') => void;
 }
 
 /** One line about a saved game, e.g. "Ashford · 3 Mar 1937 · $412,000 · Medium". */
@@ -64,7 +67,10 @@ export class MainMenu {
         <button type="button" class="menu-big${auto ? '' : ' primary'}" id="m-new">＋ New game</button>
         <button type="button" class="menu-big" id="m-load" ${any ? '' : 'disabled'}>📂 Load game</button>
         <button type="button" class="menu-big" id="m-tutorial">🎓 Tutorial <span class="menu-note">5 minutes: roads, a bus and a truck</span></button>
+        <div class="menu-sound"><button type="button" id="m-music"></button><button type="button" id="m-sounds"></button></div>
       </div>`;
+    this.showSwitch('music', '🎵 Music');
+    this.showSwitch('sounds', '🔊 Sounds');
     iconize(this.root);
     drawBanner(this.root.querySelector('canvas')!);
     this.root.hidden = false;
@@ -73,6 +79,19 @@ export class MainMenu {
     this.root.querySelector('#m-new')!.addEventListener('click', () => this.handlers.onNewGame());
     this.root.querySelector('#m-load')!.addEventListener('click', () => void this.openLoad(() => void this.open()));
     this.root.querySelector('#m-tutorial')!.addEventListener('click', () => this.handlers.onTutorial());
+  }
+
+  private showSwitch(channel: 'music' | 'sounds', name: string): void {
+    const button = this.root.querySelector<HTMLButtonElement>(`#m-${channel}`)!;
+    const show = (): void => {
+      button.textContent = `${name}: ${this.handlers.isOn(channel) ? 'on' : 'off'}`;
+      iconize(button);
+    };
+    show();
+    button.addEventListener('click', () => {
+      this.handlers.onToggle(channel);
+      show();
+    });
   }
 
   /** The list of saved games; `onBack` returns to where the player came from. */

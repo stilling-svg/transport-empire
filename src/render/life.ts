@@ -78,6 +78,8 @@ export class Life {
   private working = new Set<number>();
   private sinceLook = Infinity;
   private on = readSetting();
+  /** Called when a payment shows on the map, with its tile. */
+  onPaid: ((tile: number) => void) | null = null;
 
   constructor() {
     this.layer.addChild(this.smoke.mesh);
@@ -137,7 +139,7 @@ export class Life {
     }
     this.addGates(world, map, view, dt, out);
     if (!this.on) {
-      world.deliveries.length = 0;
+      this.payments(world, map, view, zoom, dt);
       return out;
     }
     if (zoom >= CLOSE) {
@@ -268,6 +270,8 @@ export class Life {
       const { u, v } = map.view.toView(d.tile % width, Math.floor(d.tile / width));
       const { px, py } = tileTop(u, v, heights[d.tile]!);
       if (zoom < 0.35 || !this.onScreen(view, px, py, 0)) continue;
+      this.onPaid?.(d.tile);
+      if (!this.on) continue;
       const text = this.spare.pop() ?? newText();
       text.text = `+$${d.amount.toLocaleString('en-US')}`;
       text.visible = true;

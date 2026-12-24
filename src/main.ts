@@ -4,6 +4,7 @@
  * be overwritten; otherwise the main menu is shown on top of a sample map.
  */
 import { Application } from 'pixi.js';
+import { AudioPlayer } from './audio/player.ts';
 import { Game } from './game.ts';
 import { randomSeedString } from './mapgen/rng.ts';
 import { completeSettings } from './mapgen/types.ts';
@@ -48,8 +49,10 @@ async function start(): Promise<void> {
   const webgl2 = 'gl' in app.renderer && app.renderer.gl instanceof WebGL2RenderingContext;
   const seasons = webgl2 ? new SeasonPainter(app.renderer, atlas) : null;
   if (seasons) useAtlas(seasons.texture);
+  const audio = new AudioPlayer();
   const game = new Game(
     app,
+    audio,
     seasons,
     document.getElementById('hud')!,
     document.getElementById('toolbar')!,
@@ -71,6 +74,8 @@ async function start(): Promise<void> {
       menu.close();
       game.startTutorial(document.getElementById('coach')!);
     },
+    isOn: (channel) => audio.isOn(channel),
+    onToggle: (channel) => audio.toggle(channel),
   });
 
   async function loadFrom(slot: SlotId): Promise<void> {

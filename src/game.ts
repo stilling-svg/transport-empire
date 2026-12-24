@@ -37,6 +37,8 @@ import { LOCOS, LOCO_IDS, MAX_WAGONS, WAGONS, trainCapacity, trainLength, trainP
 import type { ActionResult } from './sim/world.ts';
 import { World } from './sim/world.ts';
 import { Life } from './render/life.ts';
+import type { AudioPlayer } from './audio/player.ts';
+import { Soundscape, hear, type Ear } from './audio/soundscape.ts';
 import { arrowStep, type ArrowStep } from './ui/arrowPlan.ts';
 import { ARROWS, Arrows, arrowScale } from './ui/arrows.ts';
 import { extendPath, straightened, tidyPaths } from './ui/dragPath.ts';
@@ -153,11 +155,18 @@ export class Game {
   private readonly sky = new Sky();
   private readonly seasons: SeasonPainter | null;
   private readonly app: Application;
+  private readonly audio: AudioPlayer;
+  private readonly soundscape: Soundscape;
   /** Which of the four sides the map is viewed from. */
   rotation: Rotation = 0;
 
-  constructor(app: Application, seasons: SeasonPainter | null, hud: HTMLElement, toolbar: HTMLElement, panel: HTMLElement) {
+  constructor(app: Application, audio: AudioPlayer, seasons: SeasonPainter | null, hud: HTMLElement, toolbar: HTMLElement, panel: HTMLElement) {
     this.app = app;
+    this.audio = audio;
+    this.soundscape = new Soundscape(audio);
+    this.life.onPaid = (tile) => this.audio.play('coin', { ...hear(this.ear(), tile), rate: 0.96 + Math.random() * 0.1 });
+    // The thunder comes a moment after the light.
+    this.sky.onLightning = () => this.audio.play('thunder', { delay: 0.5 + Math.random(), rate: 0.85 + Math.random() * 0.3 });
     this.seasons = seasons;
     app.stage.addChild(this.renderer.root, this.sky.screen);
     this.renderer.addBelowLabels(this.sky.clouds);
@@ -423,6 +432,7 @@ export class Game {
       const skyTime = this.speed > 0 ? Math.min(dt / 1000, 0.1) : 0;
       const sky = this.sky.update(this.world, view, zoom, { width: this.app.screen.width, height: this.app.screen.height, x, y }, skyTime, building);
       if (sky && (this.speed > 0 || building)) this.needsRender = true;
+      this.soundscape.update(this.world, this.ear(), this.world.status === 'bankrupt' ? 0 : this.speed, dt / 1000, this.sky.enabled);
       this.hud.setStatus(this.world.day, this.world.money, WEATHER_ICONS[weatherAt(this.world.map, this.world.day).kind]);
       this.hud.setGoal(this.goalBadge());
       if (this.tutorialActive && this.frameCount % 15 === 0) this.checkTutorial();
@@ -453,6 +463,24 @@ export class Game {
     }
     requestAnimationFrame(this.frame);
   };
+
+  /** What the sounds need to know about the screen. */
+  private ear(): Ear {
+    const { width, height } = this.app.screen;
+    const mapWidth = this.world.map.width;
+    return {
+      width,
+      height,
+      zoom: this.camera.currentZoom,
+      middle: () => this.pick(width / 2, height / 2),
+      place: (tile) => {
+        const tx = tile % mapWidth;
+        const { u, v } = this.renderer.view.toView(tx, (tile - tx) / mapWidth);
+        const { px, py } = tileCenter(u, v, this.world.heightOf(tile));
+        return { x: this.camera.toScreenX(px), y: this.camera.toScreenY(py) };
+      },
+    };
+  }
 
   /** Turns the map 90° (dir +1 = clockwise), keeping the same spot in the middle of the screen. */
   rotate(dir: 1 | -1): void {
@@ -859,6 +887,9 @@ export class Game {
 
   private report(result: ActionResult, tool: Tool): void {
     if (result.ok) {
+      // Big things land with a deeper thud.
+      const small = tool === 'road' || tool === 'rail';
+      this.audio.play(tool === 'demolish' ? 'demolish' : 'build', { rate: (small ? 1 : 0.8) + Math.random() * 0.1 });
       const what = {
         road: 'Road built',
         busstop: 'Bus stop built',
@@ -1495,7 +1526,10 @@ export class Game {
     this.seenNews = w.newsCount;
     this.unreadNews += fresh;
     const headline = [...w.news].reverse().find((n) => !n.quiet);
-    if (headline) this.hud.showHeadline(headline.text, headline.kind);
+    if (headline) {
+      this.hud.showHeadline(headline.text, headline.kind);
+      this.audio.play('bell', { rate: headline.kind === 'bad' ? 0.7 : 1 });
+    }
     this.hud.setUnread(this.unreadNews);
     if (this.shownVehicle >= 0 && this.panelRefresh) this.panelRefresh();
   }
@@ -1607,6 +1641,13 @@ export class Game {
             this.showMenu();
           },
         },
+        ...([['music', '🎵 Music'], ['sounds', '🔊 Sounds']] as const).map(([channel, name]) => ({
+          label: `${name}: ${this.audio.isOn(channel) ? 'on' : 'off'}`,
+          onClick: () => {
+            this.audio.toggle(channel);
+            this.showMenu();
+          },
+        })),
         { label: '🔗 Copy link', onClick: () => void this.copyLink() },
         { label: '＋ New game…', onClick: () => this.openSetup() },
         { label: '🚪 Main menu', onClick: () => this.toMainMenu() },
@@ -1765,6 +1806,8 @@ export class Game {
     this.setSpeed(0);
     this.selectTool('view');
     const f = this.world.finance;
+    if (event === 'won') this.audio.play('fanfare');
+    else this.audio.play('bell', { rate: 0.5 });
     if (event === 'won') {
       this.showPanel({
         title: '🏁 You did it!',

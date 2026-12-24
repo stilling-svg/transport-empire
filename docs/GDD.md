@@ -385,8 +385,8 @@ detaljerne.
 - **Top-bar:** ☰-menu, dato, hastighed (pause/1x/2x/4x), rotation, penge,
   fremskridt mod målet (🎯), tilskud (🏆) og nyheder (📰).
 - **☰-menuen:** gem, indlæs, lister over køretøjer, stationer og byer (tryk for at
-  hoppe derhen på kortet), økonomi, tilskud, nyheder, mål, kopiér kortlink, nyt
-  spil og hovedmenu.
+  hoppe derhen på kortet), økonomi, tilskud, nyheder, mål, til/fra for bevægelse,
+  vejr, musik og lyde, kopiér kortlink, nyt spil og hovedmenu.
 - **Paneler:** køretøjsliste, stationsoversigt, økonomi (månedsregnskab),
   tilskud og byer.
 - **Udseende:** et jernbaneselskab fra 1930'erne. Top-bar og værktøjslinje er
@@ -465,7 +465,19 @@ eller starte et rigtigt spil. Det tager omkring 5 minutter.
   ved stoppene. Betalingen svæver op, når varerne er losset.
 - Alt dette står stille på pause og kan slås fra i ☰ (✨ Motion). Vejr og skyer har
   deres egen knap (🌧 Weather, afsnit 13).
-- **Lyd (senere):** rolig musik og korte effekter ved levering, byggeri og togfløjt.
+- **Musik:** fire egne numre i rolig 1930'er-swing (klarinet, klaver, bas og
+  whiskers). De spilles i tilfældig rækkefølge med 18–45 sekunders stilhed imellem.
+- **Effekter:** dunk ved byggeri, brag ved nedrivning, mønt ved betaling, fløjt og
+  dampstød fra damptog, horn fra andre tog, en bus eller lastbil i ny og næ, klokke
+  ved vigtige nyheder og fanfare, når målet er nået. Knapper siger et lille klik.
+- **Omgivelser:** regn, torden efter lyn, fugle ved skov (ikke i regn, sne og vinter)
+  og svag bymummel ved store byer.
+- Man hører kun det, der er på skærmen, og svagere jo længere der er zoomet ud. Den
+  samme lyd gentages ikke tæt efter sig selv, så mange køretøjer ikke larmer.
+- På pause høres kun musik, knapper og eget byggeri. Lyden stopper, når spillet er
+  skjult. Musik og lyde kan slås til og fra hver for sig i ☰ og i hovedmenuen, og
+  valget huskes. Telefoner tillader først lyd efter det første tryk.
+- Alt laves i koden, og lydene påvirker aldrig selve spillet.
 
 ## 11. Åbne spørgsmål (besvares senere)
 

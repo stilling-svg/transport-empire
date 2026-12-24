@@ -863,6 +863,16 @@ select {
   margin-right: 6px;
 }
 
+.menu-sound {
+  display: flex;
+  gap: 8px;
+}
+
+.menu-sound > button {
+  flex: 1;
+  min-height: 44px;
+}
+
 .menu-note {
   display: block;
   margin-top: 5px;

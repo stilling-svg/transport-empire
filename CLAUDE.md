@@ -56,6 +56,7 @@ vedligehold og renter. Alle tal ligger i datafiler, så de kan justeres.
 - `src/mapgen/`: kortgenerering. Al tilfældighed går gennem én seedet RNG, så samme
   seed altid giver det samme kort. Kort valideres før brug.
 - `src/render/`: PixiJS-rendering, kamera, pinch-zoom og pan.
+- `src/audio/`: musik og lydeffekter, som laves i koden. Påvirker aldrig simulationen.
 - `src/ui/`: menuer, paneler og touch-input.
 - `src/data/`: JSON med køretøjer, varer, industrier, terræn og priser.
 - `tests/`: tests af sim og mapgen.

@@ -92,6 +92,7 @@ export class Sky {
   private fade = 1;
   private on = readSetting();
   private seen: World | null = null;
+  onLightning: (() => void) | null = null;
 
   constructor() {
     this.clouds.eventMode = 'none';
@@ -216,6 +217,7 @@ export class Sky {
         // One soft flash with a long pause: never flickering.
         this.nextLightning = 9 + Math.random() * 12;
         this.lightning = 1;
+        this.onLightning?.();
       }
     }
     this.flash.visible = this.lightning > 0;
