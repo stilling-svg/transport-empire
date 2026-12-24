@@ -78,7 +78,12 @@ export function ramps(): Array<{ name: string; solids: Solid[] }> {
       const shape = rampShape(bits, high);
       shapes.add(shape);
       const looks: Array<[string, Material]> = [[`road.${bits}`, road(bits, false)], [`street.${bits}`, road(bits, true)], [`rail.${bits}`, rail(bits, false)]];
-      if ([3, 6, 9, 12].includes(bits)) looks.push([`road.d${bits}`, road(bits, false, true)], [`street.d${bits}`, road(bits, true, true)], [`rail.d${bits}`, rail(bits, false, true)]);
+      for (const line of [3, 6, 9, 12]) {
+        const branch = bits & ~line;
+        if ((bits & line) !== line || branch === 15 - line) continue;
+        const name = branch ? `d${line}+${branch}` : `d${line}`;
+        looks.push([`road.${name}`, road(bits, false, line)], [`street.${name}`, road(bits, true, line)], [`rail.${name}`, rail(bits, false, line)]);
+      }
       for (const [name, mat] of looks) out.push({ name: `${name}.${shape}`, solids: [surface(shape, mat, null)] });
     }
   }

@@ -1,6 +1,6 @@
 /** Where on the map each vehicle and train car is, following bends smoothly. */
 import { DIRS } from '../sim/constants.ts';
-import { isDiagonal, tileLength } from '../sim/diagonal.ts';
+import { diagonalOf, tileLength } from '../sim/diagonal.ts';
 import { sidesUp } from './slopes.ts';
 import { above } from '../sim/tunnels.ts';
 import type { Vehicle } from '../sim/types.ts';
@@ -86,9 +86,12 @@ export function pointOnChain(chain: readonly number[], dist: number, way: Way): 
     if (front !== undefined && front === back) return 0.5 + (isUp(front) ? Math.abs(s) : -Math.abs(s));
     return isUp(front) ? 0.5 + s : isUp(back) ? 0.5 - s : 0;
   }
-  if (isDiagonal(layer, width, here)) {
+  const line = diagonalOf(layer, width, here);
+  const onLine = (p: [number, number] | null): boolean => p === null || DIRS.some((q) => (line & q.bit) !== 0 && q.dx === p[0] && q.dy === p[1]);
+  // Turning off to a depot beside the diagonal is an ordinary bend.
+  if (line !== 0 && onLine(e) && onLine(b)) {
     // Straight from the middle of one edge to the middle of the other.
-    const ends = DIRS.filter((q) => layer[here]! & q.bit).map((q): [number, number] => [q.dx, q.dy]);
+    const ends = DIRS.filter((q) => line & q.bit).map((q): [number, number] => [q.dx, q.dy]);
     const besides = (p: [number, number]): [number, number] => ends.find((q) => q[0] !== p[0] || q[1] !== p[1])!;
     e ??= b ? besides(b) : ends[0]!;
     b = besides(e);

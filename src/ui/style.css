@@ -46,6 +46,8 @@ body {
   user-select: none;
   -webkit-touch-callout: none;
   -webkit-text-size-adjust: 100%;
+  /* No pinching or double tapping to zoom the page: only the map zooms. */
+  touch-action: pan-x pan-y;
 }
 
 #game {
@@ -56,6 +58,11 @@ body {
 #game canvas {
   display: block;
   touch-action: none;
+}
+
+/* Smaller letters make an iPhone zoom in on the page. */
+input[type='text'] {
+  font-size: 16px !important;
 }
 
 /* ---- Build arrows ---- */

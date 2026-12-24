@@ -103,9 +103,18 @@ export function catalog(): Entry[] {
     out.push({ name: `rail.${bits}`, solids: floor(rail(bits, false)), ground: true });
   }
   for (const bits of [3, 6, 9, 12]) {
-    out.push({ name: `road.d${bits}`, solids: floor(road(bits, false, true)), ground: true });
-    out.push({ name: `street.d${bits}`, solids: floor(road(bits, true, true)), ground: true });
-    out.push({ name: `rail.d${bits}`, solids: floor(rail(bits, false, true)), ground: true });
+    out.push({ name: `road.d${bits}`, solids: floor(road(bits, false, bits)), ground: true });
+    out.push({ name: `street.d${bits}`, solids: floor(road(bits, true, bits)), ground: true });
+    out.push({ name: `rail.d${bits}`, solids: floor(rail(bits, false, bits)), ground: true });
+  }
+  // Something branching off a diagonal, such as the way into a depot.
+  for (const line of [3, 6, 9, 12]) {
+    for (const branch of [1, 2, 4, 8]) {
+      if (line & branch) continue;
+      out.push({ name: `road.d${line}+${branch}`, solids: floor(road(line | branch, false, line)), ground: true });
+      out.push({ name: `street.d${line}+${branch}`, solids: floor(road(line | branch, true, line)), ground: true });
+      out.push({ name: `rail.d${line}+${branch}`, solids: floor(rail(line | branch, false, line)), ground: true });
+    }
   }
   for (const r of ramps()) out.push({ ...r, ground: true });
   for (const bits of [5, 10]) out.push({ name: `cross.${bits}`, solids: floor(rail(bits, true)), ground: true });

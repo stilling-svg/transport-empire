@@ -470,6 +470,8 @@ export function roadDepot(): Solid[] {
     ...box(3, 4, 0, 29, 28, 14, { top: plain(C.ROOF_SLATE), v: gate2(wall, C.COMPANY, 8, 12), u: windows(wall, { len: 24, height: 14, w: 4, gap: 3, h: 6, sill: 4, storey: 20, lit: 0.4 }) }),
     ...gable(3, 4, 29, 28, 14, 7, false, seams(C.ROOF_SLATE, 4), wall, 1.5),
     ...box(12, 28, 14.5, 20, 28.6, 18, plain(C.GOLD, 0.6)),
+    // No gate at the back.
+    face([[29, 3.9, 0], [3, 3.9, 0], [3, 3.9, 14], [29, 3.9, 14]], windows(wall, { len: 26, height: 14, w: 4, gap: 5, h: 5, sill: 5, storey: 20, lit: 0.4 }), [0, -1, 0]),
     ...box(24, 7, 16, 27, 10, 25, brickMat),
   ];
 }
@@ -478,6 +480,7 @@ export function trainDepot(): Solid[] {
   return [
     ...box(3, 1, 0, 29, 30, 17, { top: plain(C.ROOF_SLATE), v: gate2(brickMat, C.GREEN, 6.6, 15.5), u: windows(brickMat, { len: 29, height: 17, w: 4, gap: 3, h: 8, sill: 5, storey: 20, lit: 0.4, trim: C.CREAM }) }),
     ...gable(3, 1, 29, 30, 17, 8, false, seams(C.ROOF_SLATE, 4), brickMat, 1.5),
+    face([[29, 0.9, 0], [3, 0.9, 0], [3, 0.9, 17], [29, 0.9, 17]], windows(brickMat, { len: 26, height: 17, w: 4, gap: 5, h: 8, sill: 5, storey: 20, lit: 0.4, trim: C.CREAM }), [0, -1, 0]),
     ...box(14, 5, 21, 18, 26, 29, { top: seams(C.ROOF_SLATE, 3), v: plain(C.WOOD, -0.5), u: (a) => [C.WOOD, mod(a, 3) < 1 ? -1.6 : -0.3] }),
   ];
 }

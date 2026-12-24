@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pointOnChain } from '../src/render/vehiclePath.ts';
 import { TICKS_PER_DAY } from '../src/sim/constants.ts';
-import { isDiagonal } from '../src/sim/diagonal.ts';
+import { diagonalOf, isDiagonal } from '../src/sim/diagonal.ts';
 import { findRoadPath } from '../src/sim/pathfinding.ts';
 import { World } from '../src/sim/world.ts';
 import { extendPath, tidyPaths } from '../src/ui/dragPath.ts';
@@ -77,6 +77,66 @@ describe('diagonal roads and track', () => {
       const p = pointOnChain(chain, d, way);
       expect(p.x - p.y).toBeCloseTo(0.5, 6);
       expect(p.dx).toBeCloseTo(p.dy, 6);
+    }
+  });
+});
+
+describe('what branches off a diagonal', () => {
+  const N = W * W;
+  const depots = (kind: 'road' | 'rail', tile: (line: number[]) => number): { w: World; line: number[]; layer: Uint8Array } => {
+    const w = new World(flatMap(W, W));
+    w.finance.money = 1e6;
+    const line = stairs(5, 5, 6);
+    expect((kind === 'road' ? w.buildRoad(line) : w.buildRail(line)).ok).toBe(true);
+    expect(w.placeDepot(tile(line), kind).ok).toBe(true);
+    return { w, line, layer: kind === 'road' ? w.roads : w.rails };
+  };
+
+  it('leaves the line straight, with a depot on either side and near its ends', () => {
+    for (const kind of ['road', 'rail'] as const) {
+      const before = new World(flatMap(W, W));
+      before.finance.money = 1e6;
+      const plain = stairs(5, 5, 6);
+      if (kind === 'road') before.buildRoad(plain);
+      else before.buildRail(plain);
+      const was = kind === 'road' ? before.roads : before.rails;
+      for (let k = 1; k < plain.length - 1; k++) {
+        for (const d of [1, -1, W, -W]) {
+          const spot = plain[k]! + d;
+          if (plain.includes(spot)) continue;
+          const { layer, line } = depots(kind, () => spot);
+          for (const i of line.slice(1, -1)) expect(diagonalOf(layer, W, i), `${kind} ${k} ${d}`).toBe(diagonalOf(was, W, i));
+        }
+      }
+    }
+  });
+
+  it('is not seen in ordinary crossroads and side roads', () => {
+    const w = new World(flatMap(W, W));
+    w.finance.money = 1e6;
+    for (const y of [4, 5, 8]) w.buildRoad(row(w.map, y, 2, 12));
+    for (const x of [4, 5, 8]) w.buildRoad(col(w.map, x, 2, 12));
+    for (let i = 0; i < N; i++) expect(diagonalOf(w.roads, W, i)).toBe(0);
+    // A diagonal that joins a straight road does not bend it.
+    const j = new World(flatMap(W, W));
+    j.finance.money = 1e6;
+    j.buildRoad(row(j.map, 5, 2, 12));
+    j.buildRoad([5 * W + 6, ...stairs(6, 6, 4)]);
+    for (let x = 2; x <= 12; x++) expect(diagonalOf(j.roads, W, 5 * W + x)).toBe(0);
+  });
+
+  it('is reached by a smooth way in from both directions', () => {
+    const { w, line, layer } = depots('road', (l) => (l.includes(l[5]! + 1) ? l[5]! - 1 : l[5]! + 1));
+    const depot = [...w.depots.values()][0]!.tile;
+    const at = line.findIndex((i) => layer[i]! !== 0 && [1, -1, W, -W].some((d) => i + d === depot) && line.includes(i));
+    const way = { layer, width: W, heights: w.level };
+    for (const chain of [[...line.slice(0, at + 1), depot], [...line.slice(at).reverse(), depot], line]) {
+      let last = pointOnChain(chain, 0, way);
+      for (let d = 0.02; d < chain.length - 1; d += 0.02) {
+        const p = pointOnChain(chain, d, way);
+        expect(Math.hypot(p.x - last.x, p.y - last.y)).toBeLessThan(0.04);
+        last = p;
+      }
     }
   });
 });

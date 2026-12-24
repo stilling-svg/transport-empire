@@ -5,7 +5,7 @@
 import { BOATS, CLUMPS, HOUSES, PERIOD, PROMENADES, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, type Kind, type RailBridge, type RoadBridge, type Soil } from '../art/kinds.ts';
 import { Occupant, Terrain, WaterKind, type IndustryType } from '../mapgen/types.ts';
 import { bridgeAt } from '../sim/bridges.ts';
-import { isDiagonal } from '../sim/diagonal.ts';
+import { diagonalOf } from '../sim/diagonal.ts';
 import { kindAt, tilesOf } from '../sim/stations.ts';
 import type { Stop } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
@@ -214,8 +214,14 @@ export function groundPieces(world: World, view: MapView, u: number, v: number):
   }
   if (ramp) out.push([`ramp.${kind === 'paving' ? 'paving' : 'grass'}.${ramp}`, 0]);
   const slope = ramp ? `.${ramp}` : '';
-  if (road) out.push([`${map.occupant[i] === Occupant.Town ? 'street' : 'road'}.${isDiagonal(world.roads, map.width, i) ? 'd' : ''}${road}${slope}`, -up]);
-  if (rail) out.push([road ? `cross.${rail & 10 ? 10 : 5}` : `rail.${isDiagonal(world.rails, map.width, i) ? 'd' : ''}${rail}${slope}`, -up]);
+  /** The sides a road or track leads to, and between which two it runs diagonally. */
+  const wayName = (layer: Uint8Array): string => {
+    const line = diagonalOf(layer, map.width, i);
+    const branch = layer[i]! & ~line;
+    return `${line ? `d${view.maskToView(line)}${branch ? '+' : ''}` : ''}${branch ? view.maskToView(branch) : ''}`;
+  };
+  if (road) out.push([`${map.occupant[i] === Occupant.Town ? 'street' : 'road'}.${wayName(world.roads)}${slope}`, -up]);
+  if (rail) out.push([road ? `cross.${rail & 10 ? 10 : 5}` : `rail.${wayName(world.rails)}${slope}`, -up]);
   return out;
 }
 

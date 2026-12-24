@@ -97,12 +97,27 @@ function line(bits: number, a: number, b: number, diagonal = false): { d: number
   return best;
 }
 
-/** Roadway on top of the land; `town` adds pale kerbs. */
-export const road = (bits: number, town: boolean, diagonal = false): Material => (a, b) => {
-  const { d, s } = line(bits, a, b, diagonal);
+/**
+ * All the lines vehicles follow on a tile: normally one, but where something
+ * branches off a diagonal line also the ways in and out of the branch.
+ */
+function lines(bits: number, a: number, b: number, diagonal: number): Array<{ d: number; s: number }> {
+  if (!diagonal) return [line(bits, a, b)];
+  const out = [line(diagonal, a, b, true)];
+  const branch = bits & ~diagonal;
+  if (branch) for (const side of [1, 2, 4, 8]) if (diagonal & side) out.push(line(branch | side, a, b));
+  return out;
+}
+const nearest = (all: ReadonlyArray<{ d: number; s: number }>): { d: number; s: number } => all.reduce((p, q) => (q.d < p.d ? q : p));
+
+/** Roadway on top of the land; `town` adds pale kerbs. `diagonal` holds the two sides joined by a diagonal line, if any. */
+export const road = (bits: number, town: boolean, diagonal = 0): Material => (a, b) => {
+  const all = lines(bits, a, b, diagonal);
+  const { d } = nearest(all);
   const straight = diagonal || bits === 5 || bits === 10;
   if (d < 7.2) {
-    if (straight && d < (diagonal ? 1.1 : 0.7) && mod(s, 8) < 4) return [C.PAVING, 0.8];
+    // The main line keeps its marks where something branches off.
+    if (straight && all[0]!.d < (diagonal ? 1.1 : 0.7) && mod(all[0]!.s, 8) < 4) return [C.PAVING, 0.8];
     if (d > 6.2) return [C.ASPHALT, -1.6];
     return [C.ASPHALT, -1 + (hash(Math.floor(a / 2), Math.floor(b / 2), bits) - 0.5) * 0.7];
   }
@@ -110,9 +125,10 @@ export const road = (bits: number, town: boolean, diagonal = false): Material =>
 };
 
 /** Track on ballast, or set in planks where it crosses a road. */
-export const rail = (bits: number, crossing: boolean, diagonal = false): Material => (a, b) => {
-  const { d, s } = line(bits, a, b, diagonal);
-  if (d > 3.1 && d < 4.3) return [C.STEEL, 0.6];
+export const rail = (bits: number, crossing: boolean, diagonal = 0): Material => (a, b) => {
+  const all = lines(bits, a, b, diagonal);
+  const { d, s } = nearest(all);
+  if (all.some((l) => l.d > 3.1 && l.d < 4.3)) return [C.STEEL, 0.6];
   if (crossing) return d < 7.5 ? [C.WOOD, (mod(s, 3) < 0.9 ? -1 : 0) - 0.3] : null;
   if (d < 5.8 && mod(s, 4) < 1.9) return [C.WOOD, -1.2 - (d > 5 ? 0.6 : 0)];
   if (d < 7.4) return [C.BALLAST, -1.3 + (hash(Math.floor(a), Math.floor(b), 5) - 0.5) * 2];

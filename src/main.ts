@@ -16,7 +16,18 @@ import { MainMenu } from './ui/mainMenu.ts';
 import { SetupScreen } from './ui/setup.ts';
 import { listSaves, type SlotId } from './ui/storage.ts';
 
+/**
+ * Only the map zooms. Browsers on iPhone ignore `user-scalable=no`, and a page
+ * zoomed by accident hides the tool bars with no easy way back.
+ */
+function keepPageSize(): void {
+  const stop = (e: Event): void => e.preventDefault();
+  for (const type of ['gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(type, stop, { passive: false });
+  document.addEventListener('touchmove', (e) => e.touches.length > 1 && e.preventDefault(), { passive: false });
+}
+
 async function start(): Promise<void> {
+  keepPageSize();
   setUpIcons();
   // Names on the map use the game's own lettering, so it must be there first.
   await document.fonts.load('20px Empire').catch(() => []);

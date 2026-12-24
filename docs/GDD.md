@@ -168,6 +168,8 @@ skrå linje. Prisen pr. felt er den samme som ellers, men linjen er kortere end 
 køre rundt om hjørnerne (0,71 felt pr. felt), så køretøjerne kommer hurtigere
 frem. Stop, perroner, broer og overkørsler skal ligge på lige stykker. Teknisk er
 en skrå linje en trappe af sving på det almindelige grid.
+Linjen bliver ved med at være lige, hvor et depot eller en sidevej går fra; indkørslen
+svinger ind fra begge retninger.
 
 **Broer:** en bro er lige og går fra land til land, højst 10 vandfelter. De to
 bredder skal være i samme højde eller have ét trins forskel, og broen ligger vandret
