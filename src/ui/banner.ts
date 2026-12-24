@@ -45,8 +45,9 @@ export function drawBanner(canvas: HTMLCanvasElement): void {
       put(`${car}.7`, along + 0.25, -along + 0.25);
     });
     for (const [k, x] of [0, 1, 2, 3].map((n) => [n, n] as const)) put(`puff.${k}`, 1.25 - x * 0.22, -0.95 + x * 0.12, 17 + k * 6);
-    put('boat.2.0', 0.3, 3.2);
-    put('boat.3.0', -2.6, 5.9);
+    // Clear of the sign that hangs over the middle of the shore.
+    put('boat.2.0', -0.75, 3.95);
+    put('boat.3.0', 3.85, -0.75);
   };
   if (image.complete) paint();
   else image.addEventListener('load', paint, { once: true });

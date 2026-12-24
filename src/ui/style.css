@@ -822,8 +822,13 @@ select {
   image-rendering: pixelated;
 }
 
-/* The company sign hangs across the picture and the paper. */
+/*
+ * The company sign hangs across the picture and the paper. Safari gives the
+ * picture a layer of its own, so the sign must say that it is in front.
+ */
 .menu-title {
+  position: relative;
+  z-index: 1;
   margin: -26px auto 0;
   padding: 11px 14px 9px;
   font: 30px/1 var(--pixel);
