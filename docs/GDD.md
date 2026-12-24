@@ -142,6 +142,9 @@ Byer bygger nye huse og veje automatisk. De river aldrig spillerens anlæg ned.
 - Der bor ca. 50 personer pr. hus, højst 100. Byen bygger op til 2 nye huse om
   måneden ved siden af sine gader, så tæt på centrum som muligt. Er der ikke
   plads, forlænger den en gade udad i et gitter med en gade for hvert 3. felt.
+- **Aldrig to veje side om side:** en ny gade må ikke ligge klods op ad en anden vej i
+  samme retning, hverken byens egen, nabobyens eller spillerens. Mellem nye
+  gader er der plads til to rækker huse (én række i den gamle bykerne). Gader, der mødes, bliver koblet sammen.
 - Byer bygger kun på fri jord (ikke klipper, landbrugsjord, vand eller noget,
   spilleren ejer) og højst 10 felter fra centrum.
 - Byens panel viser indbyggertal, vækst og hvad byen mangler.
@@ -342,7 +345,7 @@ Lån optages og tilbagebetales i trin af $10.000.
 
 Fortjenesten er alle indtægter minus alle udgifter siden start (byggeri og nye
 køretøjer tæller som udgifter). Målene er kalibreret med en simpel bot, der kun
-bygger godsbaner: den når Normal på 45 af 50 kort, Easy på næsten alle og Hard
+bygger godsbaner: den når Normal på 44 af 50 kort, Easy på næsten alle og Hard
 på omkring hvert fjerde. Top-baren viser fremskridtet (🎯 41 %), og et tryk viser
 detaljerne.
 

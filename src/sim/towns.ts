@@ -4,7 +4,8 @@
  * A town grows a little every month, faster when its passengers or mail are
  * carried and when it gets food and planks. More people need more houses:
  * houses are built next to the town's streets, and streets are extended when
- * there is no room. Towns never build on anything the player owns.
+ * there is no room, never right beside another road. Towns never build on
+ * anything the player owns.
  */
 import costs from '../data/costs.json' with { type: 'json' };
 import data from '../data/towns.json' with { type: 'json' };
@@ -172,6 +173,7 @@ function buildHouse(world: World, townId: number): boolean {
   const town = map.towns[townId]!;
   const { width, height } = map;
   const h0 = map.heights[town.y * width + town.x]!;
+  const lines = streetLines(world, town);
   let best = -1;
   let bestScore = Infinity;
   forArea(world, town.x, town.y, data.maxRadius, (i, x, y) => {
@@ -185,10 +187,10 @@ function buildHouse(world: World, townId: number): boolean {
       const n = ny * width + nx;
       if (!isTownStreet(world, n)) continue;
       street = true;
-      // Keep the tile straight ahead of a dead end free, so the street can grow.
-      if (world.roads[n] === d.bit) blocksEnd = true;
+      // Keep the tile straight ahead of a dead end free, if the street can grow there.
+      if (world.roads[n] === d.bit && streetFits(world, lines, x, y, d.dx !== 0)) blocksEnd = true;
     }
-    if (!street || blocksEnd || onGrid(town, x, y)) return;
+    if (!street || blocksEnd || keptForStreet(world, lines, x, y)) return;
     // Closest to the centre first; a seeded tie-break keeps towns from looking too regular.
     const score = Math.abs(x - town.x) + Math.abs(y - town.y) + world.townRng.next() * 0.9;
     if (score < bestScore) {
@@ -212,6 +214,7 @@ function extendStreet(world: World, townId: number): boolean {
   const town = map.towns[townId]!;
   const { width, height } = map;
   const h0 = map.heights[town.y * width + town.x]!;
+  const lines = streetLines(world, town);
   let best = null as [number, number] | null;
   let bestScore = Infinity;
   forArea(world, town.x, town.y, data.maxRadius - 1, (i, x, y) => {
@@ -227,9 +230,7 @@ function extendStreet(world: World, townId: number): boolean {
       if (Math.abs(map.heights[n]! - map.heights[i]!) > costs.maxRoadClimb) continue;
       const outward = Math.abs(nx - town.x) + Math.abs(ny - town.y) > Math.abs(x - town.x) + Math.abs(y - town.y);
       if (!outward) continue;
-      // New streets follow a grid of lines every 3 tiles, leaving 2x2 blocks for houses.
-      const alongGrid = d.dx !== 0 ? gridLine(ny - town.y) : gridLine(nx - town.x);
-      if (!alongGrid) continue;
+      if (!streetFits(world, lines, nx, ny, d.dx !== 0) || roadAlongside(world, x, y, d.dx !== 0)) continue;
       const score = Math.abs(nx - town.x) + Math.abs(ny - town.y) + world.townRng.next() * 0.9;
       if (score < bestScore) {
         bestScore = score;
@@ -241,6 +242,7 @@ function extendStreet(world: World, townId: number): boolean {
   const [a, b] = best;
   world.roads[a] = world.roads[a]! | dirBetween(width, a, b);
   world.roads[b] = world.roads[b]! | dirBetween(width, b, a);
+  joinStreets(world, a, b);
   world.roadOwner[b] = RoadOwner.Town;
   map.terrain[b] = Terrain.Grass;
   world.townChanged(a);
@@ -248,13 +250,74 @@ function extendStreet(world: World, townId: number): boolean {
   return true;
 }
 
-const GRID = 3;
-const gridLine = (offset: number): boolean => ((offset % GRID) + GRID) % GRID === 0;
+/** Where the streets of a town may run: these distances from its centre lines. */
+interface StreetLines {
+  x: number;
+  y: number;
+  /** Distance of the first line from the centre; the next follow every `GRID` tiles. */
+  first: number;
+}
 
-/** Tiles on the town's street grid are kept for streets (outside the old centre). */
-function onGrid(town: { x: number; y: number }, x: number, y: number): boolean {
-  const far = Math.max(Math.abs(x - town.x), Math.abs(y - town.y)) > 2;
-  return far && (gridLine(x - town.x) || gridLine(y - town.y));
+/** Streets lie 3 tiles apart, so there is always room for two rows of houses between them. */
+const GRID = 3;
+
+/** Bigger towns start with a ring of streets 2 tiles from the centre; the grid carries on from there. */
+function streetLines(world: World, town: { x: number; y: number }): StreetLines {
+  const { width, height } = world.map;
+  const ring = [-2, 2].some((dx) =>
+    [-2, 2].some((dy) => {
+      const [x, y] = [town.x + dx, town.y + dy];
+      return x >= 0 && y >= 0 && x < width && y < height && isTownStreet(world, y * width + x);
+    }),
+  );
+  return { x: town.x, y: town.y, first: ring ? 2 : GRID };
+}
+
+function onLine(first: number, offset: number): boolean {
+  const d = Math.abs(offset);
+  return d === 0 || (d >= first && (d - first) % GRID === 0);
+}
+
+/** Whether a road runs right beside a tile in the same direction, leaving no room for houses between. */
+function roadAlongside(world: World, x: number, y: number, alongX: boolean): boolean {
+  const { width, height } = world.map;
+  for (const d of DIRS) {
+    if ((d.dx !== 0) === alongX) continue;
+    const [nx, ny] = [x + d.dx, y + d.dy];
+    if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+    const bits = world.roads[ny * width + nx]!;
+    if (DIRS.some((q) => (q.dx !== 0) === alongX && (bits & q.bit) !== 0)) return true;
+  }
+  return false;
+}
+
+/** Whether a street may run through a tile: on a line of the grid, and never beside another road. */
+function streetFits(world: World, lines: StreetLines, x: number, y: number, alongX: boolean): boolean {
+  return onLine(lines.first, alongX ? y - lines.y : x - lines.x) && !roadAlongside(world, x, y, alongX);
+}
+
+/** Tiles outside the old centre where a street can still come are kept free of houses. */
+function keptForStreet(world: World, lines: StreetLines, x: number, y: number): boolean {
+  if (Math.max(Math.abs(x - lines.x), Math.abs(y - lines.y)) <= 2) return false;
+  return streetFits(world, lines, x, y, true) || streetFits(world, lines, x, y, false);
+}
+
+/** Links a new street tile `b`, reached from `a`, to the town streets it runs into. */
+function joinStreets(world: World, a: number, b: number): void {
+  const { width, height, heights } = world.map;
+  const x = b % width;
+  const y = (b - x) / width;
+  for (const d of DIRS) {
+    const [nx, ny] = [x + d.dx, y + d.dy];
+    if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+    const n = ny * width + nx;
+    if (n === a || !isTownStreet(world, n) || world.rails[n] !== 0 || world.stopAt[n]! >= 0 || world.portal[n] !== 0) continue;
+    if (Math.abs(heights[n]! - heights[b]!) > costs.maxRoadClimb) continue;
+    if (roadAlongside(world, x, y, d.dx !== 0) || roadAlongside(world, nx, ny, d.dx !== 0)) continue;
+    world.roads[b] = world.roads[b]! | d.bit;
+    world.roads[n] = world.roads[n]! | dirBetween(width, n, b);
+    world.townChanged(n);
+  }
 }
 
 function nearestTown(world: World, x: number, y: number): number {

@@ -134,7 +134,7 @@ Indhold:
   der får leveret gods, tæller nu som betjente, så de ikke lukker.
 
 Færdig når:
-- [x] En bot-spiller kan nå målet på Normal på de fleste seeds (45 af 50 kort, test)
+- [x] En bot-spiller kan nå målet på Normal på de fleste seeds (44 af 50 kort, test)
 - [x] Konkurs og sejr udløses korrekt (test)
 - [ ] Ejeren har spillet et helt spil igennem og givet feedback
 
@@ -175,6 +175,7 @@ Indhold:
 - ✅ Årstider, vejr med lille virkning og lette skyer (ønsket af ejeren).
 - ✅ Byggepile til vej og spor ved siden af at trække med fingeren (ønsket af ejeren).
 - ✅ Lave felter fyldes op under veje, spor og perroner, og trin tegnes som ramper (ønsket af ejeren).
+- ✅ Byer lægger aldrig nye gader klods op ad en anden vej (ønsket af ejeren).
 - Musik og lydeffekter, lavet i koden, med til/fra-knap.
 - Balancering ud fra spiltests og ydelsesoptimering.
 
