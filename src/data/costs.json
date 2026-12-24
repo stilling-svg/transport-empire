@@ -22,5 +22,8 @@
   "trainDepot": 1000,
   "tunnelPerTile": 2000,
   "maxTunnelTiles": 20,
-  "maxBridgeTiles": 10
+  "maxBridgeTiles": 10,
+  "raisePerStep": 150,
+  "maxRaise": 3,
+  "maxFill": 5
 }

@@ -74,6 +74,7 @@ function entranceProblem(state: RoadState, kind: TunnelKind, i: number, out: num
   const other = layerOf(state, kind === 'road' ? 'rail' : 'road')[i]!;
   if (map.water[i] !== WaterKind.None) return 'The entrance cannot be in water';
   if (map.occupant[i] === Occupant.Industry) return 'An industry is in the way of the entrance';
+  if (own !== 0 && state.level[i] !== map.heights[i]) return 'The entrance cannot be on a raised road or track';
   if (map.occupant[i] === Occupant.Town && own === 0) return 'Houses are in the way of the entrance';
   if (state.portal[i] !== 0) return 'There is already a tunnel entrance here';
   if (inUse(state, i)) return 'Another tunnel is in the way';

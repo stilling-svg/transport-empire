@@ -19,6 +19,8 @@ export interface ArrowStep {
   builds: boolean;
   /** Whether it adds a bridge, which is too dear to build by accident. */
   bridge: boolean;
+  /** Whether low ground is raised, which costs extra. */
+  raises: boolean;
   /** What is wrong with the starting tile itself, if anything. */
   startReason?: string;
 }
@@ -34,7 +36,7 @@ export function arrowStep(world: World, kind: 'road' | 'rail', from: number, dx:
   const y = (from - x) / width;
   const plan = (path: number[]): RoadPlan => (kind === 'road' ? world.planRoad(path) : world.planRail(path));
   const on = (u: number, v: number): boolean => u >= 0 && v >= 0 && u < width && v < height;
-  if (!on(x + dx, y + dy)) return { ok: false, reason: 'The edge of the map is in the way', path: [from], cost: 0, builds: false, bridge: false };
+  if (!on(x + dx, y + dy)) return { ok: false, reason: 'The edge of the map is in the way', path: [from], cost: 0, builds: false, bridge: false, raises: false };
 
   if (dx !== 0 && dy !== 0) {
     // Carry on the zigzag of a diagonal: turn away from the way it came.
@@ -66,7 +68,8 @@ function result(path: number[], plan: RoadPlan): ArrowStep {
     reason: plan.reason,
     path,
     cost: plan.cost,
-    builds: plan.ok && plan.links.length > 0,
+    builds: plan.ok && (plan.links.length > 0 || plan.raised.length > 0),
+    raises: plan.raised.length > 0,
     bridge: plan.tiles.some((t) => t.bridge && t.cost > 0),
     startReason: plan.tiles[0]?.reason,
   };

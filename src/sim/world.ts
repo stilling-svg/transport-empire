@@ -382,7 +382,7 @@ export class World {
   buildRoad(path: readonly number[]): ActionResult {
     const plan = this.planRoad(path);
     if (!plan.ok) return { ok: false, cost: 0, reason: plan.reason };
-    if (plan.links.length === 0) return { ok: false, cost: 0, reason: 'The road is already there' };
+    if (plan.links.length === 0 && plan.raised.length === 0) return { ok: false, cost: 0, reason: 'The road is already there' };
     if (!this.finance.canAfford(plan.cost)) return { ok: false, cost: plan.cost, reason: NOT_ENOUGH_MONEY };
     this.saveUndo(plan.cost);
     for (const [i, bit] of plan.links) {
@@ -393,9 +393,10 @@ export class World {
     for (const t of plan.tiles) {
       // Building a road clears trees and fields.
       if (this.map.water[t.index] === WaterKind.None) this.clearForBuilding(t.index);
-      else this.level[t.index] = t.level;
+      this.level[t.index] = t.level;
       this.dirty.add(t.index);
     }
+    this.raise(plan.raised);
     this.finance.spend('construction', plan.cost);
     return { ok: true, cost: plan.cost };
   }
@@ -407,7 +408,7 @@ export class World {
   buildRail(path: readonly number[]): ActionResult {
     const plan = this.planRail(path);
     if (!plan.ok) return { ok: false, cost: 0, reason: plan.reason };
-    if (plan.links.length === 0) return { ok: false, cost: 0, reason: 'The track is already there' };
+    if (plan.links.length === 0 && plan.raised.length === 0) return { ok: false, cost: 0, reason: 'The track is already there' };
     if (!this.finance.canAfford(plan.cost)) return { ok: false, cost: plan.cost, reason: NOT_ENOUGH_MONEY };
     this.saveUndo(plan.cost);
     for (const [i, bit] of plan.links) {
@@ -418,11 +419,28 @@ export class World {
       if (this.map.water[t.index] === WaterKind.None && this.roads[t.index] === 0) {
         this.clearForBuilding(t.index);
       }
-      if (t.bridge) this.level[t.index] = t.level;
+      this.level[t.index] = t.level;
       this.dirty.add(t.index);
     }
+    this.raise(plan.raised);
     this.finance.spend('construction', plan.cost);
     return { ok: true, cost: plan.cost };
+  }
+
+  /** Raises the ground below roads and track; see earthworks.ts. */
+  private raise(tiles: ReadonlyArray<readonly [tile: number, level: number]>): void {
+    for (const [i, level] of tiles) this.setLevel(i, level);
+  }
+
+  private setLevel(i: number, level: number): void {
+    if (this.level[i] === level) return;
+    this.level[i] = level;
+    this.dirty.add(i);
+  }
+
+  /** Back to the plain ground when nothing is built on a tile any more. */
+  private settle(i: number): void {
+    if (this.roads[i] === 0 && this.rails[i] === 0) this.setLevel(i, this.map.heights[i]!);
   }
 
   /** A tunnel from the foot of a hill in the direction of another tile. */
@@ -557,6 +575,8 @@ export class World {
     for (const t of tiles) {
       if (this.map.water[t] === WaterKind.None) this.clearForBuilding(t);
     }
+    for (const t of plan.track!.tiles) this.level[t.index] = t.level;
+    this.raise(plan.track!.raised);
     const reason = this.addStop(tiles, 'rail');
     this.replanAfterMerge();
     this.finance.spend('construction', cost);
@@ -729,7 +749,7 @@ export class World {
       const n = ny * width + nx;
       if (layer[n] === 0 || this.depotAt[n]! >= 0) continue;
       if (map.water[n] !== WaterKind.None) continue;
-      if (Math.abs(map.heights[n]! - map.heights[i]!) > costs.maxRoadClimb) continue;
+      if (Math.abs(this.level[n]! - map.heights[i]!) > costs.maxRoadClimb) continue;
       // Track into a crossing, bridge or platform must stay straight.
       if (kind === 'rail' && (this.roads[n] !== 0 || this.stopAt[n]! >= 0)) continue;
       if (kind === 'road' && this.rails[n] !== 0) continue;
@@ -997,6 +1017,7 @@ export class World {
     changed(this.roads, s.roads);
     changed(this.rails, s.rails);
     changed(this.map.terrain, s.terrain);
+    for (let i = 0; i < this.size; i++) if (this.level[i] !== s.level[i]) this.dirty.add(i);
     changed(this.stopAt, s.stopAt);
     changed(this.depotAt, s.depotAt);
     this.roads.set(s.roads);
@@ -1129,9 +1150,11 @@ export class World {
       const n = ny * width + nx;
       this.rails[n] = this.rails[n]! & ~d.opposite;
       if (this.rails[n] === 0 && this.stopAt[n]! >= 0 && this.roads[n] === 0) this.removeStop(n);
+      this.settle(n);
       this.dirty.add(n);
     }
     this.rails[i] = 0;
+    this.settle(i);
     this.dirty.add(i);
   }
 
@@ -1149,10 +1172,12 @@ export class World {
       this.roads[n] = this.roads[n]! & ~d.opposite;
       if (this.roads[n] === 0 && this.roadOwner[n] === RoadOwner.Player) this.roadOwner[n] = RoadOwner.None;
       if (this.roads[n] === 0 && this.stopAt[n]! >= 0) this.removeStop(n);
+      this.settle(n);
       this.dirty.add(n);
     }
     this.roads[i] = 0;
     this.roadOwner[i] = RoadOwner.None;
+    this.settle(i);
     this.dirty.add(i);
   }
 

@@ -4,7 +4,8 @@
 import costs from '../data/costs.json' with { type: 'json' };
 import { Occupant, Terrain, WaterKind, type GameMap } from '../mapgen/types.ts';
 import { DIRS, RoadOwner, dirBetween } from './constants.ts';
-import { planDecks, type Deck } from './bridges.ts';
+import { planDecks } from './bridges.ts';
+import { planLevels, raiseCost } from './earthworks.ts';
 import { portalProblem } from './tunnels.ts';
 
 /** Minimal view of the world the road rules need. */
@@ -39,6 +40,8 @@ export interface RoadPlan {
   cost: number;
   /** Road bits to add: [tile index, direction bit]. Both ends of every link are listed. */
   links: Array<[number, number]>;
+  /** Tiles to raise: [tile index, new level]. They may lie just outside the path. */
+  raised: Array<[number, number]>;
   reason?: string;
 }
 
@@ -52,14 +55,6 @@ export const TERRAIN_MULT: Record<number, number> = {
   [Terrain.Jungle]: costs.terrainMultiplier.jungle,
 };
 
-/** Height of the way on a path: planned bridges at their deck. */
-export function pathLevel(state: RoadState, decks: ReadonlyMap<number, Deck>): (i: number) => number {
-  return (i) => {
-    const deck = decks.get(i);
-    return deck && 'level' in deck ? deck.level : (state.map.heights[i] ?? 0);
-  };
-}
-
 /** Checks a path of 4-adjacent tiles and works out what building a road on it costs. */
 export function planRoad(state: RoadState, path: readonly number[]): RoadPlan {
   const { map, roads } = state;
@@ -70,7 +65,8 @@ export function planRoad(state: RoadState, path: readonly number[]): RoadPlan {
   let reason: string | undefined = ok ? undefined : 'Drag across at least two tiles';
 
   const decks = planDecks(state, 'road', path);
-  const levelOf = pathLevel(state, decks);
+  const levels = planLevels(state, 'road', path, decks);
+  const levelOf = levels.of;
   /** Water without a possible bridge has its own explanation. */
   const noBridge = (i: number): boolean => 'reason' in (decks.get(i) ?? {});
 
@@ -129,6 +125,7 @@ export function planRoad(state: RoadState, path: readonly number[]): RoadPlan {
         tile.cost = Math.round(c);
       }
     }
+    if (tile.ok && levels.raised.has(i)) tile.cost += raiseCost(state, i, levelOf(i));
     if (!tile.ok) {
       ok = false;
       reason ??= tile.reason;
@@ -146,8 +143,10 @@ export function planRoad(state: RoadState, path: readonly number[]): RoadPlan {
       if ((roads[b]! & back) === 0) links.push([b, back]);
     }
   }
-  const cost = tiles.reduce((s, t) => s + t.cost, 0);
-  return { ok, tiles, cost, links, reason };
+  const raised = [...levels.raised];
+  const behind = raised.filter(([i]) => !path.includes(i)).reduce((s, [i, to]) => s + raiseCost(state, i, to), 0);
+  const cost = tiles.reduce((s, t) => s + t.cost, 0) + behind;
+  return { ok, tiles, cost, links, raised: ok ? raised : [], reason };
 }
 
 /**

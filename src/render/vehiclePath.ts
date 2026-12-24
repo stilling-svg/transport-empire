@@ -1,6 +1,7 @@
 /** Where on the map each vehicle and train car is, following bends smoothly. */
 import { DIRS } from '../sim/constants.ts';
 import { isDiagonal, tileLength } from '../sim/diagonal.ts';
+import { sidesUp } from './slopes.ts';
 import { above } from '../sim/tunnels.ts';
 import type { Vehicle } from '../sim/types.ts';
 
@@ -25,6 +26,8 @@ export interface Way {
   heights: Uint8Array;
   /** Heights of the tunnels below the tiles. */
   tunnelHeight?: Uint8Array;
+  /** Tiles that cannot be tilted: they climb between their middle and the edge. */
+  flat?: (i: number) => boolean;
 }
 
 /** Tile centres from the tile ahead of the vehicle backwards, and where it is on that chain. */
@@ -68,7 +71,21 @@ export function pointOnChain(chain: readonly number[], dist: number, way: Way): 
   let e = to(front);
   let b = to(back);
   const other = s >= 0 ? front : back;
-  const h = heightOf(here) + (other === undefined ? 0 : (heightOf(other) - heightOf(here)) * Math.abs(s));
+  const h = heightOf(here) + climb();
+
+  /** How far above the level of the tile: ramps lie on the lower of two tiles. */
+  function climb(): number {
+    if (here >= size || layer[here] === 0) return other === undefined ? 0 : (heightOf(other) - heightOf(here)) * Math.abs(s);
+    const up = sidesUp(layer, heights, width, here);
+    if (up === 0) return 0;
+    const isUp = (i: number | undefined): boolean => i !== undefined && i !== here && i < size && heights[i]! > heights[here]!;
+    const bits = layer[here]!;
+    const sides = DIRS.filter((q) => bits & q.bit).length;
+    if (sides > 2 || (up & (up - 1)) !== 0 || way.flat?.(here)) return isUp(other) ? 2 * Math.abs(s) : 0;
+    // An even slope across the tile; vehicles that turn round on it come back the same way.
+    if (front !== undefined && front === back) return 0.5 + (isUp(front) ? Math.abs(s) : -Math.abs(s));
+    return isUp(front) ? 0.5 + s : isUp(back) ? 0.5 - s : 0;
+  }
   if (isDiagonal(layer, width, here)) {
     // Straight from the middle of one edge to the middle of the other.
     const ends = DIRS.filter((q) => layer[here]! & q.bit).map((q): [number, number] => [q.dx, q.dy]);

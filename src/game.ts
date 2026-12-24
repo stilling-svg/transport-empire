@@ -697,7 +697,7 @@ export class Game {
         return {
           ok: plan.ok,
           forward: dx === this.heading.dx && dy === this.heading.dy,
-          price: plan.ok && plan.bridge ? formatMoney(plan.cost) : undefined,
+          price: plan.ok && (plan.bridge || plan.raises) ? formatMoney(plan.cost) : undefined,
         };
       }),
     );
@@ -813,7 +813,8 @@ export class Game {
       const bridges = plan.tiles.filter((t) => t.bridge).length;
       if (this.dragPath.length < 2) this.toolbar.showHint(`Keep dragging to lay the ${what.toLowerCase()}`);
       else if (plan.ok) {
-        const extra = bridges > 0 ? ` · ${bridges} bridge tile${bridges > 1 ? 's' : ''}` : '';
+        const raised = plan.raised.length;
+        const extra = (bridges > 0 ? ` · ${bridges} bridge tile${bridges > 1 ? 's' : ''}` : '') + (raised > 0 ? ` · ${raised} raised` : '');
         this.toolbar.showHint(
           `${what} · ${path.length} tiles${extra} · ${formatMoney(plan.cost)}`,
           'ok',

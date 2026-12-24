@@ -10,6 +10,7 @@ import * as C from './colors.ts';
 import { STEP, cliff, land, rail, road, waves } from './ground.ts';
 import { BOATS, CLUMPS, GATE_FRAMES, HEADINGS, HOUSES, ITEMS, PEOPLE, PERIOD, PROMENADES, PUFFS, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, SHORES, TOWN_CARS, WATER_FRAMES, type Kind, type Soil } from './kinds.ts';
 import * as M from './models.ts';
+import { ramps } from './ramps.ts';
 import { face, place, type Material, type Solid } from './raster.ts';
 
 export interface Entry {
@@ -106,6 +107,7 @@ export function catalog(): Entry[] {
     out.push({ name: `street.d${bits}`, solids: floor(road(bits, true, true)), ground: true });
     out.push({ name: `rail.d${bits}`, solids: floor(rail(bits, false, true)), ground: true });
   }
+  for (const r of ramps()) out.push({ ...r, ground: true });
   for (const bits of [5, 10]) out.push({ name: `cross.${bits}`, solids: floor(rail(bits, true)), ground: true });
   // Steps in the terrain, hanging down from the front edges of a tile.
   for (const soil of ['earth', 'stone', 'sand', 'sea', 'quay', 'piles'] as Soil[]) {

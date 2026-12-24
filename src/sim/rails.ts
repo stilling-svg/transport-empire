@@ -7,14 +7,15 @@ import vehicleData from '../data/vehicles.json' with { type: 'json' };
 import { Occupant, Terrain, WaterKind } from '../mapgen/types.ts';
 import { DIRS, dirBetween } from './constants.ts';
 import { planDecks } from './bridges.ts';
-import { TERRAIN_MULT, axisOf, pathLevel, straightAxis, type PlannedTile, type RoadPlan, type RoadState } from './roads.ts';
+import { planLevels, raiseCost } from './earthworks.ts';
+import { TERRAIN_MULT, axisOf, straightAxis, type PlannedTile, type RoadPlan, type RoadState } from './roads.ts';
 import { portalProblem } from './tunnels.ts';
 
 export const MIN_STATION = vehicleData.trains.minStationLength;
 export const MAX_STATION = vehicleData.trains.maxStationLength;
 
-/** Checks a path of 4-adjacent tiles for track and works out the price. */
-export function planRail(state: RoadState, path: readonly number[]): RoadPlan {
+/** Checks a path of 4-adjacent tiles for track and works out the price; `platform` tiles get level (with `join`). */
+export function planRail(state: RoadState, path: readonly number[], platform: readonly number[] = [], join = -1): RoadPlan {
   const { map, rails } = state;
   const { width } = map;
   const tiles: PlannedTile[] = [];
@@ -23,7 +24,8 @@ export function planRail(state: RoadState, path: readonly number[]): RoadPlan {
   let reason: string | undefined = ok ? undefined : 'Drag across at least two tiles';
 
   const decks = planDecks(state, 'rail', path);
-  const levelOf = pathLevel(state, decks);
+  const levels = planLevels(state, 'rail', path, decks, platform, join);
+  const levelOf = levels.of;
   /** Water without a possible bridge has its own explanation. */
   const noBridge = (i: number): boolean => 'reason' in (decks.get(i) ?? {});
 
@@ -93,6 +95,7 @@ export function planRail(state: RoadState, path: readonly number[]): RoadPlan {
         tile.cost = Math.round(c);
       }
     }
+    if (tile.ok && levels.raised.has(i)) tile.cost += raiseCost(state, i, levelOf(i));
     if (!tile.ok) {
       ok = false;
       reason ??= tile.reason;
@@ -100,6 +103,7 @@ export function planRail(state: RoadState, path: readonly number[]): RoadPlan {
     tiles.push(tile);
   }
 
+  if (levels.reason) [ok, reason] = [false, levels.reason];
   if (ok) {
     for (let k = 0; k + 1 < path.length; k++) {
       const a = path[k]!;
@@ -119,8 +123,10 @@ export function planRail(state: RoadState, path: readonly number[]): RoadPlan {
       }
     }
   }
-  const cost = tiles.reduce((s, t) => s + t.cost, 0);
-  return { ok, tiles, cost, links: ok ? links : [], reason };
+  const raised = [...levels.raised];
+  const behind = raised.filter(([i]) => !path.includes(i)).reduce((s, [i, to]) => s + raiseCost(state, i, to), 0);
+  const cost = tiles.reduce((s, t) => s + t.cost, 0) + behind;
+  return { ok, tiles, cost, links: ok ? links : [], raised: ok ? raised : [], reason };
 }
 
 /** What building a platform along `tiles` involves. */
@@ -173,8 +179,8 @@ export function planStation(state: RoadState, tiles: readonly number[]): Station
     if (dirBetween(state.map.width, check.extends, tiles[0]!) !== 0) path.unshift(check.extends);
     else path.push(check.extends);
   }
-  if (path.length < 2) return { ok: true, track: { ok: true, tiles: [], cost: 0, links: [] }, trackCost: 0, stationCost, cost: stationCost };
-  const track = planRail(state, path);
+  if (path.length < 2) return { ok: true, track: { ok: true, tiles: [], cost: 0, links: [], raised: [] }, trackCost: 0, stationCost, cost: stationCost };
+  const track = planRail(state, path, tiles, check.extends);
   if (!track.ok) return fail(track.reason ?? 'Cannot lay track here');
   return { ok: true, track, trackCost: track.cost, stationCost, cost: track.cost + stationCost };
 }

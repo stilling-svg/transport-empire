@@ -6,6 +6,7 @@
 import costs from '../data/costs.json' with { type: 'json' };
 import { WaterKind } from '../mapgen/types.ts';
 import { dirBetween } from './constants.ts';
+import { builtLevel } from './earthworks.ts';
 import type { RoadState } from './roads.ts';
 
 /** The most water tiles a bridge can span. */
@@ -47,7 +48,7 @@ function planSpan(state: RoadState, kind: 'road' | 'rail', from: number | undefi
   const through = dir | dirBetween(width, to, span[span.length - 1]!);
   if (span.some((i) => other[i] !== 0 || (own[i] !== 0 && own[i] !== through))) return 'Another bridge is in the way';
 
-  const [a, b] = [heights[from]!, heights[to]!];
+  const [a, b] = [builtLevel(state, from), builtLevel(state, to)];
   if (own[span[0]!] !== 0) return span.map((i) => level[i]!); // already there
   const deck = Math.max(a, b);
   if (!climbs(a, b) && span.every((i) => heights[i]! <= deck)) return span.map(() => deck);

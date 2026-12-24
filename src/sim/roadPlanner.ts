@@ -110,7 +110,7 @@ export function findBuildPath(
       const n = ny * width + nx;
       if (!enterable(n)) continue;
       if (n === goal && map.water[n] === WaterKind.River) continue;
-      if (Math.abs(map.heights[n]! - map.heights[tile]!) > costs.maxRoadClimb) continue;
+      if (Math.abs(world.level[n]! - world.level[tile]!) > costs.maxRoadClimb) continue;
       let step: number;
       if ((layer[tile]! & d.bit) !== 0 && (layer[n]! & d.opposite) !== 0) step = 0.3;
       else if (map.water[n] === WaterKind.River) step = costs.bridgePerTile / costs.roadPerTile;
@@ -118,7 +118,7 @@ export function findBuildPath(
         const t = map.terrain[n]!;
         step =
           t === Terrain.Rock ? 3 : t === Terrain.Jungle ? 2 : t === Terrain.Farmland || t === Terrain.Forest ? 1.5 : t === Terrain.Desert ? 1.2 : 1;
-        if (map.heights[n] !== map.heights[tile]) step *= 1.5;
+        if (world.level[n] !== world.level[tile]) step *= 1.5;
       }
       const nk = n * 5 + di;
       const ng = g + step;

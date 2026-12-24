@@ -5,6 +5,7 @@
 import { PEOPLE, TOWN_CARS } from '../art/kinds.ts';
 import { DIRS, RoadOwner } from '../sim/constants.ts';
 import { tileLength } from '../sim/diagonal.ts';
+import { canTilt } from './slopes.ts';
 import type { World } from '../sim/world.ts';
 import { harboursOf } from './coast.ts';
 import { pointOnChain, type Place, type Way } from './vehiclePath.ts';
@@ -147,8 +148,9 @@ export class TownLife {
       this.scan();
     }
     const { world } = this;
-    const { width, heights } = world.map;
-    const street: Way = { layer: world.roads, width, heights };
+    const { width } = world.map;
+    const heights = world.level;
+    const street: Way = { layer: world.roads, width, heights, flat: (i) => !canTilt(world, i) };
     const front: Way = { layer: this.noRoads, width, heights };
     // A street may have been demolished since the last look.
     this.walkers = this.walkers.filter((w) => w.quay || (world.roads[w.cur] !== 0 && world.roads[w.next] !== 0));

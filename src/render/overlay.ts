@@ -4,6 +4,7 @@ import type { RoadPlan } from '../sim/roads.ts';
 import { tilesOf } from '../sim/stations.ts';
 import type { Vehicle } from '../sim/types.ts';
 import { stopKindFor } from '../sim/vehicles.ts';
+import { canTilt } from './slopes.ts';
 import type { World } from '../sim/world.ts';
 import { HEIGHT_STEP, TILE_H, TILE_W, tileTop } from './iso.ts';
 import { HIGHLIGHT, PREVIEW_BAD, PREVIEW_OK } from './palette.ts';
@@ -22,7 +23,9 @@ export class Overlay {
   /** Green/red diamonds over the tiles of a planned road. */
   showPlan(world: World, plan: RoadPlan): void {
     this.gfx.clear();
-    for (const t of plan.tiles) this.diamond(world, t.index, t.ok && plan.ok ? PREVIEW_OK : PREVIEW_BAD, 0.45);
+    for (const t of plan.tiles) this.diamond(world, t.index, t.ok && plan.ok ? PREVIEW_OK : PREVIEW_BAD, 0.45, t.level);
+    // Road behind the new piece that is raised with it.
+    for (const [i, level] of plan.raised) if (!plan.tiles.some((t) => t.index === i)) this.diamond(world, i, PREVIEW_OK, 0.45, level);
   }
 
   /** Highlights a set of tiles, e.g. the tiles about to be demolished. */
@@ -54,7 +57,7 @@ export class Overlay {
     const rest = v.path.slice(v.pathIndex).reverse();
     const start = rest.length - 1 - v.progress - 0.45;
     if (start <= 0) return;
-    const way = { layer: v.model === 'train' ? world.rails : world.roads, width: world.map.width, heights: world.level, tunnelHeight: world.tunnelHeight };
+    const way = { layer: v.model === 'train' ? world.rails : world.roads, width: world.map.width, heights: world.level, tunnelHeight: world.tunnelHeight, flat: (i: number) => !canTilt(world, i) };
     for (let d = start; ; d -= 0.125) {
       const at = pointOnChain(rest, Math.max(0, d), way);
       const { u, v: w } = this.view.pointToView(at.x, at.y);
@@ -67,18 +70,18 @@ export class Overlay {
     this.gfx.stroke({ width: 2, color: HIGHLIGHT, alpha: 0.65, cap: 'round', join: 'round' });
   }
 
-  private diamond(world: World, i: number, color: number, alpha: number): void {
-    const { px, py } = this.top(world, i);
+  private diamond(world: World, i: number, color: number, alpha: number, h = world.heightOf(i)): void {
+    const { px, py } = this.top(world, i, h);
     this.gfx
       .poly([px, py, px + TILE_W / 2, py + TILE_H / 2, px, py + TILE_H, px - TILE_W / 2, py + TILE_H / 2])
       .fill({ color, alpha });
   }
 
-  private top(world: World, i: number): { px: number; py: number } {
+  private top(world: World, i: number, h = world.heightOf(i)): { px: number; py: number } {
     const { width } = world.map;
     const x = i % width;
     const y = (i - x) / width;
     const { u, v } = this.view.toView(x, y);
-    return tileTop(u, v, world.heightOf(i));
+    return tileTop(u, v, h);
   }
 }

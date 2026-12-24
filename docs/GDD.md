@@ -83,7 +83,8 @@ kan være lidt højere. Seed, korttype og terræn gemmes i linket.
 | Jungle | 1,0 + rydning $100/felt | Tæt skov; skovindustrier ligger gerne her; ingen gårde |
 | Vand | Kræver bro | Landtransport kan ikke krydse vand uden bro |
 
-**Hældning:** at bygge på skrånende felter koster ×1,5. Tog kører 30 % langsommere
+**Hældning:** at bygge på skrånende felter koster ×1,5, og lave felter, der hæves,
+koster $150 ekstra pr. trin (afsnit 5.1). Tog kører 30 % langsommere
 op ad bakke. Lastbiler og busser kører 20 % langsommere op ad bakke.
 
 ### 3.3 Valideringsregler
@@ -173,6 +174,20 @@ bredder skal være i samme højde eller have ét trins forskel, og broen ligger 
 i højde med den højeste. Høje broer står på piller. Broer kan ikke krydse hinanden
 eller have sving, stop og kryds. Fjernes ét felt, fjernes hele broen, og det kan man
 ikke, mens der er køretøjer på den. Broer over dale er ikke med endnu.
+
+**Dæmninger og ramper:** går en vej, et spor eller en perron hen over lave felter
+mellem to højere, hæves de lave felter til samme niveau (til den laveste af de to
+sider). Det gælder dale på højst 5 felter og 3 trin; større dale følges som de er.
+Det koster $150 pr. trin pr. felt oven i prisen, også når det lave felt allerede har
+vej, og først hæves, når der bygges op på den anden side. Et lille lavt felt på en
+lang skråning ned og op igen regnes som en del af den store dal. Perroner er altid
+vandrette: de hæves til deres højeste felt (eller til stationen, de forlænger), og
+sporet ved siden af følger med op i trin på ét. Byens gader, huse, overkørsler,
+stop, tunnelåbninger og felter med sideveje hæves ikke. Terrænet selv ændres ikke:
+fjernes vejen, er jorden som før. En ny tunnel kan ikke begynde på et hævet felt.
+Forskelle på ét trin tegnes som en rampe på det laveste felt, også på byernes gader,
+og køretøjerne følger den. Stop, depoter og overkørsler ligger altid vandret. To
+trin på én gang er for stejlt.
 
 **Tunneler:** vej eller spor kan gå lige igennem en bakke eller et bjerg. Man
 trækker fra bakkens fod mod den anden side, og tunnelen kommer selv ud, hvor

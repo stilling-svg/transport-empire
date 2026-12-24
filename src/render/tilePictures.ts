@@ -11,6 +11,7 @@ import type { Stop } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 import { harboursOf, shoreOf, type Shore } from './coast.ts';
 import { tileHash } from './iso.ts';
+import { groundHeight, rampAt } from './slopes.ts';
 import type { MapView } from './view.ts';
 
 /** A picture name and how many height steps below the tile's surface it goes. */
@@ -43,7 +44,7 @@ const FACING: Record<number, number> = { 4: 0, 8: 1, 1: 2, 2: 3 };
 
 /** Height in steps of the drawn surface; water lies a little lower than its banks. */
 function surface(world: World, i: number): number {
-  return world.map.heights[i]! - (world.map.water[i] !== WaterKind.None ? 0.5 : 0);
+  return groundHeight(world, i) - (world.map.water[i] !== WaterKind.None ? 0.5 : 0);
 }
 
 /** Index of the tile at view position (u, v), or -1 outside the map. */
@@ -137,8 +138,8 @@ function waterEdge(world: World, view: MapView, u: number, v: number, i: number,
   // A corner next to a front edge needs its own look-up, as that edge is left out here.
   if (backE || backC) {
     let drop = 0;
-    for (const [bit, du, dv] of EDGES) if (backE & bit) drop = Math.max(drop, map.heights[tileAt(view, u + du, v + dv)]! - map.heights[i]!);
-    for (const [bit, du, dv] of CORNERS) if (backC & bit) drop = Math.max(drop, map.heights[tileAt(view, u + du, v + dv)]! - map.heights[i]!);
+    for (const [bit, du, dv] of EDGES) if (backE & bit) drop = Math.max(drop, groundHeight(world, tileAt(view, u + du, v + dv)) - map.heights[i]!);
+    for (const [bit, du, dv] of CORNERS) if (backC & bit) drop = Math.max(drop, groundHeight(world, tileAt(view, u + du, v + dv)) - map.heights[i]!);
     out.push([`slope.${drop >= 1 ? 1 : 0}.${backE}.${backC}`, sink]);
   }
 }
@@ -181,7 +182,7 @@ export function groundPieces(world: World, view: MapView, u: number, v: number):
   const { map } = world;
   const wet = map.water[i] !== WaterKind.None;
   const own = surface(world, i);
-  const sink = map.heights[i]! - own;
+  const sink = groundHeight(world, i) - own;
   const kind = landKind(world, i);
   const shore = shoreOf(world, i);
   const quay = harboursOf(world).quays.get(i);
@@ -194,10 +195,11 @@ export function groundPieces(world: World, view: MapView, u: number, v: number):
       out.push([`cliff.${side}.${soil}.${k === 0 ? 0 : 1 + ((u + v + k) % 2)}${drop - k < 1 ? '.half' : ''}`, sink + k]);
     }
   }
+  const ramp = rampAt(world, i, (mask) => view.maskToView(mask));
   const n = PERIOD[kind];
   out.push([`land.${kind}.${u % n}.${v % n}`, sink]);
   if (wet) waterEdge(world, view, u, v, i, sink, out);
-  else if (shore) {
+  else if (shore && !ramp) {
     const [e, c] = touching(view, u, v, (j) => map.water[j] !== WaterKind.None);
     out.push([`${SHORE_PICTURE[shore]}.${e}.${c}`, 0]);
   }
@@ -210,8 +212,10 @@ export function groundPieces(world: World, view: MapView, u: number, v: number):
     for (let k = 0; k < up; k++) out.push([`pier.${look}`, 0.5 - k - 1]);
     out.push([`bridge.${look}`, -up]);
   }
-  if (road) out.push([`${map.occupant[i] === Occupant.Town ? 'street' : 'road'}.${isDiagonal(world.roads, map.width, i) ? 'd' : ''}${road}`, -up]);
-  if (rail) out.push([road ? `cross.${rail & 10 ? 10 : 5}` : `rail.${isDiagonal(world.rails, map.width, i) ? 'd' : ''}${rail}`, -up]);
+  if (ramp) out.push([`ramp.${kind === 'paving' ? 'paving' : 'grass'}.${ramp}`, 0]);
+  const slope = ramp ? `.${ramp}` : '';
+  if (road) out.push([`${map.occupant[i] === Occupant.Town ? 'street' : 'road'}.${isDiagonal(world.roads, map.width, i) ? 'd' : ''}${road}${slope}`, -up]);
+  if (rail) out.push([road ? `cross.${rail & 10 ? 10 : 5}` : `rail.${isDiagonal(world.rails, map.width, i) ? 'd' : ''}${rail}${slope}`, -up]);
   return out;
 }
 

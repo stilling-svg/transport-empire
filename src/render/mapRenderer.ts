@@ -12,6 +12,7 @@ import { Occupant, type IndustryType } from '../mapgen/types.ts';
 import type { World } from '../sim/world.ts';
 import { frame, type Frame } from './atlas.ts';
 import { refreshHarbours } from './coast.ts';
+import { groundHeight, rampAt } from './slopes.ts';
 import { CHUNK, HEIGHT_STEP, TILE_H, TILE_W, tileCenter, tileTop } from './iso.ts';
 import { QuadList, meshFrom, repaint } from './quads.ts';
 import { groundPieces, tileAt, tileObject, type TileObject } from './tilePictures.ts';
@@ -271,12 +272,12 @@ export class MapRenderer {
     };
     const height = (u: number, v: number): number => {
       const i = tileAt(view, u, v);
-      return i < 0 ? 0 : map.heights[i]!;
+      return i < 0 ? 0 : groundHeight(world, i);
     };
-    /** Like the height, but a bridge counts from its deck. */
+    /** Like the height, but a bridge counts from its deck and a ramp from its top. */
     const level = (u: number, v: number): number => {
       const i = tileAt(view, u, v);
-      return i < 0 ? 0 : world.level[i]!;
+      return i < 0 ? 0 : world.level[i]! + (rampAt(world, i, (mask) => mask) ? 1 : 0);
     };
     const ground = (u: number, v: number): void => this.addGround(q, world, u, v, undefined, water);
     // A tile that stands higher than those behind it hides what is there.
@@ -322,7 +323,7 @@ export class MapRenderer {
   private addGround(q: QuadList, world: World, u: number, v: number, clip?: Clip, water?: Chunk['water']): void {
     const i = tileAt(this.mapView, u, v);
     if (i < 0) return;
-    const { px, py } = tileTop(u, v, world.map.heights[i]!);
+    const { px, py } = tileTop(u, v, groundHeight(world, i));
     for (const [name, down] of groundPieces(world, this.mapView, u, v)) {
       const moving = moves(name);
       if (moving) water?.push({ quad: q.count, at: name });
@@ -345,7 +346,7 @@ export class MapRenderer {
         const v = v0 + s - du;
         if (u >= view.viewWidth || v >= view.viewHeight) continue;
         const i = tileAt(view, u, v);
-        const own = world.map.heights[i]!;
+        const own = groundHeight(world, i);
         if (s > 0 && world.level[i]! >= h + 1.5) this.addGround(q, world, u, v, clip);
         const o = this.objects[v * view.viewWidth + u];
         if (!o || o.strip === 'flat') continue;

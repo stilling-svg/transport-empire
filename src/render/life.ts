@@ -182,7 +182,8 @@ export class Life {
 
   /** Gates close while a train is near; without animations they jump. */
   private addGates(world: World, map: MapRenderer, view: ViewRect, dt: number, out: Sprite[]): void {
-    const { width, heights } = world.map;
+    const { width } = world.map;
+    const heights = world.level;
     for (const tile of map.crossings()) {
       const { u, v } = map.view.toView(tile % width, Math.floor(tile / width));
       const h = heights[tile]!;
@@ -231,7 +232,8 @@ export class Life {
 
   /** People and goods waiting at the stops: the more, the longer the row. */
   private addWaiting(world: World, map: MapRenderer, view: ViewRect, out: Sprite[]): void {
-    const { width, heights } = world.map;
+    const { width } = world.map;
+    const heights = world.level;
     for (const stop of world.stops.values()) {
       let slot = 0;
       for (const [cargo, amount] of Object.entries(stop.waiting)) {
@@ -259,7 +261,8 @@ export class Life {
   }
 
   private payments(world: World, map: MapRenderer, view: ViewRect, zoom: number, dt: number): void {
-    const { width, heights } = world.map;
+    const { width } = world.map;
+    const heights = world.level;
     while (world.deliveries.length > 0 && world.tick - world.deliveries[0]!.tick >= PAY_TICKS) {
       const d = world.deliveries.shift()!;
       const { u, v } = map.view.toView(d.tile % width, Math.floor(d.tile / width));

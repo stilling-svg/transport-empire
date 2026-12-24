@@ -5,6 +5,7 @@
  */
 import { Occupant, Terrain, WaterKind, type GameMap } from '../mapgen/types.ts';
 import { RoadOwner } from '../sim/constants.ts';
+import { groundHeight } from './slopes.ts';
 import type { World } from '../sim/world.ts';
 import { tileHash } from './iso.ts';
 
@@ -67,7 +68,7 @@ export function shoreOf(world: World, i: number): Shore {
   let open = false;
   around(map, i, (j) => {
     if (!wet(map, j)) return;
-    drop = Math.max(drop, map.heights[i]! - map.heights[j]!);
+    drop = Math.max(drop, groundHeight(world, i) - map.heights[j]!);
     if (map.water[j] !== WaterKind.River) open = true;
   });
   if (drop === -99) return '';

@@ -1,0 +1,36 @@
+/** Where roads and track climb: which sides of a tile lead up, and how that is drawn. */
+import { rampShape } from '../art/ramps.ts';
+import { WaterKind } from '../mapgen/types.ts';
+import { DIRS } from '../sim/constants.ts';
+import type { World } from '../sim/world.ts';
+
+/** Height of the ground as drawn: raised below roads and track. Water keeps its own height under a bridge. */
+export function groundHeight(world: World, i: number): number {
+  return world.map.water[i] === WaterKind.None ? world.level[i]! : world.map.heights[i]!;
+}
+
+/** The sides of tile `i` where its road or track goes up to the next tile. */
+export function sidesUp(layer: Uint8Array, heights: Uint8Array, width: number, i: number): number {
+  let out = 0;
+  for (const d of DIRS) if ((layer[i]! & d.bit) !== 0 && heights[i + d.dx + d.dy * width]! > heights[i]!) out |= d.bit;
+  return out;
+}
+
+/** Whether a tile can be tilted: not with a stop, depot, tunnel mouth, bridge or crossing on it. */
+export function canTilt(world: World, i: number): boolean {
+  return (
+    world.map.water[i] === WaterKind.None &&
+    world.stopAt[i]! < 0 &&
+    world.depotAt[i]! < 0 &&
+    world.portal[i] === 0 &&
+    (world.roads[i] === 0) !== (world.rails[i] === 0)
+  );
+}
+
+/** The shape of the ramp on a tile (see art/ramps.ts), or null; `toView` turns direction bits into view directions. */
+export function rampAt(world: World, i: number, toView: (mask: number) => number): string | null {
+  if (!canTilt(world, i)) return null;
+  const layer = world.roads[i] !== 0 ? world.roads : world.rails;
+  const up = sidesUp(layer, world.level, world.map.width, i);
+  return up === 0 ? null : rampShape(toView(layer[i]!), toView(up));
+}
