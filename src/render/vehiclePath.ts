@@ -140,6 +140,11 @@ function walk(chain: readonly number[], from: number, tiles: number, way: Way): 
   return at;
 }
 
+/** The middle of a vehicle; for a train this stays put when it turns round at a station. */
+export function middleOf(v: Vehicle, way: Way): Place {
+  return carPlace(v, v.model === 'train' ? v.wagons / 2 : 0, way);
+}
+
 /** Where car `k` of a vehicle is (0 = the vehicle or locomotive itself). */
 export function carPlace(v: Vehicle, k: number, way: Way): Place {
   const { chain, nose } = chainOf(v);

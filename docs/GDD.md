@@ -380,6 +380,11 @@ detaljerne.
 - **Rotation:** kortet kan drejes 90° ad gangen, så det ses fra fire sider. Det sker
   med knapperne ⟲ ⟳ i top-baren, ved at dreje to fingre på skærmen eller med
   tasterne Q/E. Rotationen ændrer kun visningen, ikke selve spillet.
+- **Følg et køretøj:** knappen 🎥 Follow i køretøjets panel. Kameraet glider tæt på og
+  holder bussen, lastbilen eller midten af toget midt på skærmen, også gennem
+  tunneler og i depotet. Man kan stadig zoome og dreje kortet. En linje nederst
+  viser navn og status; et tryk på den åbner panelet. Det stopper med ✕, når man
+  trækker i kortet, bygger, redigerer en rute eller sælger køretøjet.
 - **Fortryd** (Undo) af de seneste 10 byggehandlinger. Fortryd refunderer hele
   prisen.
 - **Top-bar:** ☰-menu, dato, hastighed (pause/1x/2x/4x), rotation, penge,

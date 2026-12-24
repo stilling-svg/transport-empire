@@ -562,6 +562,39 @@ select {
   font-size: 13.33px;
 }
 
+.follow {
+  align-self: center;
+  display: flex;
+  gap: 6px;
+  width: min(520px, calc(100% - 16px));
+}
+
+/* The panel says the same and needs the room. */
+.follow[hidden],
+.panel:not([hidden]) + .follow {
+  display: none;
+}
+
+.follow > button {
+  min-width: 48px;
+  min-height: 44px;
+}
+
+.follow > .follow-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+
+.follow-name > small {
+  margin-left: 10px;
+  font: 13px/1 var(--text, system-ui, sans-serif);
+  opacity: 0.85;
+}
+
 .hint {
   align-self: center;
   box-sizing: border-box;

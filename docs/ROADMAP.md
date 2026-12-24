@@ -177,6 +177,7 @@ Indhold:
 - ✅ Lave felter fyldes op under veje, spor og perroner, og trin tegnes som ramper (ønsket af ejeren).
 - ✅ Byer lægger aldrig nye gader klods op ad en anden vej (ønsket af ejeren).
 - ✅ Musik i 1930'er-stil (valgt af ejeren) og lydeffekter, lavet i koden, med til/fra-knapper.
+- ✅ Kameraet kan følge et køretøj (ønsket af ejeren).
 - Balancering ud fra spiltests og ydelsesoptimering.
 
 Færdig når:

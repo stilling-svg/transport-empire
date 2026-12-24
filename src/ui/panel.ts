@@ -40,6 +40,11 @@ export class Panel {
     return !this.root.hidden;
   }
 
+  /** Where the panel begins, in pixels from the top of the screen. */
+  get top(): number {
+    return this.root.getBoundingClientRect().top;
+  }
+
   show(content: PanelContent): void {
     // The same sheet with new figures stays where it was scrolled to.
     const scroll = !this.root.hidden && this.title === content.title ? this.root.scrollTop : 0;

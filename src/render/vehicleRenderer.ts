@@ -14,7 +14,7 @@ import type { MapRenderer, ViewRect } from './mapRenderer.ts';
 import { LiveMesh, QuadList } from './quads.ts';
 import type { Obstacle } from './townLife.ts';
 import { visiblePart } from './tunnelView.ts';
-import { carPlace } from './vehiclePath.ts';
+import { carPlace, middleOf, type Way } from './vehiclePath.ts';
 
 /** How far to the right of the centre line road vehicles drive, in tiles. */
 const LANE_OFFSET = 0.11;
@@ -34,6 +34,14 @@ function carPicture(v: Vehicle, k: number, filled: number): string {
   if (k === 0) return v.loco;
   if (v.cargo === 'coal' || v.cargo === 'grain' || v.cargo === 'wood') return `open.${k <= filled ? v.cargo : 'none'}`;
   return `wagon.${v.cargo}`;
+}
+
+/** The tracks and roads as the vehicles drive on them. */
+function waysOf(world: World): { track: Way; road: Way } {
+  const { width } = world.map;
+  const { level: heights, tunnelHeight } = world;
+  const flat = (i: number): boolean => !canTilt(world, i);
+  return { track: { layer: world.rails, width, heights, tunnelHeight, flat }, road: { layer: world.roads, width, heights, tunnelHeight, flat } };
 }
 
 export class VehicleRenderer {
@@ -60,11 +68,8 @@ export class VehicleRenderer {
    */
   update(world: World, map: MapRenderer, view: ViewRect, extras: readonly Sprite[] = [], animate = false): boolean {
     const mapView = map.view;
-    const { width, heights } = world.map;
-    const { level, tunnelHeight } = world;
-    const flat = (i: number): boolean => !canTilt(world, i);
-    const track = { layer: world.rails, width, heights: level, tunnelHeight, flat };
-    const road = { layer: world.roads, width, heights: level, tunnelHeight, flat };
+    const { heights } = world.map;
+    const { track, road } = waysOf(world);
     const cars: Sprite[] = [];
     this.obstacles.length = 0;
     this.funnels.length = 0;
@@ -130,6 +135,14 @@ export class VehicleRenderer {
     }
     this.live.set(this.quads);
     return any;
+  }
+
+  /** Where the camera looks to follow a vehicle, also while it is in a tunnel or depot. */
+  spot(world: World, map: MapRenderer, vehicle: Vehicle): { x: number; y: number } {
+    const { track, road } = waysOf(world);
+    const p = middleOf(vehicle, vehicle.model === 'train' ? track : road);
+    const { u, v } = map.view.pointToView(p.x, p.y);
+    return { x: (u - v) * (TILE_W / 2), y: (u + v) * (TILE_H / 2) - p.h * HEIGHT_STEP - 4 };
   }
 
   /** Notes what is on board while driving; returns when loading began, or -1. */

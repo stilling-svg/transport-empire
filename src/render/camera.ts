@@ -28,6 +28,8 @@ const TAP_DISTANCE = 10;
 /** How far (radians) two fingers must twist before the map turns 90°. */
 const TWIST_THRESHOLD = 0.6;
 const TAP_TIME = 350;
+/** How quickly the camera catches up with what it follows; lower is softer. */
+const FOLLOW_RATE = 7;
 
 export class Camera {
   private zoom = 1;
@@ -45,6 +47,12 @@ export class Camera {
   private readonly onChange: () => void;
   /** Screen pixels the map still has to slide. */
   private glide: Pt = { x: 0, y: 0 };
+  /** The world point to keep at a place on the screen, or null when the player moves the map. */
+  private followed: { x: number; y: number; sx: number; sy: number } | null = null;
+  /** The zoom the camera glides to, or 0. The player's own zooming ends it. */
+  private zoomGoal = 0;
+  /** Called when a finger drags the map away from what the camera follows. */
+  onLetGo: (() => void) | null = null;
   tool: PointerTool | null = null;
   onTap: ((x: number, y: number) => void) | null = null;
   /** Called with +1 (clockwise) or -1 when two fingers twist far enough. */
@@ -120,6 +128,27 @@ export class Camera {
     this.glide = { x: this.glide.x + dx, y: this.glide.y + dy };
   }
 
+  /** Keeps a moving world point at (sx, sy) on the screen; `now` goes there at once. Call it every frame. */
+  follow(x: number, y: number, sx: number, sy: number, now = false): void {
+    this.followed = { x, y, sx, sy };
+    this.stopGlide();
+    const away = Math.hypot(this.toScreenX(x) - sx, this.toScreenY(y) - sy);
+    // Too far to slide without a blur of map rushing past.
+    if (!now && away < 2 * Math.max(this.element.clientWidth, this.element.clientHeight)) return;
+    this.target.position.set(sx - x * this.zoom, sy - y * this.zoom);
+    this.onChange();
+  }
+
+  /** Glides closer while following, if the map is further away than `zoom`. */
+  comeCloser(zoom: number): void {
+    if (this.zoom < zoom) this.zoomGoal = Math.min(zoom, MAX_ZOOM);
+  }
+
+  stopFollowing(): void {
+    this.followed = null;
+    this.zoomGoal = 0;
+  }
+
   /** How far the map still has to slide. */
   get gliding(): Readonly<Pt> {
     return this.glide;
@@ -131,6 +160,21 @@ export class Camera {
 
   /** Slides the map on; called every frame with the seconds since the last one. */
   update(dt: number): void {
+    if (this.followed) {
+      const f = this.followed;
+      if (this.zoomGoal > 0) {
+        const ratio = this.zoomGoal / this.zoom;
+        if (ratio < 1.005) this.zoomGoal = 0;
+        this.zoomAt(this.toScreenX(f.x), this.toScreenY(f.y), ratio < 1.005 ? ratio : ratio ** (1 - Math.exp(-dt * 4)));
+        this.onChange();
+      }
+      const [fx, fy] = [f.sx - this.toScreenX(f.x), f.sy - this.toScreenY(f.y)];
+      if (Math.hypot(fx, fy) < 0.05) return;
+      const part = 1 - Math.exp(-dt * FOLLOW_RATE);
+      this.target.position.set(this.target.position.x + fx * part, this.target.position.y + fy * part);
+      this.onChange();
+      return;
+    }
     const { x, y } = this.glide;
     if (x === 0 && y === 0) return;
     const share = Math.hypot(x, y) < 0.5 ? 1 : 1 - Math.exp(-dt * 14);
@@ -161,6 +205,12 @@ export class Camera {
     this.target.scale.set(next);
   }
 
+  /** Zooming keeps the followed vehicle in its place, and otherwise the point under the fingers. */
+  private zoomPoint(p: Pt): [number, number] {
+    const f = this.followed;
+    return f ? [this.toScreenX(f.x), this.toScreenY(f.y)] : [p.x, p.y];
+  }
+
   private local(e: PointerEvent | WheelEvent): Pt {
     const r = this.element.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -187,6 +237,7 @@ export class Camera {
       if (this.mode === 'tool') this.tool?.cancel();
       this.mode = 'pinch';
       this.stopGlide();
+      this.zoomGoal = 0;
       this.startPinch();
     }
   };
@@ -201,6 +252,12 @@ export class Camera {
     if (this.mode === 'tool') {
       this.tool?.move(now.x, now.y);
     } else if (this.mode === 'pan') {
+      if (this.followed) {
+        // A tap may wobble; a real drag lets go of the vehicle.
+        if (!this.moved) return;
+        this.stopFollowing();
+        this.onLetGo?.();
+      }
       const p = this.target.position;
       this.target.position.set(p.x + now.x - prev.x, p.y + now.y - prev.y);
       this.onChange();
@@ -209,8 +266,8 @@ export class Camera {
       const d = Math.hypot(a.x - b.x, a.y - b.y);
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       const p = this.target.position;
-      this.target.position.set(p.x + mid.x - this.pinchMid.x, p.y + mid.y - this.pinchMid.y);
-      if (this.pinchDistance > 0) this.zoomAt(mid.x, mid.y, d / this.pinchDistance);
+      if (!this.followed) this.target.position.set(p.x + mid.x - this.pinchMid.x, p.y + mid.y - this.pinchMid.y);
+      if (this.pinchDistance > 0) this.zoomAt(...this.zoomPoint(mid), d / this.pinchDistance);
       this.pinchDistance = d;
       this.pinchMid = mid;
       let twist = Math.atan2(b.y - a.y, b.x - a.x) - this.twistStart;
@@ -239,8 +296,8 @@ export class Camera {
     }
     if (this.pointers.size === 0) this.mode = 'none';
     else if (this.pointers.size === 1 && this.mode === 'pinch') {
-      // One finger lifted after a pinch: keep panning with the other.
-      this.mode = 'pan';
+      // One finger lifted after a pinch: keep panning with the other, unless a vehicle is followed.
+      this.mode = this.followed ? 'none' : 'pan';
       this.moved = true;
     }
   };
@@ -261,8 +318,8 @@ export class Camera {
   private onWheel = (e: WheelEvent): void => {
     e.preventDefault();
     this.stopGlide();
-    const { x, y } = this.local(e);
-    this.zoomAt(x, y, Math.exp(-e.deltaY * 0.0015));
+    this.zoomGoal = 0;
+    this.zoomAt(...this.zoomPoint(this.local(e)), Math.exp(-e.deltaY * 0.0015));
     this.onChange();
   };
 }

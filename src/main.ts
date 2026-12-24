@@ -57,6 +57,7 @@ async function start(): Promise<void> {
     document.getElementById('hud')!,
     document.getElementById('toolbar')!,
     document.getElementById('panel')!,
+    document.getElementById('follow')!,
   );
   const setup = new SetupScreen(document.getElementById('setup')!, (seed, settings) => {
     menu.close();

@@ -39,6 +39,7 @@ import { World } from './sim/world.ts';
 import { Life } from './render/life.ts';
 import type { AudioPlayer } from './audio/player.ts';
 import { Soundscape, hear, type Ear } from './audio/soundscape.ts';
+import { FollowBar } from './ui/followBar.ts';
 import { arrowStep, type ArrowStep } from './ui/arrowPlan.ts';
 import { ARROWS, Arrows, arrowScale } from './ui/arrows.ts';
 import { extendPath, straightened, tidyPaths } from './ui/dragPath.ts';
@@ -111,6 +112,8 @@ interface ArrowPress {
   cost: number;
 }
 
+/** Following a vehicle starts at least this close; the player can zoom as they like afterwards. */
+const FOLLOW_ZOOM = 2;
 /** How far a finger may wobble and still be a tap (for road, track and arrows). */
 const WOBBLE = 9;
 /** Holding an arrow builds on after this many ms, then once every so often. */
@@ -148,6 +151,9 @@ export class Game {
   private panelRefresh: (() => void) | null = null;
   /** Vehicle whose route is shown on the map, or -1. */
   private shownVehicle = -1;
+  /** Vehicle the camera follows, or -1. */
+  private following = -1;
+  private readonly followBar: FollowBar;
   private seenNews = 0;
   private unreadNews = 0;
   private frameCount = 0;
@@ -160,7 +166,7 @@ export class Game {
   /** Which of the four sides the map is viewed from. */
   rotation: Rotation = 0;
 
-  constructor(app: Application, audio: AudioPlayer, seasons: SeasonPainter | null, hud: HTMLElement, toolbar: HTMLElement, panel: HTMLElement) {
+  constructor(app: Application, audio: AudioPlayer, seasons: SeasonPainter | null, hud: HTMLElement, toolbar: HTMLElement, panel: HTMLElement, follow: HTMLElement) {
     this.app = app;
     this.audio = audio;
     this.soundscape = new Soundscape(audio);
@@ -181,6 +187,8 @@ export class Game {
     this.camera.tool = this.pointerTool();
     this.camera.onTap = (x, y) => this.onTap(x, y);
     this.camera.onTwist = (dir) => this.rotate(dir);
+    this.camera.onLetGo = () => this.stopFollowing();
+    this.followBar = new FollowBar(follow, { onOpen: () => this.showVehicle(this.following), onStop: () => this.stopFollowing() });
     window.addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       if (e.key === 'q' || e.key === 'Q') this.rotate(-1);
@@ -381,6 +389,7 @@ export class Game {
       this.overlay.clear();
       this.routeEdit = null;
       this.shownVehicle = -1;
+      this.stopFollowing();
       this.seenNews = 0;
       this.unreadNews = 0;
       this.hud.setUnread(0);
@@ -411,6 +420,7 @@ export class Game {
         }
       }
       if (this.renderer.refreshDirty()) this.needsRender = true;
+      this.keepFollowing();
       this.camera.update(dt / 1000);
       this.placeArrows();
       const view = this.camera.viewRect();
@@ -506,6 +516,7 @@ export class Game {
     const { u, v } = this.renderer.view.toView(ax, ay);
     const p = tileCenter(u, v, map.heights[anchor]!);
     this.camera.centerOn(p.px, p.py);
+    this.keepFollowing(true);
     if (this.arrowTile >= 0) this.showArrows(this.arrowTile);
     this.updateRotationParam();
     this.needsRender = true;
@@ -534,7 +545,10 @@ export class Game {
     this.overlay.clear();
     this.dragPath = [];
     this.tapTile = -1;
-    if (tool !== 'view') this.panel.hide();
+    if (tool !== 'view') {
+      this.panel.hide();
+      this.stopFollowing();
+    }
     this.needsRender = true;
   }
 
@@ -1315,6 +1329,9 @@ export class Game {
             ...(v.model === 'train'
               ? [{ label: 'Change wagons', onClick: () => this.chooseNewWagons(v.id) }]
               : []),
+            this.following === v.id
+              ? { label: '🎥 Stop following', onClick: () => (this.stopFollowing(), render()) }
+              : { label: '🎥 Follow', onClick: () => this.startFollowing(v.id) },
             {
               label: 'Send for service',
               disabled: v.goingToDepot || v.state === 'servicing',
@@ -1342,6 +1359,39 @@ export class Game {
     };
     this.selectTool('view');
     render();
+  }
+
+  // -------------------------------------------------------------------------
+  // Following a vehicle with the camera
+
+  private startFollowing(vehicleId: number): void {
+    this.closePanel();
+    this.following = vehicleId;
+    this.keepFollowing();
+    this.camera.comeCloser(FOLLOW_ZOOM);
+  }
+
+  private stopFollowing(): void {
+    if (this.following < 0) return;
+    this.following = -1;
+    this.camera.stopFollowing();
+    this.followBar.hide();
+  }
+
+  /** Tells the camera where the vehicle is now; with `now` it goes there without sliding. */
+  private keepFollowing(now = false): void {
+    if (this.following < 0) return;
+    const v = this.world.vehicles.find((x) => x.id === this.following);
+    if (!v) {
+      this.stopFollowing();
+      return;
+    }
+    this.followBar.show(v.name, vehicleStatus(this.world, v));
+    const { x, y } = this.vehicles.spot(this.world, this.renderer, v);
+    // The middle of the map that is not covered by the bars or an open panel.
+    const top = this.hud.bottom;
+    const bottom = Math.max(top + 60, this.panel.isOpen ? this.panel.top : this.toolbar.top);
+    this.camera.follow(x, y, this.app.screen.width / 2, (top + bottom) / 2, now);
   }
 
   /** Wagon count for a train that already runs: changed at its depot. */
@@ -1398,6 +1448,8 @@ export class Game {
   // Routes
 
   private startRouteEdit(vehicleId: number, existing: boolean): void {
+    // Choosing stations needs a map that stands still.
+    this.stopFollowing();
     this.selectTool('view');
     const v = this.world.vehicles.find((x) => x.id === vehicleId);
     this.shownVehicle = -1;
@@ -1595,6 +1647,7 @@ export class Game {
 
   /** Centres the camera on a tile. */
   private jumpTo(at: number): void {
+    this.stopFollowing();
     const { map } = this.world;
     const tile = this.world.surface(at);
     const x = tile % map.width;
