@@ -32,12 +32,12 @@ export class Overlay {
   }
 
   /** Outlines tiles without clearing first (used for route stops). */
-  outline(world: World, tiles: Iterable<number>, color = HIGHLIGHT): void {
+  outline(world: World, tiles: Iterable<number>, color = HIGHLIGHT, width = 2.5): void {
     for (const i of tiles) {
       const { px, py } = this.top(world, i);
       this.gfx
         .poly([px, py, px + TILE_W / 2, py + TILE_H / 2, px, py + TILE_H, px - TILE_W / 2, py + TILE_H / 2])
-        .stroke({ width: 2.5, color });
+        .stroke({ width, color });
     }
   }
 

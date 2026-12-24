@@ -58,6 +58,86 @@ body {
   touch-action: none;
 }
 
+/* ---- Build arrows ---- */
+.arrows {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+.arrows[hidden] {
+  display: none;
+}
+
+.arrow {
+  position: absolute;
+  left: -21px;
+  top: -21px;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  background: var(--green-2);
+  box-shadow: inset 2px 2px 0 var(--green-hi), inset -2px -2px 0 var(--green-lo), var(--edge);
+}
+
+.arrow.small {
+  left: -18px;
+  top: -18px;
+  width: 36px;
+  height: 36px;
+}
+
+.arrow svg {
+  width: 31px;
+  height: 31px;
+  fill: var(--cream);
+}
+
+.arrow.small svg {
+  width: 25px;
+  height: 25px;
+}
+
+.arrow.forward {
+  background: var(--brass);
+  box-shadow: inset 2px 2px 0 var(--brass-hi), inset -2px -2px 0 var(--brass-lo), var(--edge);
+}
+
+.arrow.forward svg {
+  fill: var(--ink);
+}
+
+.arrow.blocked {
+  opacity: 0.55;
+  background: #4a524e;
+  box-shadow: var(--edge);
+}
+
+.arrow.blocked svg {
+  fill: #9aa39d;
+}
+
+.arrow.pressed {
+  filter: brightness(1.25);
+}
+
+.arrow span {
+  position: absolute;
+  top: 100%;
+  margin-top: 3px;
+  padding: 1px 4px;
+  background: var(--ink);
+  color: var(--brass-hi);
+  font: 13.33px/1.1 var(--pixel);
+  white-space: nowrap;
+}
+
+.arrow span:empty {
+  display: none;
+}
+
 /* ---- Icons ---- */
 .pi {
   display: inline-block;

@@ -57,7 +57,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   },
   {
     title: 'Build a road',
-    text: 'Tap 🛣 Road in the tool bar, then drag along the ground from a street in Ashby to a street in Brookfield. The price shows before you let go. Use Undo if you make a mistake.',
+    text: 'Tap 🛣 Road in the tool bar, then drag along the ground from a street in Ashby to a street in Brookfield. The price shows before you let go. You can also tap a tile and use the arrows. Use Undo if you make a mistake.',
     done: townsLinked,
   },
   {

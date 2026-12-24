@@ -9,7 +9,7 @@ import { Camera, type PointerTool } from './render/camera.ts';
 import { pickTile, tileCenter } from './render/iso.ts';
 import { MapRenderer } from './render/mapRenderer.ts';
 import { Overlay } from './render/overlay.ts';
-import { PREVIEW_BAD, PREVIEW_OK } from './render/palette.ts';
+import { HIGHLIGHT, PREVIEW_BAD, PREVIEW_OK } from './render/palette.ts';
 import { VehicleRenderer } from './render/vehicleRenderer.ts';
 import type { Rotation } from './render/view.ts';
 import { cargoInfo, type CargoId } from './sim/cargo.ts';
@@ -20,7 +20,7 @@ import { Coach, type CoachButton } from './ui/coach.ts';
 import { TUTORIAL_SEED, tutorialMap } from './mapgen/tutorialMap.ts';
 import { TUTORIAL_STEPS } from './sim/tutorial.ts';
 import { SLOT_NAMES, listSaves, readSave, writeSave, type SlotId } from './ui/storage.ts';
-import { RoadOwner, TICKS_PER_DAY } from './sim/constants.ts';
+import { DIRS, RoadOwner, TICKS_PER_DAY } from './sim/constants.ts';
 import { BANKRUPTCY_LOSE_MONTHS, DEADLINE_YEAR } from './sim/rules.ts';
 import { isAwarded, placeName, placeTile, type Subsidy } from './sim/subsidies.ts';
 import { MIN_REPUTATION_FOR_STATIONS, growthRate } from './sim/towns.ts';
@@ -37,6 +37,8 @@ import { LOCOS, LOCO_IDS, MAX_WAGONS, WAGONS, trainCapacity, trainLength, trainP
 import type { ActionResult } from './sim/world.ts';
 import { World } from './sim/world.ts';
 import { Life } from './render/life.ts';
+import { arrowStep, type ArrowStep } from './ui/arrowPlan.ts';
+import { ARROWS, Arrows, arrowScale } from './ui/arrows.ts';
 import { extendPath, straightened, tidyPaths } from './ui/dragPath.ts';
 import { Hud, formatDate, formatMoney } from './ui/hud.ts';
 import { Panel } from './ui/panel.ts';
@@ -97,6 +99,22 @@ interface RouteEdit {
   existing: boolean;
 }
 
+/** A finger on a build arrow. */
+interface ArrowPress {
+  arrow: number;
+  timer: number;
+  /** Steps taken, and how many of them built something, for what price. */
+  steps: number;
+  built: number;
+  cost: number;
+}
+
+/** How far a finger may wobble and still be a tap (for road, track and arrows). */
+const WOBBLE = 9;
+/** Holding an arrow builds on after this many ms, then once every so often. */
+const HOLD_AFTER = 380;
+const HOLD_EVERY = 150;
+
 export class Game {
   private readonly renderer = new MapRenderer();
   private readonly overlay = new Overlay();
@@ -112,6 +130,17 @@ export class Game {
   private needsRender = true;
   private dragPath: number[] = [];
   private tapTile = -1;
+  private downAt = { x: 0, y: 0 };
+  /** Whether the finger has moved enough to draw a road or track rather than tap. */
+  private drawing = false;
+  private readonly arrows: Arrows;
+  /** The tile the build arrows stand around, or -1. */
+  private arrowTile = -1;
+  /** The way the last piece was built, in tiles: its arrow is highlighted. */
+  private heading = { dx: 0, dy: 0 };
+  private press: ArrowPress | null = null;
+  /** Where the arrows stood before each piece, so undo can put them back. */
+  private arrowTrail: number[] = [];
   private routeEdit: RouteEdit | null = null;
   /** Redraws the open panel with fresh numbers (called about once a second). */
   private panelRefresh: (() => void) | null = null;
@@ -138,6 +167,7 @@ export class Game {
     });
     this.renderer.overlayLayer.addChild(this.vehicles.layer, this.life.layer, this.overlay.gfx);
 
+    this.arrows = new Arrows(app.canvas.parentElement ?? document.body);
     this.camera = new Camera(this.renderer.root, app.canvas, () => (this.needsRender = true));
     this.camera.tool = this.pointerTool();
     this.camera.onTap = (x, y) => this.onTap(x, y);
@@ -372,6 +402,8 @@ export class Game {
         }
       }
       if (this.renderer.refreshDirty()) this.needsRender = true;
+      this.camera.update(dt / 1000);
+      this.placeArrows();
       const view = this.camera.viewRect();
       const zoom = this.camera.currentZoom;
       // Decoration moves a little faster at high speed and stands still when paused.
@@ -441,10 +473,12 @@ export class Game {
     this.dragPath = [];
     this.tapTile = -1;
     if (this.routeEdit) this.showRouteEditor();
+    this.camera.stopGlide();
 
     const { u, v } = this.renderer.view.toView(ax, ay);
     const p = tileCenter(u, v, map.heights[anchor]!);
     this.camera.centerOn(p.px, p.py);
+    if (this.arrowTile >= 0) this.showArrows(this.arrowTile);
     this.updateRotationParam();
     this.needsRender = true;
   }
@@ -467,6 +501,8 @@ export class Game {
   private selectTool(tool: Tool): void {
     if (tool !== 'view') this.cancelRouteEdit();
     this.toolbar.setTool(tool);
+    this.hideArrows();
+    this.arrowTrail = [];
     this.overlay.clear();
     this.dragPath = [];
     this.tapTile = -1;
@@ -479,10 +515,26 @@ export class Game {
     return pickTile({ ...this.world.map, heights: this.world.level }, this.renderer.view, w.x, w.y);
   }
 
+  /** Like pick, but a tap on the face of a slope or cliff finds the ground beside it. */
+  private pickNear(sx: number, sy: number): number {
+    for (const d of [0, -8, 8, -16, 16, -28, 28]) {
+      const tile = this.pick(sx, sy + d);
+      if (tile >= 0) return tile;
+    }
+    return -1;
+  }
+
   private pointerTool(): PointerTool {
     return {
       active: () => this.toolbar.current !== 'view',
       down: (x, y) => {
+        this.downAt = { x, y };
+        this.drawing = false;
+        const arrow = this.arrows.hit(x, y);
+        if (arrow >= 0) {
+          this.pressArrow(arrow);
+          return;
+        }
         const t = this.pick(x, y);
         this.dragPath = [];
         this.tapTile = t;
@@ -490,8 +542,21 @@ export class Game {
         this.previewDrag();
       },
       move: (x, y) => {
-        const t = this.pick(x, y);
         const tool = this.toolbar.current;
+        if (tool === 'road' || tool === 'rail') {
+          if (!this.drawing) {
+            if (Math.hypot(x - this.downAt.x, y - this.downAt.y) < WOBBLE) return;
+            if (this.press) {
+              // Not a press after all, but a drag from the end of the road.
+              if (this.press.steps > 0) return;
+              this.releaseArrow();
+              this.dragPath = [this.arrowTile];
+            }
+            this.drawing = true;
+            this.arrows.hide();
+          }
+        }
+        const t = this.pick(x, y);
         if (tool === 'road' || tool === 'rail' || tool === 'station' || tool === 'demolish') {
           extendPath(this.dragPath, t, this.world.map.width);
           this.previewDrag();
@@ -509,10 +574,17 @@ export class Game {
       },
       up: () => {
         const tool = this.toolbar.current;
+        if (this.press) {
+          if (this.press.steps === 0) this.stepArrow(this.press);
+          this.releaseArrow();
+          return;
+        }
         let result: ActionResult | null = null;
-        if (tool === 'road') result = this.world.buildRoad(this.lineToBuild(tool));
-        else if (tool === 'rail') result = this.world.buildRail(this.lineToBuild(tool));
-        else if (tool === 'station') result = this.world.placeStation(this.dragPath);
+        if (tool === 'road' || tool === 'rail') {
+          this.drawnLine(tool);
+          return;
+        }
+        if (tool === 'station') result = this.world.placeStation(this.dragPath);
         else if (tool === 'tunnel' && this.dragPath.length > 0 && this.tapTile >= 0) {
           result = this.world.buildTunnel(this.toolbar.currentMode, this.dragPath[0]!, this.tapTile);
         } else if (tool === 'raildepot' && this.tapTile >= 0) result = this.world.placeDepot(this.tapTile, 'rail');
@@ -527,13 +599,199 @@ export class Game {
         this.needsRender = true;
       },
       cancel: () => {
+        this.releaseArrow();
         this.dragPath = [];
         this.tapTile = -1;
         this.overlay.clear();
         this.toolbar.setTool(this.toolbar.current);
+        if (this.arrowTile >= 0) this.showArrows(this.arrowTile);
         this.needsRender = true;
       },
     };
+  }
+
+  // -------------------------------------------------------------------------
+  // Build arrows
+
+  /** The finger is lifted with the road or track tool: builds what was drawn, or puts the arrows where it tapped. */
+  private drawnLine(tool: 'road' | 'rail'): void {
+    const tapped = this.dragPath[0] ?? this.pickNear(this.downAt.x, this.downAt.y);
+    if (this.drawing) {
+      const line = this.lineToBuild(tool);
+      const result = tool === 'road' ? this.world.buildRoad(line) : this.world.buildRail(line);
+      const [before, end] = [line[line.length - 2]!, line[line.length - 1]!];
+      if (result.ok) {
+        this.arrowTrail.push(line[0]!);
+        this.arrowTile = end;
+        const { width } = this.world.map;
+        this.heading = Math.abs(end - before) === 1 ? { dx: end - before, dy: 0 } : { dx: 0, dy: (end - before) / width };
+      }
+      this.report(result, tool);
+    }
+    this.dragPath = [];
+    this.tapTile = -1;
+    this.overlay.clear();
+    if (this.drawing) {
+      if (this.arrowTile >= 0) this.showArrows(this.arrowTile);
+    } else if (tapped >= 0) {
+      this.heading = this.onwards(tapped);
+      const blocked = ARROWS.map((_, k) => this.arrowPlan(tapped, k)).find((s) => s.startReason === undefined) ? undefined : this.arrowPlan(tapped, 0).startReason;
+      if (blocked !== undefined) {
+        this.hideArrows();
+        this.toolbar.showHint(blocked, 'error', true);
+      } else {
+        this.showArrows(tapped);
+        this.toolbar.showHint('Tap an arrow to build · hold it to keep going');
+      }
+    } else {
+      this.hideArrows();
+      this.toolbar.setTool(tool);
+    }
+    this.drawing = false;
+    this.needsRender = true;
+  }
+
+  /** The direction that carries a dead end on, or none. */
+  private onwards(tile: number): { dx: number; dy: number } {
+    const bits = (this.toolbar.current === 'rail' ? this.world.rails : this.world.roads)[tile]!;
+    const back = DIRS.find((d) => d.bit === bits);
+    return back ? { dx: -back.dx, dy: -back.dy } : { dx: 0, dy: 0 };
+  }
+
+  /** The direction of an arrow in tiles, as the map is turned now. */
+  private arrowDir(arrow: number): { dx: number; dy: number } {
+    const { view } = this.renderer;
+    const { du, dv } = ARROWS[arrow]!;
+    const a = view.fromView(0, 0);
+    const b = view.fromView(du, dv);
+    return { dx: b.x - a.x, dy: b.y - a.y };
+  }
+
+  private arrowPlan(tile: number, arrow: number): ArrowStep {
+    const { dx, dy } = this.arrowDir(arrow);
+    return arrowStep(this.world, this.toolbar.current === 'rail' ? 'rail' : 'road', tile, dx, dy);
+  }
+
+  /** Puts the arrows around a tile and slides the map if they would be hidden. */
+  private showArrows(tile: number): void {
+    this.arrowTile = tile;
+    this.refreshArrows();
+    const p = this.arrowPoint();
+    const top = this.hud.bottom;
+    const bottom = this.toolbar.top;
+    const keep = (v: number, lo: number, hi: number): number => (hi < lo ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)));
+    const scale = arrowScale(this.camera.currentZoom);
+    const [mx, my] = [98 * scale + 6, 78 * scale + 26];
+    this.camera.glideBy(keep(p.x, mx, this.app.screen.width - mx) - p.x, keep(p.y, top + my, bottom - my) - p.y);
+    this.placeArrows();
+    this.needsRender = true;
+  }
+
+  private refreshArrows(): void {
+    const { arrowTile: tile } = this;
+    if (tile < 0) return;
+    this.arrows.show(
+      ARROWS.map((_, k) => {
+        const plan = this.arrowPlan(tile, k);
+        const { dx, dy } = this.arrowDir(k);
+        return {
+          ok: plan.ok,
+          forward: dx === this.heading.dx && dy === this.heading.dy,
+          price: plan.ok && plan.bridge ? formatMoney(plan.cost) : undefined,
+        };
+      }),
+    );
+    this.overlay.clear();
+    this.overlay.outline(this.world, [tile], HIGHLIGHT, 1.2);
+  }
+
+  private hideArrows(): void {
+    this.releaseArrow();
+    this.arrowTile = -1;
+    this.arrows.hide();
+  }
+
+  /** Where the arrow tile will be on the screen when the map has stopped sliding. */
+  private arrowPoint(): { x: number; y: number } {
+    const { width } = this.world.map;
+    const tx = this.arrowTile % width;
+    const { u, v } = this.renderer.view.toView(tx, (this.arrowTile - tx) / width);
+    const { px, py } = tileCenter(u, v, this.world.heightOf(this.arrowTile));
+    const { x, y } = this.camera.gliding;
+    return { x: this.camera.toScreenX(px) + x, y: this.camera.toScreenY(py) + y };
+  }
+
+  /** The arrows do not slide with the map, so they stay under the finger. */
+  private placeArrows(): void {
+    if (this.arrowTile < 0 || !this.arrows.visible) return;
+    const { x, y } = this.arrowPoint();
+    this.arrows.place(x, y, this.camera.currentZoom);
+    // Towns grow and money comes in: what can be built changes.
+    if (this.frameCount % 60 === 0 && !this.press) this.refreshArrows();
+  }
+
+  private pressArrow(arrow: number): void {
+    this.releaseArrow();
+    const press: ArrowPress = { arrow, timer: 0, steps: 0, built: 0, cost: 0 };
+    const hold = (): void => {
+      if (this.press === press && this.holdArrow(press)) press.timer = window.setTimeout(hold, HOLD_EVERY);
+    };
+    press.timer = window.setTimeout(hold, HOLD_AFTER);
+    this.press = press;
+    this.arrows.press(arrow);
+  }
+
+  private releaseArrow(): void {
+    if (!this.press) return;
+    window.clearTimeout(this.press.timer);
+    this.press = null;
+    this.arrows.press(-1);
+  }
+
+  /** One more step while an arrow is held. Returns false when it is time to stop. */
+  private holdArrow(press: ArrowPress): boolean {
+    const next = this.arrowPlan(this.arrowTile, press.arrow);
+    if (next.ok && next.bridge) {
+      // Never a bridge by accident: that takes a tap of its own.
+      const cost = formatMoney(next.cost);
+      this.toolbar.showHint(press.steps === 0 ? `Let go to build a bridge for ${cost}` : `Water ahead · tap the arrow for a bridge for ${cost}`);
+      return false;
+    }
+    const layer = this.toolbar.current === 'rail' ? this.world.rails : this.world.roads;
+    const joins = next.builds && layer[next.path[next.path.length - 1]!] !== 0;
+    return this.stepArrow(press) && !joins;
+  }
+
+  /** Builds one step in the direction of an arrow and moves the arrows to its end. */
+  private stepArrow(press: ArrowPress): boolean {
+    const tool = this.toolbar.current;
+    if (this.arrowTile < 0 || (tool !== 'road' && tool !== 'rail')) return false;
+    const step = this.arrowPlan(this.arrowTile, press.arrow);
+    press.steps++;
+    if (!step.ok) {
+      this.toolbar.showHint(step.reason ?? 'Cannot build here', 'error', true);
+      return false;
+    }
+    if (step.builds) {
+      const result = tool === 'road' ? this.world.buildRoad(step.path) : this.world.buildRail(step.path);
+      if (result.ok) {
+        // Everything built in one press is one undo.
+        if (press.built++ > 0) this.world.joinUndo();
+        else this.arrowTrail.push(this.arrowTile);
+        press.cost += result.cost;
+      }
+      this.report({ ...result, cost: result.ok ? press.cost : result.cost }, tool);
+      if (!result.ok) return false;
+    }
+    // The map slides the other way, so the arrow stays under the finger.
+    const from = this.arrowPoint();
+    this.arrowTile = step.path[step.path.length - 1]!;
+    this.heading = this.arrowDir(press.arrow);
+    const to = this.arrowPoint();
+    this.camera.glideBy(from.x - to.x, from.y - to.y);
+    this.refreshArrows();
+    this.needsRender = true;
+    return true;
   }
 
   /** The drag as a tidy line with diagonals where that can be built, else exactly as drawn. */
@@ -625,6 +883,12 @@ export class Game {
       this.toolbar.showHint('Undone', 'ok', true);
       this.panel.hide();
       if (this.routeEdit) this.showRouteEditor();
+      const back = this.arrowTrail.pop();
+      if (this.arrowTile >= 0) {
+        const tile = back ?? this.arrowTile;
+        this.heading = this.onwards(tile);
+        this.showArrows(tile);
+      }
     } else this.toolbar.showHint('Nothing to undo', 'info', true);
     this.toolbar.setUndoEnabled(this.world.canUndo);
     this.needsRender = true;

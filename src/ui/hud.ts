@@ -37,6 +37,7 @@ export function formatMoney(amount: number): string {
 }
 
 export class Hud {
+  private readonly root: HTMLElement;
   private readonly dateEl: HTMLElement;
   private readonly moneyEl: HTMLButtonElement;
   private readonly badge: HTMLElement;
@@ -49,7 +50,13 @@ export class Hud {
   private lastDate = '';
   private lastMoney = NaN;
 
+  /** Where the map begins below the top bar, in screen pixels. */
+  get bottom(): number {
+    return this.root.getBoundingClientRect().bottom;
+  }
+
   constructor(root: HTMLElement, handlers: HudHandlers) {
+    this.root = root;
     root.innerHTML = `
       <div class="bar">
         <div class="group">

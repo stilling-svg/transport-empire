@@ -43,6 +43,8 @@ export class Camera {
   private readonly target: Container;
   private readonly element: HTMLElement;
   private readonly onChange: () => void;
+  /** Screen pixels the map still has to slide. */
+  private glide: Pt = { x: 0, y: 0 };
   tool: PointerTool | null = null;
   onTap: ((x: number, y: number) => void) | null = null;
   /** Called with +1 (clockwise) or -1 when two fingers twist far enough. */
@@ -113,6 +115,31 @@ export class Camera {
     this.onChange();
   }
 
+  /** Lets the map slide by some screen pixels over the next moments. */
+  glideBy(dx: number, dy: number): void {
+    this.glide = { x: this.glide.x + dx, y: this.glide.y + dy };
+  }
+
+  /** How far the map still has to slide. */
+  get gliding(): Readonly<Pt> {
+    return this.glide;
+  }
+
+  stopGlide(): void {
+    this.glide = { x: 0, y: 0 };
+  }
+
+  /** Slides the map on; called every frame with the seconds since the last one. */
+  update(dt: number): void {
+    const { x, y } = this.glide;
+    if (x === 0 && y === 0) return;
+    const share = Math.hypot(x, y) < 0.5 ? 1 : 1 - Math.exp(-dt * 14);
+    const p = this.target.position;
+    this.target.position.set(p.x + x * share, p.y + y * share);
+    this.glide = { x: x - x * share, y: y - y * share };
+    this.onChange();
+  }
+
   /** The part of the world currently on screen, in world coordinates. */
   viewRect(): ViewRect {
     const z = this.zoom;
@@ -154,10 +181,12 @@ export class Camera {
         this.tool.down(p.x, p.y);
       } else {
         this.mode = 'pan';
+        this.stopGlide();
       }
     } else if (this.pointers.size === 2) {
       if (this.mode === 'tool') this.tool?.cancel();
       this.mode = 'pinch';
+      this.stopGlide();
       this.startPinch();
     }
   };
@@ -231,6 +260,7 @@ export class Camera {
 
   private onWheel = (e: WheelEvent): void => {
     e.preventDefault();
+    this.stopGlide();
     const { x, y } = this.local(e);
     this.zoomAt(x, y, Math.exp(-e.deltaY * 0.0015));
     this.onChange();

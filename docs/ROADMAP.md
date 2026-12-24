@@ -173,6 +173,7 @@ Indhold:
 - ✅ Lange broer over søer og hav, op til 10 felter (ønsket af ejeren).
 - ✅ Overdækket banegårdshal, når perroner ligger side om side (ønsket af ejeren).
 - ✅ Årstider, vejr med lille virkning og lette skyer (ønsket af ejeren).
+- ✅ Byggepile til vej og spor ved siden af at trække med fingeren (ønsket af ejeren).
 - Musik og lydeffekter, lavet i koden, med til/fra-knap.
 - Balancering ud fra spiltests og ydelsesoptimering.
 

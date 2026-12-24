@@ -1060,6 +1060,13 @@ export class World {
     }
   }
 
+  /** Makes the latest action part of the one before it, so one undo takes back both. */
+  joinUndo(): void {
+    if (this.undoStack.length < 2) return;
+    const last = this.undoStack.pop()!;
+    this.undoStack[this.undoStack.length - 1]!.cost += last.cost;
+  }
+
   private snapshot(cost: number): Snapshot {
     return {
       roads: this.roads.slice(),

@@ -20,11 +20,11 @@ const TOOLS: Array<{ id: Tool; label: string; icon: string; mode?: Mode }> = [
 
 const HINTS: Record<Tool, string> = {
   view: 'Drag to move · pinch to zoom · twist or ⟲ ⟳ to rotate · tap to inspect',
-  road: 'Drag along the tiles to build a road · two fingers to move',
+  road: 'Drag to build a road, or tap a tile for arrows · two fingers to move',
   busstop: 'Bus stop for passengers and mail · tap a straight road or the end of a road',
   truckstop: 'Loading bay for freight · tap a straight road or a road end near an industry or town',
   depot: 'Tap an empty tile next to a road to build a depot',
-  rail: 'Drag along the tiles to lay track · cross roads and town streets straight over',
+  rail: 'Drag to lay track, or tap a tile for arrows · cross roads straight over',
   station: 'Drag 2–6 tiles in a line (empty land or track) for a station · tap 1 tile next to a station to extend it',
   raildepot: 'Tap an empty tile at the end of a track to build a train depot',
   tunnel: 'Drag from the foot of a hill towards the other side · the exit is found for you',
@@ -70,6 +70,11 @@ export class Toolbar {
     });
     this.setMode('road');
     this.setTool('view');
+  }
+
+  /** Where the map ends above the hint, in screen pixels. */
+  get top(): number {
+    return this.hint.getBoundingClientRect().top;
   }
 
   get current(): Tool {

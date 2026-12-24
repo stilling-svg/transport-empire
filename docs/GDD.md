@@ -348,6 +348,15 @@ detaljerne.
   for at se info om et felt, et køretøj eller en by.
 - **Byggetilstande:** træk med fingeren for at bygge. En gennemsigtig
   forhåndsvisning viser prisen, før man slipper. Panorering sker med to fingre.
+- **Byggepile (vej og spor):** et tryk på et felt viser otte pile rundt om det. Et
+  tryk på en pil bygger ét felt i den retning (to felter for de fire skrå pile), og
+  pilene flytter med til den nye ende. Holdes pilen nede, bygges der videre, til
+  man slipper, noget er i vejen, eller linjen møder en vej eller et spor. Over
+  vand bygger ét tryk hele broen (prisen står ved pilen), men en pil, der holdes
+  nede, stopper før vandet. Overkørsler krydses i ét hug. Pile, der ikke kan
+  bruges, er grå, og et tryk på dem fortæller hvorfor. Alt fra ét tryk fortrydes
+  samlet. Regler og priser er de samme som ved træk, og pilene står også for
+  enden, når man har trukket en linje. Kortet glider, så pilene bliver under fingeren.
 - **Rotation:** kortet kan drejes 90° ad gangen, så det ses fra fire sider. Det sker
   med knapperne ⟲ ⟳ i top-baren, ved at dreje to fingre på skærmen eller med
   tasterne Q/E. Rotationen ændrer kun visningen, ikke selve spillet.
