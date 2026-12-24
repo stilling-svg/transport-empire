@@ -117,6 +117,7 @@ export function mergeStops(world: World, stops: readonly Stop[]): Stop {
     }
     world.stops.delete(s.id);
   }
+  for (const t of keep.tiles) world.dirty.add(t);
   Object.assign(keep, stopCatchment(world.map, keep));
   for (const v of world.vehicles) {
     if (ids.has(v.loadingAt)) v.loadingAt = keep.id;

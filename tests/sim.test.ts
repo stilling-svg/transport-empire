@@ -49,14 +49,14 @@ describe('road building', () => {
     expect(map.terrain[5 * 16 + 3]).toBe(Terrain.Grass);
   });
 
-  it('refuses open water, steep climbs, industries and houses', () => {
+  it('refuses to end in the water, steep climbs, industries and houses', () => {
     const map = flatMap();
     setWater(map, 4, 2, WaterKind.Lake);
     map.heights[4 * 16 + 4] = 3; // two steps up from height 1
     map.occupant[6 * 16 + 4] = Occupant.Industry;
     map.occupant[8 * 16 + 4] = Occupant.Town;
     const w = new World(map);
-    expect(w.planRoad(row(map, 2, 3, 5)).ok).toBe(false);
+    expect(w.planRoad(row(map, 2, 3, 4)).ok).toBe(false);
     expect(w.planRoad(row(map, 4, 3, 5)).ok).toBe(false);
     expect(w.planRoad(row(map, 6, 3, 5)).ok).toBe(false);
     expect(w.planRoad(row(map, 8, 3, 5)).ok).toBe(false);

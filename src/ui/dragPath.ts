@@ -52,6 +52,22 @@ export function tidyPaths(raw: readonly number[], width: number): number[][] {
   return paths;
 }
 
+/** The drag as one line along its longer side, ending level with the start or with the finger. */
+export function straightened(raw: readonly number[], width: number): number[][] {
+  if (raw.length < 3) return [];
+  const [a, b] = [raw[0]!, raw[raw.length - 1]!];
+  const [x0, y0] = [a % width, Math.floor(a / width)];
+  const [dx, dy] = [(b % width) - x0, Math.floor(b / width) - y0];
+  const alongX = Math.abs(dx) >= Math.abs(dy);
+  const [long, off] = alongX ? [dx, dy] : [dy, dx];
+  if (Math.abs(off) > Math.max(1, Math.abs(long) / 4)) return [];
+  const step = Math.sign(long) * (alongX ? 1 : width);
+  const side = Math.sign(off) * (alongX ? width : 1);
+  const line = Array.from({ length: Math.abs(long) + 1 }, (_, k) => a + k * step);
+  const last = line[line.length - 1]!;
+  return [[...line, ...Array.from({ length: Math.abs(off) }, (_, k) => last + (k + 1) * side)], line];
+}
+
 /** Where the drag really turns (Douglas–Peucker). */
 function bends(points: ReadonlyArray<readonly [number, number]>, from: number, to: number): number[] {
   const [ax, ay] = points[from]!;

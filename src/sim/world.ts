@@ -16,6 +16,7 @@ import { Finance } from './finance.ts';
 import { monthlySubsidies, type Subsidy } from './subsidies.ts';
 import { MIN_REPUTATION_FOR_STATIONS, monthlyTowns, newTownStats, treesFelled, type TownStats } from './towns.ts';
 import { checkGame, difficultyRules, type DifficultyRules, type GameEvent, type GameStatus } from './rules.ts';
+import { bridgeAt } from './bridges.ts';
 import { planRail, planStation, type StationPlan } from './rails.ts';
 import { buildTownRoads, isStraightRoad, planRoad, type RoadPlan } from './roads.ts';
 import {
@@ -59,6 +60,7 @@ export interface ActionResult {
 interface Snapshot {
   roads: Uint8Array;
   rails: Uint8Array;
+  level: Uint8Array;
   portal: Uint8Array;
   tunnelHeight: Uint8Array;
   roadOwner: Uint8Array;
@@ -87,6 +89,8 @@ export class World {
   readonly rails: Uint8Array;
   /** Direction bit leading underground at tunnel entrances, else 0. */
   readonly portal: Uint8Array;
+  /** Height of the way on each tile: the ground, or the deck of a bridge. */
+  readonly level: Uint8Array;
   /** How high the tunnel below a tile lies. */
   readonly tunnelHeight: Uint8Array;
   /** Id of the train that has reserved a track tile, or -1. */
@@ -145,6 +149,7 @@ export class World {
     this.size = n;
     this.roads = new Uint8Array(n * 2);
     this.portal = new Uint8Array(n);
+    this.level = map.heights.slice();
     this.tunnelHeight = new Uint8Array(n);
     this.roadOwner = new Uint8Array(n);
     this.rails = new Uint8Array(n * 2);
@@ -306,7 +311,7 @@ export class World {
   }
 
   heightOf(i: number): number {
-    return i >= this.size ? this.tunnelHeight[i - this.size]! : this.map.heights[i]!;
+    return i >= this.size ? this.tunnelHeight[i - this.size]! : this.level[i]!;
   }
 
   /** Direction bit from a tile to the next, also into and out of tunnels. */
@@ -319,7 +324,7 @@ export class World {
     let value = 0;
     for (let i = 0; i < this.size; i++) {
       if (this.roads[i + this.size] !== 0 || this.rails[i + this.size] !== 0) value += costs.tunnelPerTile;
-      const bridge = this.map.water[i] === WaterKind.River;
+      const bridge = this.map.water[i] !== WaterKind.None;
       if (this.roadOwner[i] === RoadOwner.Player && this.depotAt[i]! < 0) {
         value += bridge ? costs.bridgePerTile : costs.roadPerTile;
       }
@@ -375,6 +380,7 @@ export class World {
     for (const t of plan.tiles) {
       // Building a road clears trees and fields.
       if (this.map.water[t.index] === WaterKind.None) this.clearForBuilding(t.index);
+      else this.level[t.index] = t.level;
       this.dirty.add(t.index);
     }
     this.finance.spend('construction', plan.cost);
@@ -399,6 +405,7 @@ export class World {
       if (this.map.water[t.index] === WaterKind.None && this.roads[t.index] === 0) {
         this.clearForBuilding(t.index);
       }
+      if (t.bridge) this.level[t.index] = t.level;
       this.dirty.add(t.index);
     }
     this.finance.spend('construction', plan.cost);
@@ -494,10 +501,9 @@ export class World {
       stop = { id: this.nextStopId++, tile: tiles[0]!, tiles: [...tiles], kinds, name: this.stopName(tiles[0]!, kind, reach.industries), waiting: {}, ...reach };
       this.stops.set(stop.id, stop);
     }
-    for (const t of tiles) {
-      this.stopAt[t] = stop.id;
-      this.dirty.add(t);
-    }
+    for (const t of tiles) this.stopAt[t] = stop.id;
+    // The whole station: its other platforms may get a roof or a new place for the house.
+    for (const t of stop.tiles) this.dirty.add(t);
     return near.length > 0 ? `now part of ${stop.name}` : undefined;
   }
 
@@ -592,8 +598,21 @@ export class World {
       if (v.state === 'driving' && next !== undefined) busy.add(next);
     }
 
-    for (const i of new Set(tiles)) {
+    const inUse = (i: number): boolean => busy.has(i) || this.railReserved[i]! >= 0;
+    const wanted = new Set(tiles);
+    for (const i of wanted) {
       if (i < 0 || i >= this.size) continue;
+      // A bridge goes as a whole.
+      const span = bridgeAt(this, i);
+      if (span.some(inUse)) {
+        reason ??= 'A vehicle is on the bridge';
+        continue;
+      }
+      for (const t of span) {
+        wanted.add(t);
+        this.level[t] = this.map.heights[t]!;
+        this.dirty.add(t);
+      }
       const hasStuff = this.roads[i] !== 0 || this.rails[i] !== 0 || this.depotAt[i]! >= 0;
       if (hasStuff && (busy.has(i) || this.railReserved[i]! >= 0)) {
         reason ??= this.railReserved[i]! >= 0 ? 'A train is using this track' : 'A vehicle is in the way';
@@ -970,6 +989,7 @@ export class World {
     this.roads.set(s.roads);
     this.rails.set(s.rails);
     this.portal.set(s.portal);
+    this.level.set(s.level);
     this.tunnelHeight.set(s.tunnelHeight);
     this.roadOwner.set(s.roadOwner);
     this.map.terrain.set(s.terrain);
@@ -978,6 +998,7 @@ export class World {
     // Stops that still exist keep the cargo waiting there now.
     const current = new Map(this.stops);
     let split = false;
+    for (const st of [...current.values(), ...s.stops]) for (const t of st.tiles) this.dirty.add(t);
     this.stops.clear();
     for (const st of s.stops) {
       const now = current.get(st.id);
@@ -1031,6 +1052,7 @@ export class World {
       roads: this.roads.slice(),
       rails: this.rails.slice(),
       portal: this.portal.slice(),
+      level: this.level.slice(),
       tunnelHeight: this.tunnelHeight.slice(),
       roadOwner: this.roadOwner.slice(),
       terrain: this.map.terrain.slice(),
@@ -1066,6 +1088,7 @@ export class World {
       stop.tiles = stop.tiles.filter((_, j) => j !== k);
       stop.kinds = stop.kinds.filter((_, j) => j !== k);
       stop.tile = stop.tiles[0]!;
+      for (const t of stop.tiles) this.dirty.add(t);
       Object.assign(stop, stopCatchment(this.map, stop));
       return;
     }

@@ -268,10 +268,15 @@ export class MapRenderer {
       const i = tileAt(view, u, v);
       return i < 0 ? 0 : map.heights[i]!;
     };
+    /** Like the height, but a bridge counts from its deck. */
+    const level = (u: number, v: number): number => {
+      const i = tileAt(view, u, v);
+      return i < 0 ? 0 : world.level[i]!;
+    };
     const ground = (u: number, v: number): void => this.addGround(q, world, u, v, undefined, water);
     // A tile that stands higher than those behind it hides what is there.
     const hill = (u: number, v: number): void => {
-      if (height(u, v) > Math.min(height(u - 1, v), height(u, v - 1))) ground(u, v);
+      if (level(u, v) > Math.min(height(u - 1, v), height(u, v - 1))) ground(u, v);
     };
 
     // Back to front along the diagonals. The ground runs one diagonal ahead,
@@ -283,7 +288,7 @@ export class MapRenderer {
         const { px, py } = tileTop(u, v, height(u, v));
         minX = Math.min(minX, px - TILE_W / 2);
         maxX = Math.max(maxX, px + TILE_W / 2);
-        minY = Math.min(minY, py - 50);
+        minY = Math.min(minY, py - 50 - (level(u, v) - height(u, v)) * HEIGHT_STEP);
         maxY = Math.max(maxY, py + TILE_H + map.maxHeight * HEIGHT_STEP + 8);
         const o = tileObject(world, view, u, v);
         this.objects[v * view.viewWidth + u] = o;
@@ -296,6 +301,7 @@ export class MapRenderer {
         if (!o) return;
         const { px, py } = tileTop(u, v, height(u, v));
         q.add(frame(o.name)!, px, py - TILE_H * -o.back - o.lift * HEIGHT_STEP);
+        for (const name of o.over ?? []) q.add(frame(name)!, px, py);
         const i = tileAt(view, u, v);
         const industry = map.occupant[i] === Occupant.Industry ? map.occupantId[i]! : -1;
         chimneys.push(...chimneysOf(o, px, py - TILE_H * -o.back - o.lift * HEIGHT_STEP, u, v, industry));
@@ -327,6 +333,7 @@ export class MapRenderer {
     const view = this.mapView;
     const u0 = Math.floor(cu);
     const v0 = Math.floor(cv);
+    const roofs: Array<[string, number, number, number]> = [];
     for (let s = 0; s <= 10; s++) {
       for (let du = Math.max(0, (s - 3) >> 1); du <= Math.min(s, (s + 3) >> 1); du++) {
         const u = u0 + du;
@@ -334,9 +341,10 @@ export class MapRenderer {
         if (u >= view.viewWidth || v >= view.viewHeight) continue;
         const i = tileAt(view, u, v);
         const own = world.map.heights[i]!;
-        if (s > 0 && own >= h + 1.5) this.addGround(q, world, u, v, clip);
+        if (s > 0 && world.level[i]! >= h + 1.5) this.addGround(q, world, u, v, clip);
         const o = this.objects[v * view.viewWidth + u];
         if (!o || o.strip === 'flat') continue;
+        if (o.over && cu < u + 1 && cv < v + 1) for (const name of o.over) roofs.push([name, u, v, own]);
         // In front unless the vehicle is past the object's front edge on either side.
         const frontU = o.strip === 'v' ? u + 0.25 : u + 1;
         const frontV = o.strip === 'u' ? v + 0.25 : v + 1;
@@ -348,6 +356,10 @@ export class MapRenderer {
         const f: Frame = frame(o.name)!;
         const { px, py } = tileTop(u, v, own);
         q.add(f, px, py - TILE_H * -o.back - o.lift * HEIGHT_STEP, clip);
+      }
+      for (const [name, u, v, h0] of roofs.splice(0)) {
+        const { px, py } = tileTop(u, v, h0);
+        q.add(frame(name)!, px, py, clip);
       }
     }
   }

@@ -54,7 +54,7 @@ export class Overlay {
     const rest = v.path.slice(v.pathIndex).reverse();
     const start = rest.length - 1 - v.progress - 0.45;
     if (start <= 0) return;
-    const way = { layer: v.model === 'train' ? world.rails : world.roads, width: world.map.width, heights: world.map.heights, tunnelHeight: world.tunnelHeight };
+    const way = { layer: v.model === 'train' ? world.rails : world.roads, width: world.map.width, heights: world.level, tunnelHeight: world.tunnelHeight };
     for (let d = start; ; d -= 0.125) {
       const at = pointOnChain(rest, Math.max(0, d), way);
       const { u, v: w } = this.view.pointToView(at.x, at.y);
@@ -79,6 +79,6 @@ export class Overlay {
     const x = i % width;
     const y = (i - x) / width;
     const { u, v } = this.view.toView(x, y);
-    return tileTop(u, v, world.map.heights[i]!);
+    return tileTop(u, v, world.heightOf(i));
   }
 }

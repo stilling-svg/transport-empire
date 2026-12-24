@@ -147,9 +147,17 @@ export function catalog(): Entry[] {
   turned('road_depot', M.roadDepot());
   turned('train_depot', M.trainDepot());
   for (const kind of ['plain', 'canopy', 'house'] as const) turned(`platform.${kind}`, M.platform(kind));
+  // Roofs over stations with several platforms: the end that faces the viewer has a gable.
+  for (const r of [0, 3]) {
+    for (const [part, end] of [['mid', null], ['end', r === 0 ? 32 : 0]] as const) {
+      out.push({ name: `hall.${part}.${r}`, solids: place(M.hall(end, false), 0, 0, 0, r), soft: true });
+      out.push({ name: `hall_glass.${part}.${r}`, solids: place(M.hall(end, true), 0, 0, 0, r), soft: true, alpha: 0.45 });
+    }
+  }
   for (const r of [0, 3]) {
     for (const [way, kinds] of [['road', ROAD_BRIDGES], ['rail', RAIL_BRIDGES]] as const) {
       for (const kind of kinds) {
+        out.push({ name: `pier.${way}.${kind}.${r}`, solids: place(M.pier(kind, way === 'rail'), 0, 0, 0, r) });
         out.push({ name: `bridge.${way}.${kind}.${r}`, solids: place(M.bridge(kind, way === 'rail', false), 0, 0, 0, r) });
         out.push({ name: `bridge_front.${way}.${kind}.${r}`, solids: place(M.bridge(kind, way === 'rail', true), 0, 0, 0, r) });
       }

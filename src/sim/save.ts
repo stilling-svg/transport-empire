@@ -17,7 +17,7 @@ import type { Stop, StopKind } from './types.ts';
 import { World } from './world.ts';
 
 /** Bump when the save format changes in a way that needs a migration. */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 const GAME_ID = 'transport-empire';
 
 /** Short facts shown in the load list without reading the whole save. */
@@ -49,6 +49,8 @@ const MIGRATIONS: Record<number, (save: SaveFile) => SaveFile> = {
   2: (save) => save,
   // Version 4 adds tunnels: roads and rails got a second, empty half.
   3: (save) => save,
+  // Version 5 lets bridges stand above the water; loadGame fills in `level`.
+  4: (save) => save,
 };
 
 /** World fields that are not saved: derived from other state or only for this session. */
@@ -216,6 +218,7 @@ export function loadGame(input: SaveFile | string): World {
       if (ind.type === 'farm' && !world.industryStats[ind.id]?.closed) layFields(world.map, ind, built);
     }
   }
+  if (from < 5) world.level.set(world.map.heights);
   if (from < 3) {
     for (const stop of world.stops.values()) {
       const old = stop as Stop & { kind?: StopKind };

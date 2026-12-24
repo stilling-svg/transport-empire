@@ -153,7 +153,7 @@ Byer bygger nye huse og veje automatisk. De river aldrig spillerens anlæg ned.
 | --- | --- | --- |
 | Vej | $100 | Byernes egne veje må bruges gratis |
 | Jernbane | $200 | Lige stykker, sving og skrå stykker |
-| Bro (vej/bane) | $1.000 | Spænder over vand eller dale, maks. 10 felter |
+| Bro (vej/bane) | $1.000 pr. vandfelt | Over floder, søer og hav, højst 10 vandfelter |
 | Tunnel (vej/bane) | $2.000 | Lige, højst 20 felter med åbningerne |
 | Busstoppested / læsseplads | $800 | Opland 3 felter; på lige vej eller for enden af en vej |
 | Banegård | $1.500 pr. perronfelt | Opland 4 felter, 2–6 felter på lige spor; tager alle varer |
@@ -167,6 +167,12 @@ skrå linje. Prisen pr. felt er den samme som ellers, men linjen er kortere end 
 køre rundt om hjørnerne (0,71 felt pr. felt), så køretøjerne kommer hurtigere
 frem. Stop, perroner, broer og overkørsler skal ligge på lige stykker. Teknisk er
 en skrå linje en trappe af sving på det almindelige grid.
+
+**Broer:** en bro er lige og går fra land til land, højst 10 vandfelter. De to
+bredder skal være i samme højde eller have ét trins forskel, og broen ligger vandret
+i højde med den højeste. Høje broer står på piller. Broer kan ikke krydse hinanden
+eller have sving, stop og kryds. Fjernes ét felt, fjernes hele broen, og det kan man
+ikke, mens der er køretøjer på den. Broer over dale er ikke med endnu.
 
 **Tunneler:** vej eller spor kan gå lige igennem en bakke eller et bjerg. Man
 trækker fra bakkens fod mod den anden side, og tunnelen kommer selv ud, hvor
@@ -419,6 +425,10 @@ eller starte et rigtigt spil. Det tager omkring 5 minutter.
 - **Broer (kun udseende, samme pris):** vejbroer er af træ, sten, mursten eller
   stål, og togbroer er træbukke, stenbuer eller stålgitter. Stedet bestemmer:
   sten eller mursten ved byer, stål i bjerge, træ i skove og ellers tilfældigt.
+  Lange broer er af stål eller sten.
+- **Banegårdshal (kun udseende):** ligger to eller flere perroner side om side i
+  samme station, får de et buet tag af jern og glas med ur i gavlen. Togene kan ses
+  gennem glasset. En enkelt perron er stadig åben.
 - **Tunnelåbninger:** af sten til veje og af mursten til tog. Køretøjerne forsvinder
   ind i mørket og kommer til syne på den anden side.
 - **Læsning og losning:** vognene tømmes og fyldes én ad gangen, mens varer og

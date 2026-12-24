@@ -293,6 +293,48 @@ export function platform(kind: 'plain' | 'canopy' | 'house'): Solid[] {
   return out;
 }
 
+/**
+ * The iron and glass roof of a train hall over one tile of track along u. The
+ * side towards the viewer is glass, a see-through picture of its own (`panes`),
+ * so the trains can be seen. With `end` the open end at u = 32 (or 0) gets a
+ * gable with a clock.
+ */
+export function hall(end: 0 | 32 | null, panes: boolean): Solid[] {
+  const N = 8;
+  const at = (k: number): [number, number] => [16 - 16 * Math.cos((k / N) * Math.PI), 14 + 10 * Math.sin((k / N) * Math.PI)];
+  const out: Solid[] = [];
+  for (let k = 0; k < N; k++) {
+    const [[v0, z0], [v1, z1]] = [at(k), at(k + 1)];
+    const width = Math.hypot(v1 - v0, z1 - z0);
+    const mat: Material = (a, b) => {
+      const bar = mod(a, 8) < 1.1 || (k >= 4 && b > width - 0.9);
+      if (panes) return k < 4 || bar ? null : [C.GLASS, mod(a + b * 1.5 + k * 5, 16) < 3 ? 3.2 : 1.8];
+      if (k < 4) return [C.SLATE, mod(a, 4) < 1 ? -0.9 : 0];
+      if (bar) return [C.GREEN, -1.2];
+      return null;
+    };
+    out.push(face([[0, v0, z0], [32, v0, z0], [32, v1, z1], [0, v1, z1]], mat, [0, (v0 + v1) / 2 - 16, 8]));
+  }
+  if (panes && end === null) return out;
+  if (!panes) for (const u of [0.2, 15.5]) out.push(...box(u, 30.6, 0, u + 1.1, 31.7, 14, plain(C.GREEN, 1.2)));
+  if (!panes) out.push(...box(0, 30.8, 12.6, 32, 31.8, 14.2, plain(C.GREEN, 1.4)));
+  if (end !== null) {
+    const gableMat: Material = (a, b) => {
+      const [x, z] = [a - 16, b];
+      const r = Math.hypot(x / 16, z / 10);
+      if (r > 1) return null;
+      const spoke = mod(Math.atan2(z, x) * 5.1, 2) < 0.45;
+      if (panes) return r > 0.88 || b < 1.2 || spoke || Math.hypot(x, z - 4.6) < 3 ? null : [C.GLASS, 2.2];
+      if (Math.hypot(x, z - 4.6) < 3) return Math.hypot(x, z - 4.6) > 2.3 ? [C.IRON, 0] : [C.WHITE, 1.4];
+      if (r > 0.88 || b < 1.2) return [C.GREEN, 1.2];
+      return spoke ? [C.GREEN, 1.2] : null;
+    };
+    out.push(face([[end, 32, 14], [end, 0, 14], [end, 0, 24.1], [end, 32, 24.1]], gableMat, [end === 0 ? -1 : 1, 0, 0]));
+    if (!panes) for (const v of [0.4, 30.4]) out.push(...box(end === 0 ? 0 : 30.6, v, 0, end === 0 ? 1.4 : 32, v + 1.4, 14.4, plain(C.GREEN, 1)));
+  }
+  return out;
+}
+
 const wheels = (u0: number, u1: number, c: number, half: number, step: number, r = 1.7): Solid[] => {
   const out: Solid[] = [];
   for (let u = u0; u <= u1; u += step) for (const s of [-1, 1]) out.push(barrel(c + s * half - 0.7, c + s * half + 0.7, u, r, r, false, plain(C.IRON), (x, y) => [Math.hypot(x, y) < 0.8 ? C.STEEL : C.IRON, 0]));
@@ -505,6 +547,20 @@ export function bridge(kind: RoadBridge | RailBridge, rail: boolean, front: bool
     }
   }
   return out;
+}
+/** A piece of a bridge pier, one height step tall, below a deck along u. The top is at 0. */
+export function pier(kind: RoadBridge | RailBridge, rail: boolean): Solid[] {
+  const block = (m: Material): Solid[] => box(12, 9, -8, 20, 23, 0, m);
+  switch (kind) {
+    case 'stone':
+      return block(bricks(C.ROCK));
+    case 'brick':
+      return block(brickMat);
+    case 'steel':
+      return box(11, 9, -8, 21, 23, 0, { top: plain(C.STEEL), v: lattice(rail ? C.STEEL : C.GREEN, 8, 10, rail ? 0 : 1.3), u: lattice(rail ? C.STEEL : C.GREEN, 8, 7, rail ? 0 : 1.3) });
+    case 'wood':
+      return [6, 25].flatMap((u) => box(u - 1, 8, -8, u + 1, 24, 0, { top: plain(C.WOOD), v: plain(C.WOOD, 0.4), u: lattice(C.WOOD, 8, 8, 0.4) }));
+  }
 }
 /** A tunnel mouth facing +v, at the back of the tile: a stone (or for trains brick) arch in the hillside. */
 export function portal(rail: boolean): Solid[] {

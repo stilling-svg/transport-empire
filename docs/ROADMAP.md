@@ -170,6 +170,8 @@ Indhold:
 - ✅ Broer med forskelligt udseende efter stedet (ønsket af ejeren).
 - ✅ Stop og perroner side om side bliver til én større station (ønsket af ejeren).
 - ✅ Tunneler til vej og tog gennem bakker og bjerge (ønsket af ejeren).
+- ✅ Lange broer over søer og hav, op til 10 felter (ønsket af ejeren).
+- ✅ Overdækket banegårdshal, når perroner ligger side om side (ønsket af ejeren).
 - Musik og lydeffekter, lavet i koden, med til/fra-knap.
 - Balancering ud fra spiltests og ydelsesoptimering.
 

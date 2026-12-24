@@ -4,8 +4,10 @@
  */
 import { BOATS, CLUMPS, HOUSES, PERIOD, PROMENADES, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, type Kind, type RailBridge, type RoadBridge, type Soil } from '../art/kinds.ts';
 import { Occupant, Terrain, WaterKind, type IndustryType } from '../mapgen/types.ts';
+import { bridgeAt } from '../sim/bridges.ts';
 import { isDiagonal } from '../sim/diagonal.ts';
 import { kindAt, tilesOf } from '../sim/stations.ts';
+import type { Stop } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 import { harboursOf, shoreOf, type Shore } from './coast.ts';
 import { tileHash } from './iso.ts';
@@ -22,6 +24,8 @@ export interface TileObject {
   strip: '' | 'u' | 'v' | 'flat';
   /** Stands along the tile's near edge in front of vehicles on the tile, which run along u or v. */
   front?: 'u' | 'v';
+  /** A roof over the tile and what drives there. */
+  over?: readonly string[];
   /** Height steps from the tile's surface. */
   lift: number;
 }
@@ -141,16 +145,14 @@ function waterEdge(world: World, view: MapView, u: number, v: number, i: number,
 
 /**
  * What a bridge looks like: masonry near towns, steel in the hills, timber in
- * the woods and otherwise by chance. All tiles of one bridge look the same.
+ * the woods and otherwise by chance; long bridges are steel or stone. All tiles of one bridge look the same.
  */
 export function bridgeKind(world: World, i: number): RoadBridge | RailBridge {
   const { map } = world;
   const { width } = map;
   const rail = world.rails[i] !== 0;
-  const layer = rail ? world.rails : world.roads;
-  const step = layer[i]! & 10 ? 1 : width;
-  let first = i;
-  while (first - step >= 0 && map.water[first - step] !== WaterKind.None && layer[first - step] !== 0) first -= step;
+  const span = bridgeAt(world, i);
+  const first = span[0] ?? i;
   const x = first % width;
   const y = (first - x) / width;
   const roll = (tileHash(x, y) >>> 7) % 100;
@@ -164,7 +166,8 @@ export function bridgeKind(world: World, i: number): RoadBridge | RailBridge {
       top = Math.max(top, map.heights[j]!);
     }
   }
-  if (top >= 6) return 'steel';
+  if (top >= 6 || (span.length >= 4 && roll < 60)) return 'steel';
+  if (span.length >= 4) return 'stone';
   if (trees >= 8) return 'wood';
   if (rail) return RAIL_BRIDGES[roll % 3]!;
   return ROAD_BRIDGES[roll % 4]!;
@@ -200,10 +203,38 @@ export function groundPieces(world: World, view: MapView, u: number, v: number):
   }
   const road = view.maskToView(world.roads[i]!);
   const rail = view.maskToView(world.rails[i]!);
-  if (wet && (road || rail)) out.push([`bridge.${rail ? 'rail' : 'road'}.${bridgeKind(world, i)}.${(road || rail) & 10 ? 0 : 3}`, 0]);
-  if (road) out.push([`${map.occupant[i] === Occupant.Town ? 'street' : 'road'}.${isDiagonal(world.roads, map.width, i) ? 'd' : ''}${road}`, 0]);
-  if (rail) out.push([road ? `cross.${rail & 10 ? 10 : 5}` : `rail.${isDiagonal(world.rails, map.width, i) ? 'd' : ''}${rail}`, 0]);
+  // Decks of bridges stand on piers, a piece for every step down to the water.
+  const up = wet ? world.level[i]! - map.heights[i]! : 0;
+  if (wet && (road || rail)) {
+    const look = `${rail ? 'rail' : 'road'}.${bridgeKind(world, i)}.${(road || rail) & 10 ? 0 : 3}`;
+    for (let k = 0; k < up; k++) out.push([`pier.${look}`, 0.5 - k - 1]);
+    out.push([`bridge.${look}`, -up]);
+  }
+  if (road) out.push([`${map.occupant[i] === Occupant.Town ? 'street' : 'road'}.${isDiagonal(world.roads, map.width, i) ? 'd' : ''}${road}`, -up]);
+  if (rail) out.push([road ? `cross.${rail & 10 ? 10 : 5}` : `rail.${isDiagonal(world.rails, map.width, i) ? 'd' : ''}${rail}`, -up]);
   return out;
+}
+
+/**
+ * Platforms side by side in one station get a common hall. Returns the row of
+ * platform tiles that tile `i` is in and the platform tiles of the station
+ * running the same way, or null if the platform stands in the open.
+ */
+export function hallAt(world: World, stop: Stop, i: number): { row: number[]; beside: Set<number> } | null {
+  const { width } = world.map;
+  const axis = world.rails[i]! & 10 ? 10 : 5;
+  const same = new Set(tilesOf(stop, 'rail').filter((t) => (world.rails[t]! & axis) !== 0));
+  const [step, side] = axis === 10 ? [1, width] : [width, 1];
+  const next = (t: number, d: number): number => {
+    const n = t + d;
+    const wraps = Math.abs(d) === 1 && Math.floor(n / width) !== Math.floor(t / width);
+    return !wraps && same.has(n) ? n : -1;
+  };
+  let first = i;
+  for (let t = next(i, -step); t >= 0; t = next(t, -step)) first = t;
+  const row: number[] = [];
+  for (let t = first; t >= 0; t = next(t, step)) row.push(t);
+  return row.some((t) => next(t, side) >= 0 || next(t, -side) >= 0) ? { row, beside: same } : null;
 }
 
 /** What stands on a tile, or null. A 2x2 industry belongs to its front tile. */
@@ -230,6 +261,15 @@ export function tileObject(world: World, view: MapView, u: number, v: number): T
     }
     const stop = world.stops.get(world.stopAt[i]!);
     if (stop && kindAt(stop, i) === 'rail') {
+      const hall = hallAt(world, stop, i);
+      if (hall) {
+        // The platforms lie at the back of their tracks: the station house goes behind the last one.
+        const back = tileAt(view, alongU ? u : u - 1, alongU ? v - 1 : v);
+        const last = !hall.beside.has(back);
+        const near = tileAt(view, alongU ? u + 1 : u, alongU ? v : v + 1);
+        const house = last && hall.row.indexOf(i) === hall.row.length >> 1;
+        return { name: `platform.${house ? 'house' : 'plain'}.${turn}`, back: 0, strip, lift: 0, over: ['hall_glass', 'hall'].map((n) => `${n}.${hall.row.includes(near) ? 'mid' : 'end'}.${turn}`) };
+      }
       const platforms = tilesOf(stop, 'rail');
       const k = platforms.indexOf(i);
       const part = k === platforms.length >> 1 ? 'house' : k % 3 === 2 ? 'plain' : 'canopy';
@@ -237,7 +277,7 @@ export function tileObject(world: World, view: MapView, u: number, v: number): T
     }
     if (stop) return { name: `${kindAt(stop, i) === 'truck' ? 'loading_bay' : 'bus_stop'}.${turn}`, back: 0, strip, lift: 0 };
     if (map.water[i] !== WaterKind.None) {
-      return { name: `bridge_front.${rail ? 'rail' : 'road'}.${bridgeKind(world, i)}.${turn}`, back: 0, strip: '', lift: 0, front: alongU ? 'u' : 'v' };
+      return { name: `bridge_front.${rail ? 'rail' : 'road'}.${bridgeKind(world, i)}.${turn}`, back: 0, strip: '', lift: world.level[i]! - map.heights[i]!, front: alongU ? 'u' : 'v' };
     }
     if (road && rail) return { name: `crossing.${alongU ? 0 : 1}`, back: 0, strip: 'flat', lift: 0 };
     return null; // nothing else grows on a road or track

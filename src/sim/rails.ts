@@ -6,7 +6,8 @@ import costs from '../data/costs.json' with { type: 'json' };
 import vehicleData from '../data/vehicles.json' with { type: 'json' };
 import { Occupant, Terrain, WaterKind } from '../mapgen/types.ts';
 import { DIRS, dirBetween } from './constants.ts';
-import { TERRAIN_MULT, axisOf, straightAxis, type PlannedTile, type RoadPlan, type RoadState } from './roads.ts';
+import { planDecks } from './bridges.ts';
+import { TERRAIN_MULT, axisOf, pathLevel, straightAxis, type PlannedTile, type RoadPlan, type RoadState } from './roads.ts';
 import { portalProblem } from './tunnels.ts';
 
 export const MIN_STATION = vehicleData.trains.minStationLength;
@@ -21,11 +22,16 @@ export function planRail(state: RoadState, path: readonly number[]): RoadPlan {
   let ok = path.length >= 2;
   let reason: string | undefined = ok ? undefined : 'Drag across at least two tiles';
 
+  const decks = planDecks(state, 'rail', path);
+  const levelOf = pathLevel(state, decks);
+  /** Water without a possible bridge has its own explanation. */
+  const noBridge = (i: number): boolean => 'reason' in (decks.get(i) ?? {});
+
   for (let k = 0; k < path.length; k++) {
     const i = path[k]!;
     const prev = k > 0 ? path[k - 1]! : -1;
     const next = k < path.length - 1 ? path[k + 1]! : -1;
-    const tile: PlannedTile = { index: i, ok: true, cost: 0, bridge: false };
+    const tile: PlannedTile = { index: i, ok: true, cost: 0, bridge: false, level: levelOf(i) };
     const fail = (why: string): void => {
       tile.ok = false;
       tile.reason ??= why;
@@ -35,8 +41,6 @@ export function planRail(state: RoadState, path: readonly number[]): RoadPlan {
 
     if (i < 0 || i >= map.heights.length) fail('Outside the map');
     else {
-      const water = map.water[i]!;
-      if (water === WaterKind.Sea || water === WaterKind.Lake) fail('Cannot build on open water');
       if (map.occupant[i] === Occupant.Industry) fail('An industry is in the way');
       if (state.depotAt[i]! >= 0) fail('A depot is in the way');
       if (map.occupant[i] === Occupant.Town && state.roads[i] === 0) fail('Houses are in the way');
@@ -44,7 +48,11 @@ export function planRail(state: RoadState, path: readonly number[]): RoadPlan {
       const entrance = portalProblem(state, 'rail', i, [prev, next].filter((n) => n >= 0).map((n) => dirBetween(width, i, n)));
       if (entrance) fail(entrance);
 
-      if (state.roads[i] !== 0) {
+      const deck = decks.get(i);
+      if (deck) {
+        tile.bridge = true;
+        if ('reason' in deck) fail(deck.reason);
+      } else if (state.roads[i] !== 0) {
         // Level crossing: the track runs straight over the road tile. The road
         // may be a junction or a bend (town streets), but must cross the track,
         // not just run along it.
@@ -53,7 +61,6 @@ export function planRail(state: RoadState, path: readonly number[]): RoadPlan {
         if (!straight) fail('Track must run straight across a road');
         else if (across === 0) fail('Track cannot run along a road');
         else if (state.stopAt[i]! >= 0) fail('A road stop is in the way');
-        else if (water === WaterKind.River) fail('Track cannot cross a road bridge');
         else if (rails[i] !== 0 && straightAxis(rails[i]!) !== axis) fail('No junctions on level crossings');
       } else if (state.stopAt[i]! >= 0) {
         // Through a station, or starting at the end of one: only along its platform.
@@ -66,16 +73,10 @@ export function planRail(state: RoadState, path: readonly number[]): RoadPlan {
         }
       }
 
-      if (water === WaterKind.River) {
-        tile.bridge = true;
-        if (!straight) fail('Bridges must cross the river in a straight line');
-        else if (rails[i] !== 0 && straightAxis(rails[i]!) !== axis) fail('Bridges cannot have junctions');
-      }
-
       for (const n of [prev, next]) {
         if (n < 0) continue;
         if (dirBetween(width, i, n) === 0) fail('Path must be continuous');
-        else if (Math.abs(map.heights[i]! - map.heights[n]!) > costs.maxRoadClimb) fail('Too steep');
+        else if (!noBridge(i) && !noBridge(n) && Math.abs(levelOf(i) - levelOf(n)) > costs.maxRoadClimb) fail('Too steep');
       }
     }
 
@@ -87,7 +88,7 @@ export function planRail(state: RoadState, path: readonly number[]): RoadPlan {
         let c = costs.railPerTile * (TERRAIN_MULT[terrain] ?? 1);
         if (terrain === Terrain.Forest) c += costs.forestClearing;
         if (terrain === Terrain.Jungle) c += costs.jungleClearing;
-        const sloped = [prev, next].some((n) => n >= 0 && map.heights[n] !== map.heights[i]);
+        const sloped = [prev, next].some((n) => n >= 0 && levelOf(n) !== levelOf(i));
         if (sloped) c *= costs.slopeMultiplier;
         tile.cost = Math.round(c);
       }

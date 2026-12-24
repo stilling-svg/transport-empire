@@ -4,6 +4,7 @@
 import costs from '../data/costs.json' with { type: 'json' };
 import { Occupant, Terrain, WaterKind, type GameMap } from '../mapgen/types.ts';
 import { DIRS, RoadOwner, dirBetween } from './constants.ts';
+import { planDecks, type Deck } from './bridges.ts';
 import { portalProblem } from './tunnels.ts';
 
 /** Minimal view of the world the road rules need. */
@@ -16,6 +17,8 @@ export interface RoadState {
   stopAt: Int32Array;
   /** At a tunnel entrance: the direction bit leading underground, else 0. */
   portal: Uint8Array;
+  /** Height of the way on each tile: the ground, or the deck of a bridge. */
+  level: Uint8Array;
 }
 
 export interface PlannedTile {
@@ -26,6 +29,8 @@ export interface PlannedTile {
   /** Cost of this tile (0 if it already has road). */
   cost: number;
   bridge: boolean;
+  /** Height of the ground, or of the bridge deck. */
+  level: number;
 }
 
 export interface RoadPlan {
@@ -47,6 +52,14 @@ export const TERRAIN_MULT: Record<number, number> = {
   [Terrain.Jungle]: costs.terrainMultiplier.jungle,
 };
 
+/** Height of the way on a path: planned bridges at their deck. */
+export function pathLevel(state: RoadState, decks: ReadonlyMap<number, Deck>): (i: number) => number {
+  return (i) => {
+    const deck = decks.get(i);
+    return deck && 'level' in deck ? deck.level : (state.map.heights[i] ?? 0);
+  };
+}
+
 /** Checks a path of 4-adjacent tiles and works out what building a road on it costs. */
 export function planRoad(state: RoadState, path: readonly number[]): RoadPlan {
   const { map, roads } = state;
@@ -56,11 +69,16 @@ export function planRoad(state: RoadState, path: readonly number[]): RoadPlan {
   let ok = path.length >= 2;
   let reason: string | undefined = ok ? undefined : 'Drag across at least two tiles';
 
+  const decks = planDecks(state, 'road', path);
+  const levelOf = pathLevel(state, decks);
+  /** Water without a possible bridge has its own explanation. */
+  const noBridge = (i: number): boolean => 'reason' in (decks.get(i) ?? {});
+
   for (let k = 0; k < path.length; k++) {
     const i = path[k]!;
     const prev = k > 0 ? path[k - 1]! : -1;
     const next = k < path.length - 1 ? path[k + 1]! : -1;
-    const tile: PlannedTile = { index: i, ok: true, cost: 0, bridge: false };
+    const tile: PlannedTile = { index: i, ok: true, cost: 0, bridge: false, level: levelOf(i) };
     const fail = (why: string): void => {
       tile.ok = false;
       tile.reason ??= why;
@@ -69,7 +87,6 @@ export function planRoad(state: RoadState, path: readonly number[]): RoadPlan {
     if (i < 0 || i >= map.heights.length) fail('Outside the map');
     else {
       const water = map.water[i]!;
-      if (water === WaterKind.Sea || water === WaterKind.Lake) fail('Cannot build on open water');
       if (map.occupant[i] === Occupant.Industry) fail('An industry is in the way');
       if (state.depotAt[i]! >= 0) fail('A depot is in the way');
       if (map.occupant[i] === Occupant.Town && roads[i] === 0) fail('Houses are in the way');
@@ -77,14 +94,10 @@ export function planRoad(state: RoadState, path: readonly number[]): RoadPlan {
       const entrance = portalProblem(state, 'road', i, [prev, next].filter((n) => n >= 0).map((n) => dirBetween(width, i, n)));
       if (entrance) fail(entrance);
 
-      if (water === WaterKind.River) {
+      const deck = decks.get(i);
+      if (deck) {
         tile.bridge = true;
-        const straight =
-          prev >= 0 && next >= 0 && dirBetween(width, prev, i) === dirBetween(width, i, next);
-        if (!straight) fail('Bridges must cross the river in a straight line');
-        else if (roads[i] !== 0 && roads[i] !== (dirBetween(width, prev, i) | dirBetween(width, i, next))) {
-          fail('Bridges cannot have junctions');
-        }
+        if ('reason' in deck) fail(deck.reason);
       }
 
       if (state.rails[i] !== 0) {
@@ -100,7 +113,7 @@ export function planRoad(state: RoadState, path: readonly number[]): RoadPlan {
       for (const n of [prev, next]) {
         if (n < 0) continue;
         if (dirBetween(width, i, n) === 0) fail('Path must be continuous');
-        else if (Math.abs(map.heights[i]! - map.heights[n]!) > costs.maxRoadClimb) fail('Too steep');
+        else if (!noBridge(i) && !noBridge(n) && Math.abs(levelOf(i) - levelOf(n)) > costs.maxRoadClimb) fail('Too steep');
       }
     }
 
@@ -111,7 +124,7 @@ export function planRoad(state: RoadState, path: readonly number[]): RoadPlan {
         let c = costs.roadPerTile * (TERRAIN_MULT[terrain] ?? 1);
         if (terrain === Terrain.Forest) c += costs.forestClearing;
         if (terrain === Terrain.Jungle) c += costs.jungleClearing;
-        const sloped = [prev, next].some((n) => n >= 0 && map.heights[n] !== map.heights[i]);
+        const sloped = [prev, next].some((n) => n >= 0 && levelOf(n) !== levelOf(i));
         if (sloped) c *= costs.slopeMultiplier;
         tile.cost = Math.round(c);
       }

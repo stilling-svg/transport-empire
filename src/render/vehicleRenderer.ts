@@ -60,9 +60,9 @@ export class VehicleRenderer {
   update(world: World, map: MapRenderer, view: ViewRect, extras: readonly Sprite[] = [], animate = false): boolean {
     const mapView = map.view;
     const { width, heights } = world.map;
-    const { tunnelHeight } = world;
-    const track = { layer: world.rails, width, heights, tunnelHeight };
-    const road = { layer: world.roads, width, heights, tunnelHeight };
+    const { level, tunnelHeight } = world;
+    const track = { layer: world.rails, width, heights: level, tunnelHeight };
+    const road = { layer: world.roads, width, heights: level, tunnelHeight };
     const cars: Sprite[] = [];
     this.obstacles.length = 0;
     this.funnels.length = 0;

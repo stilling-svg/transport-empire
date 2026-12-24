@@ -34,7 +34,7 @@ import { LOCOS, LOCO_IDS, MAX_WAGONS, WAGONS, trainCapacity, trainLength, trainP
 import type { ActionResult } from './sim/world.ts';
 import { World } from './sim/world.ts';
 import { Life } from './render/life.ts';
-import { extendPath, tidyPaths } from './ui/dragPath.ts';
+import { extendPath, straightened, tidyPaths } from './ui/dragPath.ts';
 import { Hud, formatDate, formatMoney } from './ui/hud.ts';
 import { Panel } from './ui/panel.ts';
 import { writeSettings } from './ui/settingsUrl.ts';
@@ -454,7 +454,7 @@ export class Game {
 
   private pick(sx: number, sy: number): number {
     const w = this.camera.toWorld(sx, sy);
-    return pickTile(this.world.map, this.renderer.view, w.x, w.y);
+    return pickTile({ ...this.world.map, heights: this.world.level }, this.renderer.view, w.x, w.y);
   }
 
   private pointerTool(): PointerTool {
@@ -516,7 +516,10 @@ export class Game {
 
   /** The drag as a tidy line with diagonals where that can be built, else exactly as drawn. */
   private lineToBuild(tool: 'road' | 'rail'): number[] {
-    const lines = tidyPaths(this.dragPath, this.world.map.width);
+    const { width, water } = this.world.map;
+    const lines = tidyPaths(this.dragPath, width);
+    // Bridges are straight, so over water a finger that strays a little still gives a straight line.
+    if (this.dragPath.some((i) => water[i] !== WaterKind.None)) lines.push(...straightened(this.dragPath, width));
     return lines.find((p) => (tool === 'road' ? this.world.planRoad(p) : this.world.planRail(p)).ok) ?? this.dragPath;
   }
 
@@ -697,8 +700,8 @@ export class Game {
     const hasRail = world.rails[tile] !== 0;
     if (world.portal[tile] !== 0) lines.push(`${hasRail ? 'Railway' : 'Road'} tunnel · ${world.tunnelAt(tile).length} tiles`);
     else if (world.roads[tile] !== 0) {
-      lines.push(hasRail ? 'Level crossing' : water === WaterKind.River ? 'Road bridge' : 'Road');
-    } else if (hasRail) lines.push(water === WaterKind.River ? 'Railway bridge' : 'Railway track');
+      lines.push(hasRail ? 'Level crossing' : water !== WaterKind.None ? 'Road bridge' : 'Road');
+    } else if (hasRail) lines.push(water !== WaterKind.None ? 'Railway bridge' : 'Railway track');
     if (world.roads[tile + world.size] !== 0) lines.push('A road tunnel runs below');
     else if (world.rails[tile + world.size] !== 0) lines.push('A railway tunnel runs below');
     this.showPanel({
