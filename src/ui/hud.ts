@@ -12,6 +12,8 @@ export interface HudHandlers {
   onSpeed: (speed: number) => void;
   /** +1 turns the map clockwise, -1 anticlockwise. */
   onRotate: (dir: 1 | -1) => void;
+  /** Tapping the date shows the season and the weather. */
+  onDate: () => void;
   /** Tapping the money opens the finances. */
   onMoney: () => void;
   /** Tapping the news button or a headline opens the news archive. */
@@ -53,7 +55,7 @@ export class Hud {
         <div class="group">
           <button type="button" class="newsbtn menubtn" id="menubtn" aria-label="Menu">☰</button>
           <span class="title">Transport Empire</span>
-          <span class="date" id="date"></span>
+          <button type="button" class="date" id="date" aria-label="Date and weather"></button>
           <button type="button" class="money" id="money" aria-label="Finances"></button>
           <button type="button" class="goal" id="goal" aria-label="Goal"></button>
         </div>
@@ -74,6 +76,7 @@ export class Hud {
     iconize(root);
     root.querySelector('#menubtn')!.addEventListener('click', handlers.onMenu);
     this.dateEl = root.querySelector('#date')!;
+    this.dateEl.addEventListener('click', handlers.onDate);
     this.moneyEl = root.querySelector('#money')!;
     this.moneyEl.addEventListener('click', handlers.onMoney);
     this.badge = root.querySelector('#badge')!;
@@ -122,11 +125,11 @@ export class Hud {
   }
 
   /** Cheap to call every frame: only touches the DOM when the text changes. */
-  setStatus(day: number, money: number): void {
-    const date = formatDate(day);
+  setStatus(day: number, money: number, weather: string): void {
+    const date = `${weather} ${formatDate(day)}`;
     if (date !== this.lastDate) {
       this.lastDate = date;
-      this.dateEl.textContent = date;
+      this.dateEl.replaceChildren(rich(date));
     }
     if (money !== this.lastMoney) {
       this.lastMoney = money;

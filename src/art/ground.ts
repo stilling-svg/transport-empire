@@ -30,14 +30,14 @@ function terrain(kind: Kind, u: number, v: number, time = 0): Texel {
   switch (kind) {
     case 'grass': {
       if (hash(gu, gv, 8) > 0.9965) return [hash(gu, gv, 9) > 0.5 ? C.GOLD : C.WHITE, 0.6];
-      return [C.GRASS, -1.6 + patch * 1.7 + (fine > 0.93 ? 0.9 : fine < 0.08 ? -0.9 : 0)];
+      return [C.MEADOW, -1.6 + patch * 1.7 + (fine > 0.93 ? 0.9 : fine < 0.08 ? -0.9 : 0)];
     }
     case 'jungle':
       return [C.GRASS, -2.7 + patch * 1.6 + (fine > 0.9 ? 0.9 : fine < 0.12 ? -0.9 : 0)];
     case 'rough':
-      return [hash(gu >> 1, gv >> 1, 5) > 0.55 ? C.HEATH : C.GRASS, -1.5 + patch * 1.6 + (fine > 0.92 ? 0.8 : fine < 0.12 ? -0.9 : 0)];
+      return [hash(gu >> 1, gv >> 1, 5) > 0.55 ? C.HEATHER : C.MEADOW, -1.5 + patch * 1.6 + (fine > 0.92 ? 0.8 : fine < 0.12 ? -0.9 : 0)];
     case 'field':
-      return [C.WHEAT, -0.7 + (mod(v, 4) < 1.6 ? -1.1 : 0.2) + (fine > 0.8 ? 0.7 : 0) + patch * 0.5];
+      return [C.CROP, -0.7 + (mod(v, 4) < 1.6 ? -1.1 : 0.2) + (fine > 0.8 ? 0.7 : 0) + patch * 0.5];
     case 'rock':
       return [C.ROCK, -1.4 + patch * 2.2 + (fine > 0.85 ? 0.9 : fine < 0.15 ? -1 : 0)];
     case 'snow':
@@ -48,7 +48,7 @@ function terrain(kind: Kind, u: number, v: number, time = 0): Texel {
     }
     case 'water': {
       const wave = Math.sin(((u + v) / size) * Math.PI * 2 * tiles + Math.sin(((u - v) / size) * Math.PI * 4) * 2.2 + patch * 5 - time * Math.PI * 2);
-      return [C.WATER, -1.75 + patch * 0.45 + (wave > 0.95 && hash(gu >> 2, gv >> 2, 4) > 0.62 ? 2 : 0)];
+      return [C.OPEN_WATER, -1.75 + patch * 0.45 + (wave > 0.95 && hash(gu >> 2, gv >> 2, 4) > 0.62 ? 2 : 0)];
     }
     case 'paving':
       return [C.PAVING, -1.3 + (mod(u, 5.34) < 0.8 || mod(v, 5.34) < 0.8 ? -0.6 : 0) + (fine > 0.9 ? 0.4 : 0)];
@@ -119,7 +119,7 @@ export const rail = (bits: number, crossing: boolean, diagonal = false): Materia
   return null;
 };
 
-const SOIL: Record<Soil, Ramp> = { earth: C.EARTH, stone: C.ROCK, sand: C.SAND, sea: C.WATER, quay: C.PAVING, piles: C.WOOD };
+const SOIL: Record<Soil, Ramp> = { earth: C.EARTH, stone: C.ROCK, sand: C.SAND, sea: C.OPEN_WATER, quay: C.PAVING, piles: C.WOOD };
 /** Side of a step in the terrain; row 0 is the grassy top step, the others vary the texture. */
 export const cliff = (soil: Soil, row: number): Material => (a, b) =>
   soil === 'quay'
@@ -127,9 +127,9 @@ export const cliff = (soil: Soil, row: number): Material => (a, b) =>
     : soil === 'piles'
     ? pileWall(a, row === 0 ? b : 0)
     : soil === 'sea'
-    ? [C.WATER, -1]
+    ? [C.OPEN_WATER, -1]
     : soil === 'earth' && row === 0
-      ? [hash(Math.floor(a / 3), Math.floor(b / 2), 6) > 0.86 ? C.EARTH : C.GRASS, -0.6 + (hash(Math.floor(a), Math.floor(b), 7) - 0.5) * 1.2]
+      ? [hash(Math.floor(a / 3), Math.floor(b / 2), 6) > 0.86 ? C.EARTH : C.MEADOW, -0.6 + (hash(Math.floor(a), Math.floor(b), 7) - 0.5) * 1.2]
       : soil === 'stone'
         ? [C.ROCK, (hash(Math.floor(a / 2 + Math.sin(b / 3 + row * 5) * 1.5), Math.floor(b / 6) + row * 3, 6) - 0.45) * 2.4]
         : [SOIL[soil], (hash(Math.floor(a / 3), Math.floor(b / 2) + row * 4, 6) - 0.5) * 1.8];

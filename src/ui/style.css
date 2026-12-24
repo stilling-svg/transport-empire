@@ -224,6 +224,7 @@ select {
 .money,
 .goal,
 .money:active:not(:disabled),
+.date:active:not(:disabled),
 .goal:active:not(:disabled) {
   display: inline-flex;
   align-items: center;

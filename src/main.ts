@@ -7,7 +7,8 @@ import { Application } from 'pixi.js';
 import { Game } from './game.ts';
 import { randomSeedString } from './mapgen/rng.ts';
 import { completeSettings } from './mapgen/types.ts';
-import { loadAtlas } from './render/atlas.ts';
+import { SeasonPainter } from './render/seasons.ts';
+import { loadAtlas, useAtlas } from './render/atlas.ts';
 import { BACKGROUND } from './render/palette.ts';
 import { setUpIcons } from './ui/icons.ts';
 import { readSettings } from './ui/settingsUrl.ts';
@@ -31,9 +32,14 @@ async function start(): Promise<void> {
   });
   host.appendChild(app.canvas);
 
-  await loadAtlas();
+  const atlas = await loadAtlas();
+  // Older browsers without WebGL 2 keep the summer colours.
+  const webgl2 = 'gl' in app.renderer && app.renderer.gl instanceof WebGL2RenderingContext;
+  const seasons = webgl2 ? new SeasonPainter(app.renderer, atlas) : null;
+  if (seasons) useAtlas(seasons.texture);
   const game = new Game(
     app,
+    seasons,
     document.getElementById('hud')!,
     document.getElementById('toolbar')!,
     document.getElementById('panel')!,

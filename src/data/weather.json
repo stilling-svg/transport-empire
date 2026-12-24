@@ -1,0 +1,11 @@
+{
+  "spellEveryDays": 30,
+  "spellDays": [8, 18],
+  "wetChance": { "winter": 0.55, "spring": 0.45, "summer": 0.3, "autumn": 0.6 },
+  "stormChance": { "winter": 0, "spring": 0.1, "summer": 0.5, "autumn": 0.25 },
+  "desertWetFactor": 0.15,
+  "warmShare": 40,
+  "calmDays": 365,
+  "roadSpeed": { "snow": 0.8, "storm": 0.9 },
+  "farmByMonth": [0.5, 0.5, 0.75, 0.75, 0.75, 1, 1, 1.75, 1.75, 1.75, 1, 0.5]
+}

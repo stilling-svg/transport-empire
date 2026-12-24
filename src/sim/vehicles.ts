@@ -255,7 +255,7 @@ export function updateVehicle(world: World, v: Vehicle, occ: Occupancy): void {
       }
       // A diagonal tile is shorter, so the vehicle gets through it sooner.
       const length = tileLength(world.roads, world.map.width, v.progress < 0.5 ? v.tile : next);
-      let step = tilesPerDay(v.model as RoadModelId) / TICKS_PER_DAY / length;
+      let step = (tilesPerDay(v.model as RoadModelId) * world.roadSpeed) / TICKS_PER_DAY / length;
       step = Math.min(step, roomAhead(world, occ, v));
       // Stop in front of a level crossing while a train is coming.
       // (one that is already past the gate drives on; the train waits for it).

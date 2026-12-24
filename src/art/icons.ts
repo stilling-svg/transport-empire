@@ -135,6 +135,11 @@ export const ICONS: Record<string, Draw> = {
   pencil: (p) => { for (let k = 0; k < 8; k++) p.box(4 + k, 9 - k, 3, 3, k > 6 ? 'r' : k > 5 ? 's' : 'y'); p.box(3, 11, 2, 2, 'n').dot(2, 13, 'k').dot(3, 12, 'k'); },
   wave: (p) => { for (let x = 1; x < 15; x++) { const y = Math.round(5 + Math.sin(x * 0.9) * 1.6); p.box(x, y, 1, 14 - y, 'b').box(x, y, 1, 2, 't').box(x, y + 5, 1, 1, 't'); } },
   grass: (p) => { for (const [x, y, t] of [[3, 14, 1], [5, 14, 4], [7, 14, 7], [9, 14, 9], [11, 14, 12], [12, 14, 14]] as const) p.line(x, y, t, 4 + (x % 3) * 2, 'l').line(x + 1, y, t + 1, 5 + (x % 3) * 2, 'L'); },
+  sun: (p) => p.box(7, 1, 2, 14, 'y').box(1, 7, 14, 2, 'y').line(3, 3, 12, 12, 'y').line(12, 3, 3, 12, 'y').disc(7.5, 7.5, 4, 'o').disc(7.3, 7.3, 3, 'y'),
+  cloud: (p) => p.disc(11, 5, 3.4, 'y').disc(5, 9, 3.2, 's').disc(9, 8, 3.8, 'w').box(3, 9, 11, 4, 's').box(4, 9, 9, 3, 'w'),
+  rain: (p) => p.disc(5, 5, 3.2, 's').disc(9, 4.5, 3.6, 's').box(2, 5, 12, 4, 's').box(4, 5, 8, 2, 'w').line(4, 10, 3, 13, 'b').line(8, 10, 7, 13, 'b').line(12, 10, 11, 13, 'b'),
+  storm: (p) => p.disc(5, 5, 3.2, 'g').disc(9, 4.5, 3.6, 'g').box(2, 5, 12, 4, 'g').box(4, 4, 7, 2, 's').rows(6, 8, '..yy', '.yy.', 'yyyy', '..yy', '.yy.', '.y..'),
+  snow: (p) => p.box(7, 1, 2, 14, 't').box(1, 7, 14, 2, 't').line(3, 3, 12, 12, 't').line(12, 3, 3, 12, 't').box(6, 6, 4, 4, 'w').box(7, 2, 2, 2, 'w').box(7, 12, 2, 2, 'w').box(2, 7, 2, 2, 'w').box(12, 7, 2, 2, 'w'),
   dice: (p) => p.box(2, 2, 12, 12, 'w').box(12, 3, 2, 11, 'c').box(3, 12, 11, 2, 'c').box(4, 4, 2, 2, 'r').box(9, 4, 2, 2, 'r').box(4, 9, 2, 2, 'r').box(9, 9, 2, 2, 'r').box(7, 7, 1, 1, 'r'),
 };
 

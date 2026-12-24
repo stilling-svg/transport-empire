@@ -41,12 +41,17 @@ export function frame(name: string, optional = false): Frame | undefined {
 }
 
 let texture: Texture | null = null;
-export async function loadAtlas(): Promise<void> {
+export async function loadAtlas(): Promise<Texture> {
   texture = await Assets.load<Texture>({
     src: url,
     // Crisp pixels up close, smooth when zoomed out.
     data: { autoGenerateMipmaps: true, magFilter: 'nearest', minFilter: 'linear', mipmapFilter: 'linear' },
   });
+  return texture;
+}
+/** Uses another picture with the same layout, such as the atlas in the colours of the season. */
+export function useAtlas(other: Texture): void {
+  texture = other;
 }
 export function atlasTexture(): Texture {
   if (!texture) throw new Error('The atlas is not loaded yet');

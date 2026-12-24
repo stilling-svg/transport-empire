@@ -27,6 +27,9 @@ import { MIN_REPUTATION_FOR_STATIONS, growthRate } from './sim/towns.ts';
 import { industryInfo, stopAccepts, stopSupplies } from './sim/economy.ts';
 import { LEDGER_KEYS, LEDGER_LABELS, ledgerTotal, type Ledger } from './sim/finance.ts';
 import { DEPOT_CAPACITY, SERVICE_INTERVAL_DAYS, industryName, vehicleAgeYears } from './sim/events.ts';
+import { Sky } from './render/sky.ts';
+import type { SeasonPainter } from './render/seasons.ts';
+import { farmFactor, seasonOf, weatherAt, type Season, type WeatherKind } from './sim/weather.ts';
 import { hasKind, tilesOf } from './sim/stations.ts';
 import type { LocoId, Order, Stop, StopKind, Vehicle } from './sim/types.ts';
 import { MODELS, stopKindFor, type RoadModelId } from './sim/vehicles.ts';
@@ -55,6 +58,9 @@ const WATER_NAMES: Record<number, string> = {
   [WaterKind.Lake]: 'Lake',
   [WaterKind.River]: 'River',
 };
+const WEATHER_ICONS: Record<WeatherKind, string> = { clear: '☀', cloudy: '⛅', rain: '🌧', storm: '⛈', snow: '❄' };
+const WEATHER_NAMES: Record<WeatherKind, string> = { clear: 'Clear', cloudy: 'Cloudy', rain: 'Rain', storm: 'Thunderstorm', snow: 'Snowfall' };
+const SEASON_NAMES: Record<Season, string> = { winter: 'Winter', spring: 'Spring', summer: 'Summer', autumn: 'Autumn' };
 const PART_NAMES: Record<StopKind, string> = { rail: 'platform tile', bus: 'bus stop', truck: 'loading bay' };
 const STOP_KIND_NAMES = { bus: 'bus stops', truck: 'loading bays', rail: 'train stations' } as const;
 const ALL_CARGO: CargoId[] = ['passengers', 'mail', 'coal', 'grain', 'wood', 'food', 'planks'];
@@ -115,13 +121,21 @@ export class Game {
   private unreadNews = 0;
   private frameCount = 0;
   private readonly life = new Life();
+  private readonly sky = new Sky();
+  private readonly seasons: SeasonPainter | null;
   private readonly app: Application;
   /** Which of the four sides the map is viewed from. */
   rotation: Rotation = 0;
 
-  constructor(app: Application, hud: HTMLElement, toolbar: HTMLElement, panel: HTMLElement) {
+  constructor(app: Application, seasons: SeasonPainter | null, hud: HTMLElement, toolbar: HTMLElement, panel: HTMLElement) {
     this.app = app;
-    app.stage.addChild(this.renderer.root);
+    this.seasons = seasons;
+    app.stage.addChild(this.renderer.root, this.sky.screen);
+    this.renderer.addBelowLabels(this.sky.clouds);
+    app.canvas.addEventListener('webglcontextrestored', () => {
+      this.seasons?.forget();
+      this.needsRender = true;
+    });
     this.renderer.overlayLayer.addChild(this.vehicles.layer, this.life.layer, this.overlay.gfx);
 
     this.camera = new Camera(this.renderer.root, app.canvas, () => (this.needsRender = true));
@@ -138,6 +152,7 @@ export class Game {
       onMenu: () => this.showMenu(),
       onSpeed: (s) => this.setSpeed(s),
       onRotate: (dir) => this.rotate(dir),
+      onDate: () => this.showWeather(),
       onMoney: () => this.showFinances(),
       onNews: () => this.showNews(),
       onGoal: () => this.showGoal(),
@@ -370,7 +385,13 @@ export class Game {
       this.life.drawSmoke(this.renderer, view, zoom, lifeTime, this.vehicles.funnels);
       // Smoke alone does not need every frame.
       if (this.life.enabled && this.speed > 0 && this.frameCount % 4 === 0) this.needsRender = true;
-      this.hud.setStatus(this.world.day, this.world.money);
+      if (this.seasons?.update(this.world)) this.needsRender = true;
+      const { x, y } = this.renderer.root.position;
+      const building = this.toolbar.current !== 'view' || this.routeEdit !== null;
+      const skyTime = this.speed > 0 ? Math.min(dt / 1000, 0.1) : 0;
+      const sky = this.sky.update(this.world, view, zoom, { width: this.app.screen.width, height: this.app.screen.height, x, y }, skyTime, building);
+      if (sky && (this.speed > 0 || building)) this.needsRender = true;
+      this.hud.setStatus(this.world.day, this.world.money, WEATHER_ICONS[weatherAt(this.world.map, this.world.day).kind]);
       this.hud.setGoal(this.goalBadge());
       if (this.tutorialActive && this.frameCount % 15 === 0) this.checkTutorial();
       if (this.autosave) {
@@ -414,6 +435,7 @@ export class Game {
     this.rotation = (((this.rotation + dir) % 4) + 4) % 4 as Rotation;
     this.renderer.setWorld(this.world, this.rotation);
     this.life.turned();
+    this.sky.clear();
     this.overlay.view = this.renderer.view;
     this.overlay.clear();
     this.dragPath = [];
@@ -786,6 +808,8 @@ export class Game {
         lines.push(`Last month: ${amount(c, stats.producedLastMonth)} made, ${pct} % transported`);
       }
       const st = this.world.industryStats[id]!;
+      const share = Math.round(farmFactor(this.world.day) * 100);
+      if (ind.type === 'farm' && share !== 100) lines.push(share > 100 ? `🌾 Harvest time: ${share} % of the usual grain` : `🌾 Quiet season: ${share} % of the usual grain`);
       if (st.closingIn > 0) lines.push(`⚠ Closes in ${st.closingIn} months unless you start serving it`);
       if (st.strikeMonths > 0) lines.push(st.strikeWarned ? '⚠ Workers threaten to strike next month' : '⚠ On strike');
       if (st.boostMonths > 0) lines.push(`Double production for ${st.boostMonths} more months`);
@@ -985,6 +1009,7 @@ export class Game {
               ? [`🔧 Gets ${v.pendingWagons} wagons at its next depot visit`]
               : []),
             `${cargoName(v.cargo)} · ${amount(v.cargo, v.load)} of ${amount(v.cargo, v.capacity)} · ${vehicleStatus(this.world, v)}`,
+            ...(v.model !== 'train' && this.world.roadSpeed < 1 ? [`${WEATHER_ICONS[weatherAt(this.world.map, this.world.day).kind]} The weather slows it by ${Math.round((1 - this.world.roadSpeed) * 100)} %`] : []),
             `Reliability ${Math.round(v.reliability * 100)} % · ${v.breakdowns} breakdowns · service in ${nextService} days · ${Math.floor(vehicleAgeYears(this.world, v))} years old`,
             `Profit this year ${signed(v.profitThisYear)} · last year ${signed(v.profitLastYear)}`,
             route.length ? `Route: ${route.join('  ')}` : 'No route yet',
@@ -1231,6 +1256,44 @@ export class Game {
     });
   }
 
+  private toggleWeather(): void {
+    this.sky.enabled = !this.sky.enabled;
+    this.needsRender = true;
+  }
+
+  /** Season, weather and what they do, opened from the date. */
+  private showWeather(): void {
+    const render = (): void => {
+      const { map, day } = this.world;
+      const { kind } = weatherAt(map, day);
+      const slow = Math.round((1 - this.world.roadSpeed) * 100);
+      const farms = Math.round(farmFactor(day) * 100);
+      const calm = day < 365;
+      this.showPanel(
+        {
+          title: `${SEASON_NAMES[seasonOf(day)]} · ${formatDate(day)}`,
+          lines: [
+            `${WEATHER_ICONS[kind]} ${WEATHER_NAMES[kind]}`,
+            slow > 0 ? `Buses and lorries drive ${slow} % slower. Trains keep their speed.` : 'All vehicles drive at full speed.',
+            `🌾 Farms make ${farms} % of their usual grain this month.`,
+            calm ? 'The first year is calm: weather and winter only hurt from 1931.' : 'Snowfall slows road traffic by 20 %, storms by 10 %. Harvest is from August to October.',
+          ],
+          actions: [
+            {
+              label: this.sky.enabled ? 'Hide rain, snow and clouds' : 'Show rain, snow and clouds',
+              onClick: () => {
+                this.toggleWeather();
+                render();
+              },
+            },
+          ],
+        },
+        render,
+      );
+    };
+    render();
+  }
+
   /** Centres the camera on a tile. */
   private jumpTo(at: number): void {
     const { map } = this.world;
@@ -1269,6 +1332,13 @@ export class Game {
           onClick: () => {
             this.life.enabled = !this.life.enabled;
             this.needsRender = true;
+            this.showMenu();
+          },
+        },
+        {
+          label: `🌧 Weather: ${this.sky.enabled ? 'on' : 'off'}`,
+          onClick: () => {
+            this.toggleWeather();
             this.showMenu();
           },
         },

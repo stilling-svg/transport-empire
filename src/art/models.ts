@@ -78,7 +78,7 @@ function walls(wall: Material, u: number, v: number, height: number, o: Partial<
 }
 
 const WALLS: Ramp[] = [C.CREAM, C.BRICK, C.WHITE, C.BLUEWALL, C.CREAM];
-const ROOFS: Ramp[] = [C.TILES, C.SLATE, C.TILES, C.SLATE, C.COPPER];
+const ROOFS: Ramp[] = [C.ROOF_TILES, C.ROOF_SLATE, C.ROOF_TILES, C.ROOF_SLATE, C.ROOF_COPPER];
 
 /** A small house with a gable roof, chimney, garden hedge and path. */
 export function cottage(s: number): Solid[] {
@@ -94,11 +94,11 @@ export function cottage(s: number): Solid[] {
     ...(alongU ? box(21, 10, 14, 24, 13, 27, bricks(C.BRICK)) : box(10, 9, 14, 13, 12, 27, bricks(C.BRICK))),
     ...hedge(1, 28.5, 12, 31),
     ...hedge(19, 28.5, 31, 31),
-    ellipsoid(28.5, 26, 3, 2.6, 3.4, foliage(s % 2 ? C.LEAF : C.AUTUMN, s)),
+    ellipsoid(28.5, 26, 3, 2.6, 3.4, foliage(s % 2 ? C.FOLIAGE : C.BLOSSOM, s)),
   ];
 }
 
-const hedge = (u0: number, v0: number, u1: number, v1: number): Solid[] => box(u0, v0, 0, u1, v1, 3.6, speckle(C.PINE, 3, 0.6));
+const hedge = (u0: number, v0: number, u1: number, v1: number): Solid[] => box(u0, v0, 0, u1, v1, 3.6, speckle(C.FIR, 3, 0.6));
 
 /** Terraced town house, 2–4 storeys, sometimes with a shop and awning. */
 export function townhouse(s: number, floors: number): Solid[] {
@@ -120,9 +120,9 @@ export function townhouse(s: number, floors: number): Solid[] {
     ...box(2.5, 3.5, h - 1, 29.5, 28.5, h + 1.2, plain(C.CREAM, 0.5)),
   ];
   if (s % 3 === 0) {
-    out.push(...box(4.5, 5.5, h + 1, 27.5, 26.5, h + 2, seams(C.SLATE, 5)));
+    out.push(...box(4.5, 5.5, h + 1, 27.5, 26.5, h + 2, seams(C.ROOF_SLATE, 5)));
     out.push(...box(8, 9, h + 2, 14, 15, h + 7, bricks(C.BRICK)));
-    out.push(column(21, 13, h + 2, h + 9, 3, 3, planks(C.WOOD)), column(21, 13, h + 9, h + 12, 3.6, 0, plain(C.SLATE)));
+    out.push(column(21, 13, h + 2, h + 9, 3, 3, planks(C.WOOD)), column(21, 13, h + 9, h + 12, 3.6, 0, plain(C.ROOF_SLATE)));
   } else {
     out.push(...gable(3, 4, 29, 28, h + 1, 9, true, roofing(roof, s), skin, 1));
     out.push(...box(6, 7, h + 2, 10, 10, h + 15, bricks(C.BRICK)), ...box(22, 7, h + 2, 25, 10, h + 14, bricks(C.BRICK)));
@@ -140,10 +140,10 @@ export function church(): Solid[] {
   const tall: Openings = { len: 22, height: 15, w: 2.4, gap: 4, h: 8, sill: 4, storey: 20, lit: 0.5, trim: C.CREAM };
   return [
     ...box(9, 8, 0, 31, 24, 15, { top: stone, v: windows(stone, tall), u: windows(stone, { ...tall, len: 16, w: 4 }) }),
-    ...gable(9, 8, 31, 24, 15, 11, true, roofing(C.SLATE, 4), stone, 1.5),
+    ...gable(9, 8, 31, 24, 15, 11, true, roofing(C.ROOF_SLATE, 4), stone, 1.5),
     ...box(1, 10, 0, 12, 22, 32, { top: stone, v: windows(stone, { len: 11, height: 32, w: 3, h: 6, sill: 22, storey: 40, door: 5.5 }), u: stone }),
     ...box(0.3, 9.3, 31, 12.7, 22.7, 33.5, plain(C.ROCK, 1)),
-    ...pyramid(1, 10, 12, 22, 33.5, 26, roofing(C.COPPER, 2)),
+    ...pyramid(1, 10, 12, 22, 33.5, 26, roofing(C.ROOF_COPPER, 2)),
     ...box(6, 15.5, 58, 7, 16.5, 64, plain(C.GOLD, 1)),
   ];
 }
@@ -172,7 +172,7 @@ export function crag(s: number, size: number, snow: number): Solid[] {
 const foliage = (r: Ramp, s: number): Material => (a, b) => [r, (hash(Math.floor(a * 0.9), Math.floor(b * 0.9), s) - 0.5) * 2.2];
 
 export function pine(u: number, v: number, size: number, s: number): Solid[] {
-  const m = foliage(C.PINE, s);
+  const m = foliage(C.FIR, s);
   return [
     column(u, v, 0, 4 * size, 1.1, 1, plain(C.WOOD)),
     column(u, v, 3 * size, 12 * size, 5.2 * size, 1.8 * size, m),
@@ -181,7 +181,7 @@ export function pine(u: number, v: number, size: number, s: number): Solid[] {
   ];
 }
 export function tree(u: number, v: number, size: number, s: number): Solid[] {
-  const r = s % 7 === 0 ? C.AUTUMN : C.LEAF;
+  const r = s % 7 === 0 ? C.BLOSSOM : C.FOLIAGE;
   const m = foliage(r, s);
   return [
     column(u, v, 0, 8 * size, 1.3, 1, plain(C.WOOD)),
@@ -211,7 +211,7 @@ export function coalMine(): Solid[] {
   // Engine house with boiler chimney.
   const brick = bricks(C.BRICK);
   out.push(...box(35, 6, 0, 60, 26, 17, walls(brick, 25, 20, 17, { w: 4, h: 8, storey: 20, sill: 5, gap: 4, lit: 0.6, trim: C.CREAM })));
-  out.push(...gable(35, 6, 60, 26, 17, 9, true, roofing(C.SLATE), brick, 1.5));
+  out.push(...gable(35, 6, 60, 26, 17, 9, true, roofing(C.ROOF_SLATE), brick, 1.5));
   out.push(column(55, 9, 10, 52, 3.6, 2.6, bandedBrick), column(55, 9, 52, 54, 3.4, 3.4, plain(C.IRON), plain(C.COAL)));
   // Loading shed on stilts over the yard.
   for (const u of [38, 54]) for (const v of [36, 46]) out.push(...box(u, v, 0, u + 2, v + 2, 12, beam));
@@ -229,9 +229,9 @@ export function powerStation(): Solid[] {
   const brick = bricks(C.BRICK);
   const hall: Openings = { len: 50, height: 28, w: 4, gap: 3.5, h: 17, sill: 6, storey: 40, lit: 0.45, trim: C.CREAM };
   const out: Solid[] = [
-    ...box(6, 8, 0, 56, 32, 28, { top: seams(C.SLATE, 5), v: windows(brick, hall), u: windows(brick, { ...hall, len: 24, seed: 3 }) }),
+    ...box(6, 8, 0, 56, 32, 28, { top: seams(C.ROOF_SLATE, 5), v: windows(brick, hall), u: windows(brick, { ...hall, len: 24, seed: 3 }) }),
     ...box(5, 7, 27, 57, 33, 30, plain(C.CREAM, 0.3)),
-    ...box(8, 10, 30, 54, 30, 31, seams(C.SLATE, 5)),
+    ...box(8, 10, 30, 54, 30, 31, seams(C.ROOF_SLATE, 5)),
     ...box(12, 15, 31, 48, 25, 36, { top: seams(C.STEEL, 4), v: windows(plain(C.STEEL), { len: 36, height: 7, w: 3, gap: 2, h: 3, sill: 1, lit: 0.8 }), u: plain(C.STEEL) }),
   ];
   for (const u of [17, 41]) out.push(column(u, 12, 30, 84, 5, 3.4, bandedTall), column(u, 12, 84, 86.5, 4.2, 4.2, plain(C.ROCK, 1), plain(C.COAL)));
@@ -258,11 +258,11 @@ export function farm(): Solid[] {
   };
   return [
     ...box(4, 6, 0, 36, 28, 15, { top: red, v: red, u: front }),
-    ...gable(4, 6, 36, 28, 15, 13, true, seams(C.SLATE, 4), red, 2),
+    ...gable(4, 6, 36, 28, 15, 13, true, seams(C.ROOF_SLATE, 4), red, 2),
     column(45, 14, 0, 32, 6, 6, (a, b) => [C.STEEL, mod(b, 5) < 1 ? -1.2 : mod(a, 7) < 1 ? -0.6 : 0]),
-    ellipsoid(45, 14, 32, 6, 6, plain(C.COPPER)),
+    ellipsoid(45, 14, 32, 6, 6, plain(C.ROOF_COPPER)),
     ...box(40, 38, 0, 58, 52, 11, walls(speckle(C.CREAM, 1), 18, 14, 11, { door: 5, sill: 3 })),
-    ...gable(40, 38, 58, 52, 11, 9, true, roofing(C.TILES), speckle(C.CREAM, 1), 2),
+    ...gable(40, 38, 58, 52, 11, 9, true, roofing(C.ROOF_TILES), speckle(C.CREAM, 1), 2),
     ...box(53, 42, 14, 56, 45, 25, brickMat),
     ...[[10, 40], [17, 42], [11, 48], [20, 50]].map(([u, v]) => barrel(u!, u! + 6, v!, 3, 3, true, plain(C.WHEAT), (x, y) => [C.WHEAT, mod(Math.hypot(x, y), 1.6) < 0.8 ? -1 : 0.5])),
     ...tree(56, 58, 1, 14),
@@ -285,8 +285,8 @@ export function platform(kind: 'plain' | 'canopy' | 'house'): Solid[] {
     out.push(...box(9, 1, 3.4, 14, 2.4, 6, planks(C.WOOD)));
   } else if (kind === 'house') {
     out.push(...box(4, 0.2, 3.4, 28, 5.2, 17, walls(brickMat, 24, 5, 13.6, { door: 12, w: 3, h: 6, sill: 3.6, storey: 20, lit: 0.7, trim: C.CREAM, doorRamp: C.GREEN })));
-    out.push(...gable(4, 0.2, 28, 5.2, 17, 5, true, roofing(C.SLATE), brickMat, 1));
-    out.push(...box(13.4, 0.4, 19, 18.6, 5, 29, { top: plain(C.CREAM), v: (a, b) => (Math.hypot(a - 2.6, b - 6) < 1.8 ? [C.WHITE, 1] : [C.CREAM, 0]), u: plain(C.CREAM) }), ...pyramid(13, 0, 19, 5.4, 29, 7, plain(C.COPPER)));
+    out.push(...gable(4, 0.2, 28, 5.2, 17, 5, true, roofing(C.ROOF_SLATE), brickMat, 1));
+    out.push(...box(13.4, 0.4, 19, 18.6, 5, 29, { top: plain(C.CREAM), v: (a, b) => (Math.hypot(a - 2.6, b - 6) < 1.8 ? [C.WHITE, 1] : [C.CREAM, 0]), u: plain(C.CREAM) }), ...pyramid(13, 0, 19, 5.4, 29, 7, plain(C.ROOF_COPPER)));
   } else {
     out.push(...box(6, 1, 3.4, 11, 2.4, 6, planks(C.WOOD)), column(24, 2, 3.4, 13, 0.6, 0.5, plain(C.IRON, 1)), ellipsoid(24, 2, 14, 1.4, 1.6, plain(C.GLOW, 1)));
   }
@@ -309,7 +309,7 @@ export function hall(end: 0 | 32 | null, panes: boolean): Solid[] {
     const mat: Material = (a, b) => {
       const bar = mod(a, 8) < 1.1 || (k >= 4 && b > width - 0.9);
       if (panes) return k < 4 || bar ? null : [C.GLASS, mod(a + b * 1.5 + k * 5, 16) < 3 ? 3.2 : 1.8];
-      if (k < 4) return [C.SLATE, mod(a, 4) < 1 ? -0.9 : 0];
+      if (k < 4) return [C.ROOF_SLATE, mod(a, 4) < 1 ? -0.9 : 0];
       if (bar) return [C.GREEN, -1.2];
       return null;
     };
@@ -380,7 +380,7 @@ export function lumberCamp(): Solid[] {
   const cabin = planks(C.WOOD);
   return [
     ...box(6, 8, 0, 28, 24, 11, walls(cabin, 22, 16, 11, { door: 6, sill: 3, trim: C.CREAM, doorRamp: C.GREEN })),
-    ...gable(6, 8, 28, 24, 11, 9, true, roofing(C.PINE, 2), cabin, 2.5),
+    ...gable(6, 8, 28, 24, 11, 9, true, roofing(C.FIR, 2), cabin, 2.5),
     ...box(22, 11, 12, 25, 14, 25, bricks(C.ROCK)),
     ...logPile(6, 40, 20, 4),
     ...logPile(34, 46, 22, 3),
@@ -414,11 +414,11 @@ export function sawmill(): Solid[] {
 export function foodFactory(): Solid[] {
   const wall = bricks(C.CREAM);
   const o: Openings = { len: 40, height: 18, w: 4, gap: 3, h: 9, sill: 5, storey: 30, lit: 0.5 };
-  const out: Solid[] = [...box(4, 24, 0, 44, 56, 18, { top: seams(C.SLATE, 4), v: windows(wall, { ...o, door: 20, doorRamp: C.COMPANY }), u: windows(wall, { ...o, len: 32, seed: 4 }) })];
+  const out: Solid[] = [...box(4, 24, 0, 44, 56, 18, { top: seams(C.ROOF_SLATE, 4), v: windows(wall, { ...o, door: 20, doorRamp: C.COMPANY }), u: windows(wall, { ...o, len: 32, seed: 4 }) })];
   // Saw-tooth roof lights.
   for (const v of [24, 35, 46]) {
     out.push(
-      face([[4, v + 10, 18], [44, v + 10, 18], [44, v, 26], [4, v, 26]], seams(C.TILES, 4), [0, 1, 1]),
+      face([[4, v + 10, 18], [44, v + 10, 18], [44, v, 26], [4, v, 26]], seams(C.ROOF_TILES, 4), [0, 1, 1]),
       face([[4, v, 18], [44, v, 18], [44, v, 26], [4, v, 26]], plain(C.GLASS), [0, -1, 0]),
       face([[44, v, 18], [44, v + 10, 18], [44, v, 26]], wall, [1, 0, 0]),
       face([[4, v, 18], [4, v + 10, 18], [4, v, 26]], wall, [-1, 0, 0]),
@@ -467,8 +467,8 @@ const gate2 = (wall: Material, ramp: Ramp, half: number, tall: number): Material
 export function roadDepot(): Solid[] {
   const wall = bricks(C.BLUEWALL);
   return [
-    ...box(3, 4, 0, 29, 28, 14, { top: plain(C.SLATE), v: gate2(wall, C.COMPANY, 8, 12), u: windows(wall, { len: 24, height: 14, w: 4, gap: 3, h: 6, sill: 4, storey: 20, lit: 0.4 }) }),
-    ...gable(3, 4, 29, 28, 14, 7, false, seams(C.SLATE, 4), wall, 1.5),
+    ...box(3, 4, 0, 29, 28, 14, { top: plain(C.ROOF_SLATE), v: gate2(wall, C.COMPANY, 8, 12), u: windows(wall, { len: 24, height: 14, w: 4, gap: 3, h: 6, sill: 4, storey: 20, lit: 0.4 }) }),
+    ...gable(3, 4, 29, 28, 14, 7, false, seams(C.ROOF_SLATE, 4), wall, 1.5),
     ...box(12, 28, 14.5, 20, 28.6, 18, plain(C.GOLD, 0.6)),
     ...box(24, 7, 16, 27, 10, 25, brickMat),
   ];
@@ -476,9 +476,9 @@ export function roadDepot(): Solid[] {
 /** Engine shed for trains; the door faces +v. */
 export function trainDepot(): Solid[] {
   return [
-    ...box(3, 1, 0, 29, 30, 17, { top: plain(C.SLATE), v: gate2(brickMat, C.GREEN, 6.6, 15.5), u: windows(brickMat, { len: 29, height: 17, w: 4, gap: 3, h: 8, sill: 5, storey: 20, lit: 0.4, trim: C.CREAM }) }),
-    ...gable(3, 1, 29, 30, 17, 8, false, seams(C.SLATE, 4), brickMat, 1.5),
-    ...box(14, 5, 21, 18, 26, 29, { top: seams(C.SLATE, 3), v: plain(C.WOOD, -0.5), u: (a) => [C.WOOD, mod(a, 3) < 1 ? -1.6 : -0.3] }),
+    ...box(3, 1, 0, 29, 30, 17, { top: plain(C.ROOF_SLATE), v: gate2(brickMat, C.GREEN, 6.6, 15.5), u: windows(brickMat, { len: 29, height: 17, w: 4, gap: 3, h: 8, sill: 5, storey: 20, lit: 0.4, trim: C.CREAM }) }),
+    ...gable(3, 1, 29, 30, 17, 8, false, seams(C.ROOF_SLATE, 4), brickMat, 1.5),
+    ...box(14, 5, 21, 18, 26, 29, { top: seams(C.ROOF_SLATE, 3), v: plain(C.WOOD, -0.5), u: (a) => [C.WOOD, mod(a, 3) < 1 ? -1.6 : -0.3] }),
   ];
 }
 /** A see-through steel lattice, `h` high. */
@@ -683,7 +683,7 @@ export const boulder = (u: number, v: number, r: number, s: number): Solid[] => 
   ellipsoid(u, v, 0, r, r * 0.85, (a, b) => [C.ROCK, (hash(Math.floor(a / 1.5), Math.floor(b / 1.5), s) - 0.5) * 1.6]),
   ellipsoid(u + r * 0.8, v + r * 0.6, 0, r * 0.6, r * 0.5, plain(C.ROCK, 0.3)),
 ];
-export const bush = (u: number, v: number, r: number, s: number): Solid[] => [ellipsoid(u, v, r * 0.5, r, r * 0.8, foliage(s % 4 ? C.LEAF : C.AUTUMN, s))];
+export const bush = (u: number, v: number, r: number, s: number): Solid[] => [ellipsoid(u, v, r * 0.5, r, r * 0.8, foliage(s % 4 ? C.FOLIAGE : C.BLOSSOM, s))];
 
 // ---------------------------------------------------------------------------
 // More vehicles (driving along +u, centred on 16, 16)

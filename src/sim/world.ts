@@ -37,6 +37,7 @@ import {
   wagonTypeFor,
 } from './trains.ts';
 import { MAX_STATION_TILES, fitting, hasKind, joinable, mergeStops, priceOf, stopCatchment, tilesOf, touching } from './stations.ts';
+import { roadSpeedFactor } from './weather.ts';
 import { above, planTunnel, tunnelAt, type TunnelKind, type TunnelPlan } from './tunnels.ts';
 import type { Depot, IndustryStats, LocoId, Modifiers, ModelId, NewsItem, NewsKind, Order, Stop, Vehicle } from './types.ts';
 import {
@@ -191,6 +192,18 @@ export class World {
       else updateVehicle(this, v, occ);
     }
   }
+
+  /** Share of their speed that road vehicles reach in the weather. */
+  get roadSpeed(): number {
+    const day = Math.floor(this.day);
+    if (day !== this.speedDay) {
+      this.speedDay = day;
+      this.speedNow = roadSpeedFactor(this.map, day);
+    }
+    return this.speedNow;
+  }
+  private speedDay = -1;
+  private speedNow = 1;
 
   private daily(): void {
     produceDaily(this);

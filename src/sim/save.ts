@@ -54,7 +54,7 @@ const MIGRATIONS: Record<number, (save: SaveFile) => SaveFile> = {
 };
 
 /** World fields that are not saved: derived from other state or only for this session. */
-const SKIP = new Set(['map', 'rules', 'dirty', 'undoStack', 'labelsDirty', 'festivalMultiplier']);
+const SKIP = new Set(['map', 'rules', 'dirty', 'undoStack', 'labelsDirty', 'speedDay', 'speedNow', 'festivalMultiplier']);
 
 // ---------------------------------------------------------------------------
 // Encoding of values that JSON cannot hold directly

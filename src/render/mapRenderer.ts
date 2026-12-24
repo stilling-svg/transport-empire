@@ -124,6 +124,11 @@ export class MapRenderer {
     return this.mapView;
   }
 
+  /** Puts something above the map but below the names. */
+  addBelowLabels(layer: Container): void {
+    this.root.addChildAt(layer, this.root.getChildIndex(this.labelLayer));
+  }
+
   /** Smoking chimneys on the visible part of the map. */
   *chimneys(): Generator<Chimney> {
     for (const c of this.chunks) if (c.gfx.visible) yield* c.chimneys;

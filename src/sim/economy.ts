@@ -11,6 +11,7 @@ import { Occupant, type GameMap, type IndustryType } from '../mapgen/types.ts';
 import { TOWN_ACCEPTS, deliveryPayment, type CargoId } from './cargo.ts';
 import { TICKS_PER_DAY } from './constants.ts';
 import { callTile, handles } from './stations.ts';
+import { farmFactor } from './weather.ts';
 import { subsidyMultiplier } from './subsidies.ts';
 import { recordTownCargo } from './towns.ts';
 import type { IndustryStats, Stop, Vehicle } from './types.ts';
@@ -168,7 +169,7 @@ export function produceDaily(world: World): void {
       made = stats.stock;
       stats.stock = 0;
     } else {
-      const boost = stats.boostMonths > 0 ? stats.boost : 1;
+      const boost = (stats.boostMonths > 0 ? stats.boost : 1) * (ind.type === 'farm' ? farmFactor(world.day) : 1);
       stats.carry += (stats.production * boost) / DAYS_PER_MONTH;
       made = Math.floor(stats.carry);
       stats.carry -= made;

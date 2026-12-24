@@ -29,7 +29,7 @@ function reach(edges: number, corners: number, a: number, b: number): number {
 const wobble = (a: number, b: number): number => Math.sin((a / 16) * Math.PI) * 1.6 + Math.sin((b / 16) * Math.PI + 1) * 1.6 + Math.sin(((a + b) / 8) * Math.PI) * 0.8;
 const grain = (a: number, b: number, s: number): number => hash(Math.floor(a / 2), Math.floor(b / 2), s);
 
-const sand = (a: number, b: number, l = 0): Texel => [C.SAND, -0.35 + l + (grain(a, b, 21) > 0.92 ? -0.9 : grain(a, b, 22) > 0.94 ? 0.7 : 0)];
+const sand = (a: number, b: number, l = 0): Texel => [C.SHORE, -0.35 + l + (grain(a, b, 21) > 0.92 ? -0.9 : grain(a, b, 22) > 0.94 ? 0.7 : 0)];
 
 /** Land tile with water at the marked sides: beach, rocky rim, green bank or quay edge. */
 export const shore = {
@@ -205,7 +205,7 @@ export function promenade(edges: number, k: number): Solid[] {
   if (k === 2) {
     out.push(...bench(...at(e, 11, 24), alongU));
     const [u, v] = at(e, 25, 25);
-    out.push(column(u, v, 0, 2.4, 3.2, 3.2, plain(C.PAVING)), column(u, v, 2, 9, 0.8, 0.7, plain(C.WOOD)), ellipsoid(u, v, 12, 4.4, 4.6, (a, b) => [C.LEAF, (grain(a, b, 33) - 0.5) * 1.6]));
+    out.push(column(u, v, 0, 2.4, 3.2, 3.2, plain(C.PAVING)), column(u, v, 2, 9, 0.8, 0.7, plain(C.WOOD)), ellipsoid(u, v, 12, 4.4, 4.6, (a, b) => [C.FOLIAGE, (grain(a, b, 33) - 0.5) * 1.6]));
   }
   return out;
 }
@@ -220,9 +220,9 @@ export function warehouse(): Solid[] {
     return b > 10.6 && b < 11.6 ? [C.CREAM, 0] : brick(a, b);
   };
   const side: Material = (a, b) => (mod(a, 7) > 2.5 && mod(a, 7) < 5 && mod(b, 10) > 4 && mod(b, 10) < 8 ? [C.GLASS, 0.6] : brick(a, b));
-  const roof: Material = (a, b) => [C.SLATE, (mod(b, 2.5) < 0.9 ? -0.8 : 0) + (hash(Math.floor(a / 3), Math.floor(b / 2.5), 36) - 0.5) * 0.7];
+  const roof: Material = (a, b) => [C.ROOF_SLATE, (mod(b, 2.5) < 0.9 ? -0.8 : 0) + (hash(Math.floor(a / 3), Math.floor(b / 2.5), 36) - 0.5) * 0.7];
   return [
-    ...box(2, 3, 0, 30, 21, 20, { top: plain(C.SLATE), v: front, u: side }),
+    ...box(2, 3, 0, 30, 21, 20, { top: plain(C.ROOF_SLATE), v: front, u: side }),
     ...gable(2, 3, 30, 21, 20, 9, true, roof, brick, 1),
     ...box(14.8, 20, 22, 17.2, 26, 23.4, plain(C.WOOD)),
     ...box(15.6, 24.6, 14, 16.4, 25.4, 22, plain(C.IRON)),
@@ -236,7 +236,7 @@ export function crane(): Solid[] {
   const steel = plain(C.STEEL, 0.2);
   for (const u of [9, 23]) for (const v of [9, 23]) out.push(...box(u - 1, v - 1, 0, u + 1, v + 1, 13, steel));
   out.push(...box(7.5, 7.5, 13, 24.5, 24.5, 15, plain(C.STEEL, 0.8)));
-  out.push(...box(11, 9, 15, 21, 20, 23, { top: plain(C.SLATE, 0.5), v: (a, b) => (b > 3 && b < 6.5 && a > 1.5 && a < 8.5 ? [C.GLASS, 1] : [C.COMPANY, 0]), u: plain(C.COMPANY) }));
+  out.push(...box(11, 9, 15, 21, 20, 23, { top: plain(C.ROOF_SLATE, 0.5), v: (a, b) => (b > 3 && b < 6.5 && a > 1.5 && a < 8.5 ? [C.GLASS, 1] : [C.COMPANY, 0]), u: plain(C.COMPANY) }));
   for (let k = 0; k < 24; k++) {
     const v = 19 + k * 0.85;
     const z = 20 + k * 0.95;
@@ -253,7 +253,7 @@ export function reeds(k: number): Solid[] {
     const u = 2 + hash(i, k, 37) * 28;
     const v = 1.5 + hash(i, k, 38) * 6;
     const h = 5 + hash(i, k, 39) * 5;
-    out.push(column(u, v, 0, h, 0.7, 0.3, plain(i % 3 ? C.LEAF : C.HEATH, 0.6)));
+    out.push(column(u, v, 0, h, 0.7, 0.3, plain(i % 3 ? C.FOLIAGE : C.HEATHER, 0.6)));
     if (i % 4 === 0) out.push(column(u, v, h, h + 2, 0.8, 0.8, plain(C.WOOD)));
   }
   return out;

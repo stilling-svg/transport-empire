@@ -35,3 +35,21 @@ export const GREEN: Ramp = [0x0f2622, 0x16382f, 0x1f4d3d, 0x2c654c, 0x3f7f5e, 0x
 export const SMOKE: Ramp = [0x6d7480, 0x868c96, 0x9fa4ab, 0xb7bbbf, 0xcfd1d2, 0xe4e5e4, 0xf6f6f3];
 export const HEATH: Ramp = [0x2f3a2a, 0x434f30, 0x5b6638, 0x757d43, 0x909351, 0xaca966, 0xc8c083];
 export const SAND: Ramp = [0x6b4a35, 0x8f6843, 0xb18a56, 0xcda86c, 0xdfc084, 0xedd59f, 0xf8e8c0];
+
+/**
+ * Colours that change with the seasons (see seasons.ts). They look like the
+ * ramps above but differ by a hair, so that only these can be recoloured.
+ */
+const twin = (r: Ramp): Ramp => r.map((c) => c + 4) as unknown as Ramp;
+export const MEADOW: Ramp = twin(GRASS);
+export const HEATHER: Ramp = twin(HEATH);
+export const CROP: Ramp = twin(WHEAT);
+export const SHORE: Ramp = twin(SAND);
+export const FOLIAGE: Ramp = twin(LEAF);
+export const FIR: Ramp = twin(PINE);
+/** Every seventh tree: in blossom in spring, golden in summer. */
+export const BLOSSOM: Ramp = twin(AUTUMN);
+export const ROOF_TILES: Ramp = twin(TILES);
+export const ROOF_SLATE: Ramp = twin(SLATE);
+export const ROOF_COPPER: Ramp = twin(COPPER);
+export const OPEN_WATER: Ramp = twin(WATER);

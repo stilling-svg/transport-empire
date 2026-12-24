@@ -434,7 +434,8 @@ eller starte et rigtigt spil. Det tager omkring 5 minutter.
 - **Læsning og losning:** vognene tømmes og fyldes én ad gangen, mens varer og
   passagerer flyttes mellem vogn og perron. Ventende varer og passagerer kan ses
   ved stoppene. Betalingen svæver op, når varerne er losset.
-- Alt dette står stille på pause og kan slås fra i ☰ (✨ Motion).
+- Alt dette står stille på pause og kan slås fra i ☰ (✨ Motion). Vejr og skyer har
+  deres egen knap (🌧 Weather, afsnit 13).
 - **Lyd (senere):** rolig musik og korte effekter ved levering, byggeri og togfløjt.
 
 ## 11. Åbne spørgsmål (besvares senere)
@@ -487,3 +488,34 @@ overskrifter om året (ca. hvert 2. minut ved 1x).
 | Lavkonjunktur | Leveringer betaler 25 % mindre | 6 mdr. |
 | Brændstofpriser | Driftsudgifter ±20 % | 12 mdr. |
 
+## 13. Årstider og vejr
+
+Årstid og vejr følger af datoen og kortets seed. Samme spil får altid samme vejr.
+Tal ligger i `src/data/weather.json`.
+
+### 13.1 Årstider
+En årstid varer ca. 90 sekunder ved 1x. Farverne glider over i hinanden i 24 dage
+omkring 1. marts, 1. juni, 1. september og 1. december.
+
+| Årstid | Udseende | Korn fra gårde |
+| --- | --- | --- |
+| Forår (mar–maj) | Lysegrønt græs, blomstrende træer, spirende marker | 75 % |
+| Sommer (jun–aug) | Mørkere grønt, gult korn | 100 %, august 175 % |
+| Efterår (sep–nov) | Orange træer, gulgrønt græs, høstede marker | sep–okt 175 %, nov 100 % |
+| Vinter (dec–feb) | Sne på jord, træer og tage; veje og spor er fri | 50 % |
+
+Over et helt år giver en gård det samme som før. Kort med mindst 40 % ørken og
+jungle får ingen sne. Spillet starter 1. januar 1930 med forårsfarver.
+
+### 13.2 Vejr
+- Hver 30 dage er der højst én periode på 8–18 dage med regn, tordenvejr eller sne
+  (chance: vinter 55 %, forår 45 %, sommer 30 %, efterår 60 %; meget mindre i ørken).
+- **Snevejr** gør vejkøretøjer 20 % langsommere, **tordenvejr** 10 %. Almindelig regn
+  gør ikke noget. Tog kører altid med fuld fart.
+- **Roligt første år:** i 1930 sinker vejret ingen, og gårde giver mindst 100 %.
+- Vejret står som ikon ved datoen. Et tryk på datoen viser årstid, vejr og virkning.
+
+### 13.3 Skyer
+Et par lette, gennemsigtige skyer driver af og til forbi med en svag skygge. De
+forsvinder, når man bygger, redigerer en rute eller zoomer tæt på, og de fanger
+aldrig tryk. Regn, sne og skyer kan slås fra i ☰; virkningen på spillet er den samme.
