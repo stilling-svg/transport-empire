@@ -8,7 +8,7 @@ describe('industry map', () => {
   it('has a different mark for every industry, and one colour for a chain', () => {
     const info = industries as Record<string, { produces: string[]; accepts: string[] }>;
     expect(Object.keys(MARKS).sort()).toEqual(Object.keys(info).sort());
-    expect(new Set(Object.values(MARKS).map((m) => m.icon)).size).toBe(6);
+    expect(new Set(Object.values(MARKS).map((m) => m.icon)).size).toBe(Object.keys(MARKS).length);
     for (const m of Object.values(MARKS)) expect(ICONS[EMOJI[m.icon]!]).toBeDefined();
     const marks = MARKS as Record<string, (typeof MARKS)['farm']>;
     for (const [a, from] of Object.entries(info)) {

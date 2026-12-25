@@ -150,6 +150,8 @@ export const ICONS: Record<string, Draw> = {
   coal: (p) => p.rows(2, 2, '.....dd.....', '...ddgd..dd.', '..ddsddddgd.', '..dddddsddd.', '.ssssssssss.', '.eeeeeeeeee.', '.eEEeEEeEEe.', '.eEEeEEeEEe.', '..eeeeeeee..', '..dd....dd..', '..dd....dd..'),
   bread: (p) => p.disc(5, 6, 3.6, 'e').disc(10, 6, 3.6, 'e').box(3, 6, 10, 7, 'e').disc(5.5, 6.5, 2.6, 'n').disc(9.5, 6.5, 2.6, 'n').box(4, 7, 8, 5, 'n').box(5, 8, 1, 2, 'o').box(9, 9, 1, 2, 'o'),
   saw: (p) => p.disc(7.5, 7.5, 5.2, 's').dot(7, 1, 's').dot(8, 1, 's').dot(1, 7, 's').dot(1, 8, 's').dot(14, 7, 's').dot(14, 8, 's').dot(7, 14, 's').dot(8, 14, 's').box(2, 3, 2, 1, 's').box(12, 3, 1, 2, 's').box(12, 12, 2, 1, 's').box(3, 11, 1, 2, 's').disc(7.5, 7.5, 3, 'g').disc(7.5, 7.5, 1.2, 'd'),
+  oil: (p) => p.box(3, 2, 10, 12, 'd').box(4, 1, 8, 1, 'g').box(4, 14, 8, 1, 'd').box(3, 2, 10, 1, 'g').box(3, 5, 10, 1, 's').box(3, 10, 10, 1, 's').box(4, 3, 2, 11, 'g').box(8, 6, 2, 1, 'y').box(7, 7, 4, 2, 'y').box(8, 9, 2, 1, 'y'),
+  refinery: (p) => { p.box(2, 3, 3, 11, 's').box(4, 3, 1, 11, 'g').box(6, 6, 3, 8, 's').box(8, 6, 1, 8, 'g').box(2, 5, 3, 1, 'r').box(6, 8, 3, 1, 'r').box(9, 10, 5, 4, 'c').box(9, 11, 5, 1, 'r').box(12, 5, 1, 5, 'g').disc(12.5, 3.2, 1.6, 'o').dot(12, 1, 'r').dot(12, 3, 'y').box(1, 14, 14, 1, 'g'); },
   dice: (p) => p.box(2, 2, 12, 12, 'w').box(12, 3, 2, 11, 'c').box(3, 12, 11, 2, 'c').box(4, 4, 2, 2, 'r').box(9, 4, 2, 2, 'r').box(4, 9, 2, 2, 'r').box(9, 9, 2, 2, 'r').box(7, 7, 1, 1, 'r'),
 };
 

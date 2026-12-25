@@ -29,6 +29,8 @@ interface Memory extends Before {
 
 /** Picture of car `k` of a vehicle (0 = the vehicle or locomotive itself); the first `filled` wagons are loaded. */
 function carPicture(v: Vehicle, k: number, filled: number): string {
+  // Nobody can see whether a tank is full.
+  if (v.model === 'truck' && (v.cargo === 'oil' || v.cargo === 'fuel')) return `truck.${v.cargo}`;
   if (v.model === 'truck') return `truck.${filled > 0 ? v.cargo : 'none'}`;
   if (v.model !== 'train') return v.model;
   if (k === 0) return v.loco;

@@ -72,7 +72,7 @@ const WEATHER_NAMES: Record<WeatherKind, string> = { clear: 'Clear', cloudy: 'Cl
 const SEASON_NAMES: Record<Season, string> = { winter: 'Winter', spring: 'Spring', summer: 'Summer', autumn: 'Autumn' };
 const PART_NAMES: Record<StopKind, string> = { rail: 'platform tile', bus: 'bus stop', truck: 'loading bay' };
 const STOP_KIND_NAMES = { bus: 'bus stops', truck: 'loading bays', rail: 'train stations' } as const;
-const ALL_CARGO: CargoId[] = ['passengers', 'mail', 'coal', 'grain', 'wood', 'food', 'planks'];
+const ALL_CARGO: CargoId[] = ['passengers', 'mail', 'coal', 'grain', 'wood', 'food', 'planks', 'oil', 'fuel'];
 
 const VEHICLE_STATE: Record<string, string> = {
   idle: 'in the depot, no route',
@@ -1135,7 +1135,7 @@ export class Game {
         return;
       }
       const supplies = stopSupplies(this.world, stop);
-      const accepts = (['passengers', 'mail', 'food', 'coal', 'grain', 'wood', 'planks'] as CargoId[]).filter((c) =>
+      const accepts = ALL_CARGO.filter((c) =>
         stopAccepts(this.world, stop, c),
       );
       const waiting = (Object.entries(stop.waiting) as Array<[CargoId, number]>)
@@ -1285,7 +1285,7 @@ export class Game {
   private chooseTruckCargo(depotId: number): void {
     this.showPanel({
       title: 'What should the truck carry?',
-      lines: ['Coal, grain and wood come from industries; food and planks from factories.'],
+      lines: ['Coal, grain, wood and crude oil come from industries; food, planks and fuel from factories.'],
       actions: MODELS.truck.cargo.map((c) => ({ label: cargoName(c), onClick: () => this.buy(depotId, 'truck', c) })),
     });
   }
@@ -2086,7 +2086,7 @@ export class Game {
           lines: [
             `Population ${town.population.toLocaleString('en-US')} · growing ${(growthRate(s) * 100).toFixed(2)} % a month`,
             'Grows faster when last month it had:',
-            `${tick(s.pickedLastMonth > 0)} passengers or mail carried · ${tick(s.foodLastMonth > 0)} food · ${tick(s.planksLastMonth > 0)} planks · ${tick(s.powerLastMonth > 0)} electricity`,
+            `${tick(s.pickedLastMonth > 0)} passengers or mail carried · ${tick(s.foodLastMonth > 0)} food · ${tick(s.planksLastMonth > 0)} planks · ${tick(s.fuelLastMonth > 0)} fuel · ${tick(s.powerLastMonth > 0)} electricity`,
             `⚡ Electricity: ${s.powered ? 'on' : 'none'} · wants ${Math.round(powerDemand(w, townId))} t of coal a month${s.powerLastMonth > 0 ? ` · used ${Math.round(s.powerLastMonth)} t last month` : ''}`,
             ...(!s.powered && powerGrids(w).some((g) => g.waiting.includes(townId)) ? ['🔌 The power line needs a transformer station to supply more than one town'] : []),
             `Reputation ${rep} / 100 (${repWord})${rep < MIN_REPUTATION_FOR_STATIONS ? ' – no new stations allowed' : ''}`,

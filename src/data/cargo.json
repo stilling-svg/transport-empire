@@ -5,5 +5,7 @@
   "coal": { "name": "Coal", "unit": "t", "baseRate": 3, "fastDays": 40, "sensitivity": "low", "stop": "truck", "color": "0x3b3b3b" },
   "grain": { "name": "Grain", "unit": "t", "baseRate": 3, "fastDays": 30, "sensitivity": "medium", "stop": "truck", "color": "0xd6b84a" },
   "wood": { "name": "Wood", "unit": "t", "baseRate": 3, "fastDays": 40, "sensitivity": "low", "stop": "truck", "color": "0x7a5230" },
-  "planks": { "name": "Planks", "unit": "t", "baseRate": 4, "fastDays": 30, "sensitivity": "low", "stop": "truck", "color": "0xc8a26b" }
+  "planks": { "name": "Planks", "unit": "t", "baseRate": 4, "fastDays": 30, "sensitivity": "low", "stop": "truck", "color": "0xc8a26b" },
+  "oil": { "name": "Crude oil", "unit": "t", "baseRate": 3, "fastDays": 40, "sensitivity": "low", "stop": "truck", "color": "0x2f3138" },
+  "fuel": { "name": "Fuel", "unit": "t", "baseRate": 5, "fastDays": 25, "sensitivity": "medium", "stop": "truck", "color": "0xd97a2b" }
 }

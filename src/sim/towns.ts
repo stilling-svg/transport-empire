@@ -2,7 +2,7 @@
  * Towns: growth with new houses and streets (GDD 4.3) and reputation (GDD 6.4).
  *
  * A town grows a little every month, faster when its passengers or mail are
- * carried and when it gets food, planks and electricity. More people need more houses:
+ * carried and when it gets food, planks, fuel and electricity. More people need more houses:
  * houses are built next to the town's streets, and streets are extended when
  * there is no room, never right beside another road. Towns never build on
  * anything the player owns.
@@ -29,6 +29,8 @@ export interface TownStats {
   foodLastMonth: number;
   planksThisMonth: number;
   planksLastMonth: number;
+  fuelThisMonth: number;
+  fuelLastMonth: number;
   /** Electricity, in tons of coal burnt for the town. */
   powerThisMonth: number;
   powerLastMonth: number;
@@ -52,6 +54,8 @@ export function newTownStats(): TownStats {
     foodLastMonth: 0,
     planksThisMonth: 0,
     planksLastMonth: 0,
+    fuelThisMonth: 0,
+    fuelLastMonth: 0,
     powerThisMonth: 0,
     powerLastMonth: 0,
     powered: false,
@@ -70,6 +74,7 @@ export function recordTownCargo(world: World, towns: readonly number[], cargo: C
     if (cargo === 'passengers' || cargo === 'mail') s.pickedThisMonth += amount;
     else if (delivered && cargo === 'food') s.foodThisMonth += amount;
     else if (delivered && cargo === 'planks') s.planksThisMonth += amount;
+    else if (delivered && cargo === 'fuel') s.fuelThisMonth += amount;
   }
 }
 
@@ -81,6 +86,7 @@ export function growthRate(s: TownStats): number {
     (s.pickedLastMonth > 0 ? g.passengersOrMail : 0) +
     (s.foodLastMonth > 0 ? g.food : 0) +
     (s.planksLastMonth > 0 ? g.planks : 0) +
+    (s.fuelLastMonth > 0 ? g.fuel : 0) +
     (s.powerLastMonth > 0 ? g.power : 0)
   );
 }
@@ -105,13 +111,15 @@ export function monthlyTowns(world: World): void {
     s.pickedLastMonth = s.pickedThisMonth;
     s.foodLastMonth = s.foodThisMonth;
     s.planksLastMonth = s.planksThisMonth;
+    s.fuelLastMonth = s.fuelThisMonth;
     s.pickedThisMonth = 0;
     s.foodThisMonth = 0;
     s.planksThisMonth = 0;
+    s.fuelThisMonth = 0;
 
     // Reputation: good service raises it; without service it drifts back to the start value.
     const r = data.reputation;
-    const served = s.pickedLastMonth > 0 || s.foodLastMonth > 0 || s.planksLastMonth > 0 || s.powerLastMonth > 0;
+    const served = s.pickedLastMonth > 0 || s.foodLastMonth > 0 || s.planksLastMonth > 0 || s.fuelLastMonth > 0 || s.powerLastMonth > 0;
     if (served) s.reputation = Math.min(100, s.reputation + r.servedPerMonth);
     else if (s.reputation < r.start) s.reputation = Math.min(r.start, s.reputation + r.drift);
     else if (s.reputation > r.start) s.reputation = Math.max(r.start, s.reputation - r.drift);

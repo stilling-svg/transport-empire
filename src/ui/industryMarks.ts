@@ -18,6 +18,8 @@ export const MARKS: Record<IndustryType, Mark> = {
   food_factory: { icon: '🍞', name: 'Food', colour: 0xe0a92e, round: false },
   forest: { icon: '🌲', name: 'Forest', colour: 0x4f9a46, round: true },
   sawmill: { icon: '🪚', name: 'Sawmill', colour: 0x4f9a46, round: false },
+  oil_field: { icon: '🛢', name: 'Oil', colour: 0x2f3138, round: true },
+  refinery: { icon: '⛽', name: 'Refinery', colour: 0x2f3138, round: false },
 };
 export const MARK_TYPES = Object.keys(MARKS) as IndustryType[];
 

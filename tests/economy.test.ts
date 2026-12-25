@@ -149,9 +149,10 @@ describe('cargo chains', () => {
     expect(leftWith).toBe(truck.capacity);
   });
 
-  const processing: Array<[source: 'farm' | 'forest', factory: 'food_factory' | 'sawmill', input: CargoId, output: CargoId]> = [
+  const processing: Array<[source: 'farm' | 'forest' | 'oil_field', factory: 'food_factory' | 'sawmill' | 'refinery', input: CargoId, output: CargoId]> = [
     ['farm', 'food_factory', 'grain', 'food'],
     ['forest', 'sawmill', 'wood', 'planks'],
+    ['oil_field', 'refinery', 'oil', 'fuel'],
   ];
   for (const [source, factory, input, output] of processing) {
     it(`turns ${input} into ${output} and delivers it to a town`, () => {

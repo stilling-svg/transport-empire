@@ -134,7 +134,7 @@ Indhold:
   der får leveret gods, tæller nu som betjente, så de ikke lukker.
 
 Færdig når:
-- [x] En bot-spiller kan nå målet på Normal på de fleste seeds (39 af 50 kort, test)
+- [x] En bot-spiller kan nå målet på Normal på de fleste seeds (38 af 50 kort, test)
 - [x] Konkurs og sejr udløses korrekt (test)
 - [ ] Ejeren har spillet et helt spil igennem og givet feedback
 
@@ -183,6 +183,7 @@ Indhold:
 - ✅ Transformatorstation, når et ledningsnet skal forsyne flere byer (ønsket af ejeren).
 - ✅ Nyheder kan trykkes, så kortet hopper til stedet (ønsket af ejeren).
 - ✅ Industrikort med mærker og filter, så industrierne hurtigt kan findes (ønsket af ejeren).
+- ✅ Olieindustri: oliefelt, raffinaderi og brændstof til byerne (ønsket af ejeren).
 - ✅ Sværhedsgrader testet med computerspillere: lavere passagertakst og højere mål (godkendt af ejeren).
 - Balancering ud fra rigtige spiltests og ydelsesoptimering.
 

@@ -8,6 +8,7 @@
  * All randomness comes from the world's seeded event RNG.
  */
 import { layFields } from '../mapgen/farmland.ts';
+import mapRules from '../data/mapgen.json' with { type: 'json' };
 import events from '../data/events.json' with { type: 'json' };
 import { Occupant, Terrain, WaterKind, type IndustryType } from '../mapgen/types.ts';
 import { TICKS_PER_DAY } from './constants.ts';
@@ -195,13 +196,16 @@ function closeIndustry(world: World, id: number): void {
   news(world, `${industryName(world, id)} has closed down`, 'bad', ind.y * map.width + ind.x);
 }
 
+/** How far from what it needs a new oil field or refinery opens, in tiles. */
+const OIL_REACH = mapRules.chainMaxDistance;
+
 function maybeOpenIndustry(world: World): void {
   const month = Math.floor(world.day / 30.44);
   if (month < I.newIndustryFirstMonth) return;
   const open = world.industryStats.filter((s) => !s.closed).length;
   const extra = open < world.initialIndustryCount ? I.newIndustryExtraWhenFewer : 0;
   if (world.eventRng.next() >= I.newIndustryChancePerMonth + extra) return;
-  const types: IndustryType[] = ['coal_mine', 'power_station', 'farm', 'food_factory', 'forest', 'sawmill'];
+  const types: IndustryType[] = ['coal_mine', 'power_station', 'farm', 'food_factory', 'forest', 'sawmill', 'refinery', 'oil_field'];
   // Prefer types that are rare on the map right now.
   types.sort(
     (a, b) =>
@@ -209,18 +213,26 @@ function maybeOpenIndustry(world: World): void {
       world.map.industries.filter((x, id) => x.type === b && !world.industryStats[id]!.closed).length,
   );
   const type = world.eventRng.chance(0.6) ? types[0]! : world.eventRng.pick(types);
-  const spot = findIndustrySpot(world);
+  // Oil goes where it can be used: a field near a refinery, a refinery near a town and any field.
+  const near = (x: number, y: number, places: Array<{ x: number; y: number }>): boolean => places.length === 0 || places.some((p) => Math.hypot(p.x - x, p.y - y) <= OIL_REACH);
+  const others = (t: IndustryType): Array<{ x: number; y: number }> => world.map.industries.filter((x, id) => x.type === t && !world.industryStats[id]!.closed);
+  const suits =
+    type === 'oil_field' ? (x: number, y: number) => near(x, y, others('refinery'))
+    : type === 'refinery' ? (x: number, y: number) => near(x, y, others('oil_field')) && near(x, y, world.map.towns)
+    : undefined;
+  const spot = findIndustrySpot(world, suits);
   if (spot < 0) return;
   addIndustry(world, type, spot);
 }
 
-/** A free, flat 2x2 spot away from towns and roads, or -1. */
-function findIndustrySpot(world: World): number {
+/** A free, flat 2x2 spot away from towns and roads, preferably one that `suits`, or -1. */
+function findIndustrySpot(world: World, suits?: (x: number, y: number) => boolean): number {
   const { map } = world;
   const { width, height } = map;
   for (let attempt = 0; attempt < 400; attempt++) {
     const x = world.eventRng.int(2, width - 4);
     const y = world.eventRng.int(2, height - 4);
+    if (suits && attempt < 350 && !suits(x, y)) continue;
     let ok = true;
     let lo = 99;
     let hi = 0;
@@ -296,6 +308,8 @@ function tickModifiers(world: World): void {
   }
 }
 
+const BOOMS: Partial<Record<IndustryType, string>> = { farm: 'A record harvest', coal_mine: 'A rich new coal seam', forest: 'A stand of fine timber', oil_field: 'A gushing new oil well' };
+
 type ShortEvent = keyof typeof E.weights;
 
 function shortEvent(world: World, grace: boolean): void {
@@ -325,7 +339,7 @@ function shortEvent(world: World, grace: boolean): void {
       const s = world.industryStats[id]!;
       s.boost = E.boomMultiplier;
       s.boostMonths = rng.int(E.boomMonthsMin, E.boomMonthsMax);
-      const what = map.industries[id]!.type === 'farm' ? 'A record harvest' : map.industries[id]!.type === 'coal_mine' ? 'A rich new coal seam' : 'A stand of fine timber';
+      const what = BOOMS[map.industries[id]!.type] ?? 'A lucky find';
       news(world, `${what} at ${industryName(world, id)}: double production for ${s.boostMonths} months`, 'good', industryTile(world, id));
       return;
     }

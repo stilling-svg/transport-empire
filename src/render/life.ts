@@ -4,7 +4,7 @@
  * reads the simulation. Time stands still while the game is paused.
  */
 import { Container, Text } from 'pixi.js';
-import { GATE_FRAMES, ITEMS, PEOPLE, PUFFS, SHOVEL_FRAMES, WATER_FRAMES } from '../art/kinds.ts';
+import { FLAMES, FLARE, GATE_FRAMES, ITEMS, PEOPLE, PUFFS, PUMP_FRAMES, SHOVEL_FRAMES, WATER_FRAMES } from '../art/kinds.ts';
 import vehicleData from '../data/vehicles.json' with { type: 'json' };
 import { cargoInfo, type CargoId } from '../sim/cargo.ts';
 import { TICKS_PER_DAY } from '../sim/constants.ts';
@@ -142,6 +142,7 @@ export class Life {
     }
     this.addGates(world, map, view, dt, out);
     this.addShovels(world, map, view, out);
+    if (this.on) this.addOil(world, map, view, out);
     if (!this.on) {
       this.payments(world, map, view, zoom, dt);
       return out;
@@ -233,6 +234,32 @@ export class Life {
         swing = Math.max(0, Math.min(1, t < 0.55 ? (t - 0.2) / 0.25 : (0.95 - t) / 0.25));
       }
       out.push({ picture: `shovel.${map.view.rotation}.${Math.round(swing * (SHOVEL_FRAMES - 1))}`, x, y, u, v, h });
+    }
+  }
+
+  /** Nodding pumps on the oil fields and the flames of the refineries, while they are on a route in use. */
+  private addOil(world: World, map: MapRenderer, view: ViewRect, out: Sprite[]): void {
+    const { width, heights } = world.map;
+    for (const ind of world.map.industries) {
+      if ((ind.type !== 'oil_field' && ind.type !== 'refinery') || !this.working.has(ind.id)) continue;
+      const c = map.view.pointToView(ind.x + 1, ind.y + 1);
+      const first = ind.y * width + ind.x;
+      const h = Math.max(heights[first]!, heights[first + 1]!, heights[first + width]!, heights[first + width + 1]!);
+      const x = (c.u - c.v) * (TILE_W / 2);
+      const y = (c.u + c.v - 2) * (TILE_H / 2) - h * HEIGHT_STEP;
+      if (!this.onScreen(view, x, y, 70)) continue;
+      // Just inside the back corner, so that everything around it is drawn in the right order.
+      const [u, v] = [c.u - 0.9, c.v - 0.9];
+      const start = (tileHash(ind.x, ind.y) % 100) / 100;
+      if (ind.type === 'oil_field') {
+        const k = Math.floor((this.time / 2.6 + start) * PUMP_FRAMES) % PUMP_FRAMES;
+        // The picture at rest is part of the map.
+        if (k > 0) out.push({ picture: `oil_field.${map.view.rotation}.${k}`, x, y, u, v, h });
+        continue;
+      }
+      let [p, q] = [FLARE[0] - 32, FLARE[1] - 32];
+      for (let k = 0; k < map.view.rotation; k++) [p, q] = [-q, p];
+      out.push({ picture: `flame.${Math.floor((this.time + start) * 7) % FLAMES}`, x: x + (p - q) / 2, y: y + (p + q + 64) / 4 - FLARE[2] / 2, u, v, h });
     }
   }
 

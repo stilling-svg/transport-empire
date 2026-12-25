@@ -631,9 +631,18 @@ select {
 
 .layer {
   align-self: center;
-  display: flex;
+  display: grid;
+  /* Two rows on a phone, one on a wide screen. */
+  grid-template-columns: repeat(5, 1fr);
   gap: 2px;
   width: min(520px, calc(100% - 8px));
+}
+
+@media (min-width: 640px) {
+  .layer {
+    grid-template-columns: repeat(9, 1fr);
+    width: 620px;
+  }
 }
 
 .layer[hidden],
@@ -643,7 +652,6 @@ select {
 
 .kind,
 .kind:active:not(:disabled) {
-  flex: 1 1 48px;
   display: flex;
   flex-direction: column;
   align-items: center;

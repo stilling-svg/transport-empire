@@ -55,6 +55,8 @@ export function validateMap(map: GameMap): string[] {
   if (!near(pointsOf('food_factory'), towns)) errors.push('no food delivery town');
   if (!near(pointsOf('forest'), pointsOf('sawmill'))) errors.push('no wood chain');
   if (!near(pointsOf('sawmill'), towns)) errors.push('no planks delivery town');
+  if (!near(pointsOf('oil_field'), pointsOf('refinery'))) errors.push('no oil chain');
+  if (!near(pointsOf('refinery'), towns)) errors.push('no fuel delivery town');
   if (!near(towns, towns)) errors.push('no passenger chain (two nearby towns)');
 
   // 4. Towns and industries sit on land and do not overlap.

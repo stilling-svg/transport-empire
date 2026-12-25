@@ -125,7 +125,9 @@ export type IndustryType =
   | 'farm'
   | 'food_factory'
   | 'forest'
-  | 'sawmill';
+  | 'sawmill'
+  | 'oil_field'
+  | 'refinery';
 
 export interface Town {
   id: number;

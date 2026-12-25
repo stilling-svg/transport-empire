@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HEADINGS, RAIL_BRIDGES, ROAD_BRIDGES } from '../src/art/kinds.ts';
+import { FLAMES, HEADINGS, ITEMS, PUMP_FRAMES, RAIL_BRIDGES, ROAD_BRIDGES } from '../src/art/kinds.ts';
 import atlas from '../src/assets/atlas.json' with { type: 'json' };
 import { generateMap } from '../src/mapgen/generator.ts';
 import { WaterKind } from '../src/mapgen/types.ts';
@@ -59,10 +59,13 @@ describe('picture atlas', () => {
         for (const kind of RAIL_BRIDGES) want.push(`${part}.rail.${kind}.${r}`);
       }
     }
-    const cars = ['bus', 'van', 'coach', 'kestrel', 'falcon', 'swift', 'wagon.passengers', 'wagon.mail', 'wagon.food', 'wagon.planks'];
-    for (const c of ['coal', 'grain', 'wood', 'food', 'planks', 'none']) cars.push(`truck.${c}`);
+    const cars = ['bus', 'van', 'coach', 'kestrel', 'falcon', 'swift', 'wagon.passengers', 'wagon.mail', 'wagon.food', 'wagon.planks', 'wagon.oil', 'wagon.fuel'];
+    for (const c of ['coal', 'grain', 'wood', 'food', 'planks', 'oil', 'fuel', 'none']) cars.push(`truck.${c}`);
     for (const c of ['coal', 'grain', 'wood', 'none']) cars.push(`open.${c}`);
     for (const c of cars) for (let k = 0; k < HEADINGS; k++) want.push(`${c}.${k}`);
+    for (let k = 1; k < PUMP_FRAMES; k++) for (let r = 0; r < 4; r++) want.push(`oil_field.${r}.${k}`);
+    for (let k = 0; k < FLAMES; k++) want.push(`flame.${k}`);
+    for (const i of ITEMS) want.push(`item.${i}`);
     expect(want.filter((n) => !frames.has(n))).toEqual([]);
   });
 });

@@ -56,5 +56,25 @@
       "wood"
     ],
     "productionPerMonth": 0
+  },
+  "oil_field": {
+    "name": "Oil Field",
+    "color": "0x2f3138",
+    "produces": [
+      "oil"
+    ],
+    "accepts": [],
+    "productionPerMonth": 50
+  },
+  "refinery": {
+    "name": "Refinery",
+    "color": "0x8c8f98",
+    "produces": [
+      "fuel"
+    ],
+    "accepts": [
+      "oil"
+    ],
+    "productionPerMonth": 0
   }
 }

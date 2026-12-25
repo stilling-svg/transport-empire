@@ -34,7 +34,9 @@
       "sawmill": 1,
       "coal_mine": 2,
       "farm": 2,
-      "forest": 2
+      "forest": 2,
+      "refinery": 1,
+      "oil_field": 2
     },
     "medium": {
       "power_station": 2,
@@ -42,7 +44,9 @@
       "sawmill": 2,
       "coal_mine": 4,
       "farm": 4,
-      "forest": 4
+      "forest": 4,
+      "refinery": 2,
+      "oil_field": 3
     },
     "large": {
       "power_station": 4,
@@ -50,7 +54,9 @@
       "sawmill": 4,
       "coal_mine": 8,
       "farm": 8,
-      "forest": 8
+      "forest": 8,
+      "refinery": 4,
+      "oil_field": 6
     }
   },
   "chainMaxDistance": 40,

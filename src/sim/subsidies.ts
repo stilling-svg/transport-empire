@@ -4,7 +4,7 @@
  * on that route for two years.
  */
 import data from '../data/towns.json' with { type: 'json' };
-import type { CargoId } from './cargo.ts';
+import { TOWN_ACCEPTS, type CargoId } from './cargo.ts';
 import { industryInfo, isClosed } from './economy.ts';
 import { industryName } from './events.ts';
 import type { Stop, Vehicle } from './types.ts';
@@ -79,7 +79,7 @@ function candidates(world: World): Array<[CargoId, Place, Place]> {
         const to: Place = { kind: 'industry', id: dst.id };
         if (far(from, to)) out.push([cargo, from, to]);
       }
-      if (cargo === 'food' || cargo === 'planks') {
+      if (TOWN_ACCEPTS.includes(cargo)) {
         for (const t of townPlaces) if (far(from, t)) out.push([cargo, from, t]);
       }
     }

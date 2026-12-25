@@ -634,6 +634,16 @@ function placeIndustries(map: GameMap, rng: Rng, labels: Int32Array, mainLand: n
     (_p, x, y) => forestDensity(map, x, y, 3) >= 8,
     (x, y) => onTerrain(x, y, [Terrain.Desert]),
   );
+  // Oil comes last, so that it does not move anything on the maps of older seeds.
+  place('refinery', counts.refinery, nearTown, (_p, x, y) => nearWater(map, x, y, 5));
+  const { mix } = map.settings;
+  place(
+    'oil_field',
+    counts.oil_field,
+    (p) => withinOf(p, of('refinery'), 10, reach),
+    // In the desert if there is one, or else on low, open land.
+    (_p, x, y) => (mix.desert > 0 ? onTerrain(x, y, [Terrain.Desert]) : map.heights[y * width + x]! <= hills && !onTerrain(x, y, [Terrain.Forest, Terrain.Jungle])),
+  );
 }
 
 function canPlaceIndustry(

@@ -38,7 +38,9 @@
         "grain",
         "wood",
         "food",
-        "planks"
+        "planks",
+        "oil",
+        "fuel"
       ],
       "stop": "truck",
       "fromYear": 1930
@@ -118,6 +120,16 @@
         "cargo": [
           "food",
           "planks"
+        ]
+      },
+      "tank": {
+        "name": "Tank wagon",
+        "capacity": 25,
+        "price": 7000,
+        "runningCost": 400,
+        "cargo": [
+          "oil",
+          "fuel"
         ]
       }
     },

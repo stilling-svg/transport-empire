@@ -22,8 +22,8 @@ Med i MVP:
 - Terræn: græs, ujævnt land, landbrugsjord, skov (skal ryddes), klipper/bjerge
   (stejle og dyre) og vand (søer, floder, hav; kræver bro).
 - Transport: vej (lastbiler og busser) og jernbane (tog).
-- Fire varekæder: kul → kraftværk · korn → fødevarefabrik → by ·
-  træ → savværk → by · passagerer og post mellem byer.
+- Fem varekæder: kul → kraftværk · korn → fødevarefabrik → by ·
+  træ → savværk → by · olie → raffinaderi → by · passagerer og post mellem byer.
 - Realtid med pause og hastighederne 1x, 2x og 4x.
 - Mål: nå et fastsat overskud på bundlinjen inden et bestemt år. Tab: konkurs.
 

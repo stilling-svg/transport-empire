@@ -42,6 +42,8 @@ const INDUSTRY_PICTURE: Record<IndustryType, string> = {
   food_factory: 'food_factory',
   forest: 'forest_camp',
   sawmill: 'sawmill',
+  oil_field: 'oil_field',
+  refinery: 'refinery',
 };
 /** Quarter turns that make a front facing +v look towards a view direction bit. */
 const FACING: Record<number, number> = { 4: 0, 8: 1, 1: 2, 2: 3 };
