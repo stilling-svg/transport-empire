@@ -4,7 +4,7 @@
  */
 import type { Application } from 'pixi.js';
 import { generateMap } from './mapgen/generator.ts';
-import { Occupant, Terrain, WaterKind, completeSettings, type MapSettings } from './mapgen/types.ts';
+import { Occupant, Terrain, WaterKind, completeSettings, type IndustryType, type MapSettings } from './mapgen/types.ts';
 import { Camera, type PointerTool } from './render/camera.ts';
 import { pickTile, tileCenter } from './render/iso.ts';
 import { MapRenderer } from './render/mapRenderer.ts';
@@ -41,6 +41,8 @@ import { World } from './sim/world.ts';
 import { Life } from './render/life.ts';
 import type { AudioPlayer } from './audio/player.ts';
 import { Soundscape, hear, type Ear } from './audio/soundscape.ts';
+import { IndustryLayer } from './render/industryLayer.ts';
+import { LayerBar } from './ui/layerBar.ts';
 import { FollowBar } from './ui/followBar.ts';
 import { arrowStep, type ArrowStep } from './ui/arrowPlan.ts';
 import { ARROWS, Arrows, arrowScale } from './ui/arrows.ts';
@@ -158,6 +160,9 @@ export class Game {
   /** Vehicle the camera follows, or -1. */
   private following = -1;
   private readonly followBar: FollowBar;
+  /** Marks on all industries, opened with the map button. */
+  private readonly industries = new IndustryLayer();
+  private readonly layerBar: LayerBar;
   private seenNews = 0;
   private unreadNews = 0;
   private frameCount = 0;
@@ -170,7 +175,7 @@ export class Game {
   /** Which of the four sides the map is viewed from. */
   rotation: Rotation = 0;
 
-  constructor(app: Application, audio: AudioPlayer, seasons: SeasonPainter | null, hud: HTMLElement, toolbar: HTMLElement, panel: HTMLElement, follow: HTMLElement) {
+  constructor(app: Application, audio: AudioPlayer, seasons: SeasonPainter | null, hud: HTMLElement, toolbar: HTMLElement, panel: HTMLElement, follow: HTMLElement, layer: HTMLElement) {
     this.app = app;
     this.audio = audio;
     this.soundscape = new Soundscape(audio);
@@ -178,7 +183,7 @@ export class Game {
     // The thunder comes a moment after the light.
     this.sky.onLightning = () => this.audio.play('thunder', { delay: 0.5 + Math.random(), rate: 0.85 + Math.random() * 0.3 });
     this.seasons = seasons;
-    app.stage.addChild(this.renderer.root, this.sky.screen);
+    app.stage.addChild(this.renderer.root, this.sky.screen, this.industries.screen);
     this.renderer.addBelowLabels(this.sky.clouds);
     app.canvas.addEventListener('webglcontextrestored', () => {
       this.seasons?.forget();
@@ -208,6 +213,13 @@ export class Game {
       onNews: () => this.showNews(),
       onGoal: () => this.showGoal(),
       onSubsidies: () => this.showSubsidies(),
+    });
+    this.layerBar = new LayerBar(layer, this.hud.layerButton, {
+      onToggle: () => this.toggleIndustryMap(),
+      onKind: (type) => {
+        this.industries.only = this.industries.only === type ? null : type;
+        this.showIndustryKinds();
+      },
     });
     this.toolbar = new Toolbar(
       toolbar,
@@ -394,6 +406,7 @@ export class Game {
       this.routeEdit = null;
       this.shownVehicle = -1;
       this.stopFollowing();
+      this.closeIndustryMap();
       this.seenNews = 0;
       this.unreadNews = 0;
       this.hud.setUnread(0);
@@ -446,6 +459,7 @@ export class Game {
       const skyTime = this.speed > 0 ? Math.min(dt / 1000, 0.1) : 0;
       const sky = this.sky.update(this.world, view, zoom, { width: this.app.screen.width, height: this.app.screen.height, x, y }, skyTime, building);
       if (sky && (this.speed > 0 || building)) this.needsRender = true;
+      this.placeIndustryMarks(building);
       this.soundscape.update(this.world, this.ear(), this.world.status === 'bankrupt' ? 0 : this.speed, dt / 1000, this.sky.enabled);
       this.hud.setStatus(this.world.day, this.world.money, WEATHER_ICONS[weatherAt(this.world.map, this.world.day).kind]);
       this.hud.setGoal(this.goalBadge());
@@ -1012,6 +1026,12 @@ export class Game {
       this.addRouteStop(tile);
       return;
     }
+    const marked = this.industries.hit(sx, sy, this.camera.currentZoom);
+    if (marked >= 0) {
+      const ind = this.world.map.industries[marked]!;
+      this.showPlace(ind.y * this.world.map.width + ind.x);
+      return;
+    }
     const w = this.camera.toWorld(sx, sy);
     const hit = this.vehicles.hitTest(w.x, w.y, 22 / this.camera.currentZoom);
     if (hit >= 0) {
@@ -1480,6 +1500,50 @@ export class Game {
     this.camera.follow(x, y, this.app.screen.width / 2, (top + bottom) / 2, now);
   }
 
+  // -------------------------------------------------------------------------
+  // The industry map
+
+  private toggleIndustryMap(): void {
+    if (this.industries.visible) {
+      this.closeIndustryMap();
+      return;
+    }
+    this.closePanel();
+    this.industries.show(() => (this.needsRender = true));
+    this.showIndustryKinds();
+  }
+
+  private closeIndustryMap(): void {
+    this.industries.hide();
+    this.layerBar.hide();
+    this.needsRender = true;
+  }
+
+  private showIndustryKinds(): void {
+    const counts = new Map<IndustryType, number>();
+    for (const ind of this.world.map.industries) if (!this.world.industryStats[ind.id]!.closed) counts.set(ind.type, (counts.get(ind.type) ?? 0) + 1);
+    this.layerBar.show(this.industries.only, counts);
+    this.needsRender = true;
+  }
+
+  private placeIndustryMarks(building: boolean): void {
+    if (!this.industries.visible) return;
+    const { map } = this.world;
+    const { width, height } = this.app.screen;
+    const zoom = this.camera.currentZoom;
+    // An industry may have opened or closed.
+    if (this.frameCount % 60 === 0) this.showIndustryKinds();
+    const bottom = this.panel.isOpen ? this.panel.top : this.toolbar.top - 60;
+    const area = { left: 18, right: width - 18, top: this.hud.bottom + 22, bottom: Math.max(this.hud.bottom + 60, bottom - 18) };
+    this.industries.update(this.world, { width, height }, area, zoom, !building, (id) => {
+      const ind = map.industries[id]!;
+      const { u, v } = this.renderer.view.pointToView(ind.x + 1, ind.y + 1);
+      const p = tileCenter(u - 0.5, v - 0.5, map.heights[ind.y * map.width + ind.x]!);
+      // Above the roofs when they are large enough to be seen.
+      return { x: this.camera.toScreenX(p.px), y: this.camera.toScreenY(p.py) - (zoom < 0.5 ? 0 : 26 * zoom) };
+    });
+  }
+
   /** Wagon count for a train that already runs: changed at its depot. */
   private chooseNewWagons(vehicleId: number): void {
     const v = this.world.vehicles.find((x) => x.id === vehicleId);
@@ -1775,6 +1839,7 @@ export class Game {
         { label: '📂 Load game…', onClick: () => this.onLoadRequested?.() },
         { label: '🚌 Vehicles', onClick: () => this.showVehicleList() },
         { label: '🚉 Stations', onClick: () => this.showStationList() },
+        { label: '🗺 Industries', onClick: () => (this.industries.visible ? this.closePanel() : this.toggleIndustryMap()) },
         { label: '🏘 Towns', onClick: () => this.showTownList() },
         { label: '💰 Finances', onClick: () => this.showFinances() },
         { label: '🏆 Subsidies', onClick: () => this.showSubsidies() },

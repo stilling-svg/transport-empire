@@ -58,6 +58,7 @@ async function start(): Promise<void> {
     document.getElementById('toolbar')!,
     document.getElementById('panel')!,
     document.getElementById('follow')!,
+    document.getElementById('layer')!,
   );
   const setup = new SetupScreen(document.getElementById('setup')!, (seed, settings) => {
     menu.close();

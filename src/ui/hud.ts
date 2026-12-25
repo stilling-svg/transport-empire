@@ -81,6 +81,7 @@ export class Hud {
         </div>
       </div>
       <button type="button" class="headline" id="headline" hidden></button>
+      <button type="button" class="layerbtn" id="layerbtn" aria-label="Find industries"></button>
     `;
     iconize(root);
     root.querySelector('#menubtn')!.addEventListener('click', handlers.onMenu);
@@ -113,6 +114,11 @@ export class Hud {
     this.mapInfo =
       `Seed “${map.seed}” · ${type} · ${SIZE_LABEL[map.settings.size]} · ${map.towns.length} towns · ` +
       `${map.industries.length} industries${ms > 0 ? ` · ${Math.round(ms)} ms` : ''}${retry}`;
+  }
+
+  /** The button below the bar that opens the industry map. */
+  get layerButton(): HTMLButtonElement {
+    return this.root.querySelector('#layerbtn')!;
   }
 
   /** One line about the map being played (seed, type, size…), for the menu. */

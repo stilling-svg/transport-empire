@@ -146,6 +146,10 @@ export const ICONS: Record<string, Draw> = {
   power: (p) => p.rows(3, 1, '....yyyy..', '...yyyy...', '..yyyy....', '..yyy.....', '.yyyyyyy..', '.yyyyyyY..', '....yyY...', '...yyY....', '..yyY.....', '..yY......', '.yY.......', '.Y........'),
   transformer: (p) => p.box(3, 6, 10, 8, 'g').rows(4, 7, 'G.G.G.G.', 'G.G.G.G.', 'G.G.G.G.', 'G.G.G.G.', 'G.G.G.G.').box(4, 3, 1, 3, 'w').box(7, 3, 1, 3, 'w').box(11, 3, 1, 3, 'w').box(2, 14, 12, 1, 's').line(4, 2, 11, 2, 'y'),
   search: (p) => p.disc(6, 6, 5, 's').disc(6, 6, 3.4, 'b').dot(5, 4, 'w').dot(4, 5, 'w').line(10, 10, 14, 14, 'n').line(11, 10, 14, 13, 'n').line(10, 11, 13, 14, 'n'),
+  map: (p) => p.rows(1, 3, 'nnnn.....nnnn.', 'nlln.nnnnnllln', 'nllnnlllnnlbbn', 'nlbnnllrnnbbbn', 'nbbnnlrlnnblln', 'nbbnnbllnnllrn', 'nblnnbblnnlrln', 'nllnnblbnnllln', 'nlnnnllnnnllnn', 'nn...nnn..nn..'),
+  coal: (p) => p.rows(2, 2, '.....dd.....', '...ddgd..dd.', '..ddsddddgd.', '..dddddsddd.', '.ssssssssss.', '.eeeeeeeeee.', '.eEEeEEeEEe.', '.eEEeEEeEEe.', '..eeeeeeee..', '..dd....dd..', '..dd....dd..'),
+  bread: (p) => p.disc(5, 6, 3.6, 'e').disc(10, 6, 3.6, 'e').box(3, 6, 10, 7, 'e').disc(5.5, 6.5, 2.6, 'n').disc(9.5, 6.5, 2.6, 'n').box(4, 7, 8, 5, 'n').box(5, 8, 1, 2, 'o').box(9, 9, 1, 2, 'o'),
+  saw: (p) => p.disc(7.5, 7.5, 5.2, 's').dot(7, 1, 's').dot(8, 1, 's').dot(1, 7, 's').dot(1, 8, 's').dot(14, 7, 's').dot(14, 8, 's').dot(7, 14, 's').dot(8, 14, 's').box(2, 3, 2, 1, 's').box(12, 3, 1, 2, 's').box(12, 12, 2, 1, 's').box(3, 11, 1, 2, 's').disc(7.5, 7.5, 3, 'g').disc(7.5, 7.5, 1.2, 'd'),
   dice: (p) => p.box(2, 2, 12, 12, 'w').box(12, 3, 2, 11, 'c').box(3, 12, 11, 2, 'c').box(4, 4, 2, 2, 'r').box(9, 4, 2, 2, 'r').box(4, 9, 2, 2, 'r').box(9, 9, 2, 2, 'r').box(7, 7, 1, 1, 'r'),
 };
 

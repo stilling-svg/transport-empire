@@ -421,6 +421,13 @@ detaljerne.
 - **☰-menuen:** gem, indlæs, lister over køretøjer, stationer og byer (tryk for at
   hoppe derhen på kortet), økonomi, tilskud, nyheder, mål, til/fra for bevægelse,
   vejr, musik og lyde, kopiér kortlink, nyt spil og hovedmenu.
+- **Industrikort:** knappen 🗺 under top-baren (også i ☰) gør kortet mørkere og sætter et
+  mærke på hver industri, som kan ses uanset zoom. Farven viser varekæden (rød: kul og
+  strøm, gul: korn og fødevarer, grøn: træ og planker). Runde mærker leverer råvarer,
+  firkantede modtager dem. En grøn prik betyder, at industrien er med i en rute i drift.
+  Nederst vælger man én slags; så peger mærker ved skærmens kant mod dem, der ligger
+  udenfor. Et tryk på et mærke hopper derhen og åbner panelet. Kortet kan være åbent,
+  mens man bygger (uden mørklægning).
 - **Nyheder:** et tryk på en overskrift med 🔍 Show hopper til stedet og åbner panelet for
   det, der ligger der (kraftværk, by osv.). I nyhedsarkivet (📰) kan de seneste 12
   nyheder trykkes på samme måde. Nyheder uden et sted, fx om brændstofpriser, åbner arkivet.
