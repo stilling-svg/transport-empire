@@ -134,7 +134,7 @@ Indhold:
   der får leveret gods, tæller nu som betjente, så de ikke lukker.
 
 Færdig når:
-- [x] En bot-spiller kan nå målet på Normal på de fleste seeds (44 af 50 kort, test)
+- [x] En bot-spiller kan nå målet på Normal på de fleste seeds (39 af 50 kort, test)
 - [x] Konkurs og sejr udløses korrekt (test)
 - [ ] Ejeren har spillet et helt spil igennem og givet feedback
 
