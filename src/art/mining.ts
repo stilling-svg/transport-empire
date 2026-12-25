@@ -139,6 +139,36 @@ export function mast(): Solid[] {
   return out;
 }
 
+/** A transformer station on one tile. The mast of the line stands in the middle. */
+export function transformerStation(): Solid[] {
+  const out: Solid[] = [];
+  const tank = plain(C.GREEN, 0.5);
+  // Two transformers with cooling fins and white insulators.
+  for (const [u, v] of [[4.5, 19.5], [20, 5.5]] as const) {
+    out.push(...box(u, v, 0, u + 8, v + 6.5, 1, plain(C.PAVING, 0.6)));
+    out.push(...box(u + 1, v + 1, 1, u + 7, v + 5.5, 8, { top: plain(C.GREEN, 1.4), v: (a) => [C.GREEN, mod(a, 2) < 1 ? 1.2 : -0.8], u: tank }));
+    out.push(column(u + 4, v + 1.8, 8, 10.4, 1.1, 1.1, plain(C.STEEL, 0.6)));
+    for (const k of [0, 1, 2]) out.push(column(u + 2 + k * 2, v + 4, 8, 11, 0.7, 0.5, (_a, b) => [C.WHITE, mod(b, 1.4) < 0.7 ? 1 : -0.6]));
+  }
+  // The switch house, with a warning sign on the door.
+  const wall: Material = (a, b) => {
+    if (a > 2.6 && a < 5.6 && b < 5.6) return b > 3 && b < 4.6 && a > 3.4 && a < 4.8 ? [C.GOLD, 1.6] : [C.IRON, 0.6];
+    return [C.BRICK, mod(b, 1.6) < 0.4 ? -1 : 0.4];
+  };
+  out.push(...box(19.5, 20, 0, 28, 27.5, 8, { top: plain(C.ROOF_SLATE), v: wall, u: wall }));
+  out.push(...box(18.8, 19.3, 8, 28.7, 28.2, 9.2, plain(C.ROOF_SLATE, 0.8)));
+  // A wire fence with a gap for the gate.
+  const mesh: Material = (a, b) => (mod(a, 5) < 0.8 || b > 4 || mod(a + b, 2) < 0.6 ? [C.STEEL, 0.4] : null);
+  const gate: Material = (a, b, ...rest) => (a > 12 && a < 19 ? null : (mesh as (a: number, b: number, ...r: unknown[]) => ReturnType<Material>)(a, b, ...rest));
+  out.push(
+    face([[1.5, 30.5, 0], [30.5, 30.5, 0], [30.5, 30.5, 4.8], [1.5, 30.5, 4.8]], gate, [0, 1, 0]),
+    face([[1.5, 1.5, 0], [30.5, 1.5, 0], [30.5, 1.5, 4.8], [1.5, 1.5, 4.8]], mesh, [0, 1, 0]),
+    face([[30.5, 1.5, 0], [30.5, 30.5, 0], [30.5, 30.5, 4.8], [30.5, 1.5, 4.8]], mesh, [1, 0, 0]),
+    face([[1.5, 1.5, 0], [1.5, 30.5, 0], [1.5, 30.5, 4.8], [1.5, 1.5, 4.8]], mesh, [1, 0, 0]),
+  );
+  return out;
+}
+
 /** An electric street lamp at the back of a street along u. */
 export function streetLamp(): Solid[] {
   const iron = plain(C.GREEN, 0.4);

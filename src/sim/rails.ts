@@ -2,6 +2,7 @@
  * Railway rules: where track can go, what it costs, level crossings and
  * stations (GDD 5.1).
  */
+import { hasTransformer } from './power.ts';
 import costs from '../data/costs.json' with { type: 'json' };
 import vehicleData from '../data/vehicles.json' with { type: 'json' };
 import { Occupant, Terrain, WaterKind } from '../mapgen/types.ts';
@@ -45,6 +46,7 @@ export function planRail(state: RoadState, path: readonly number[], platform: re
     else {
       if (map.occupant[i] === Occupant.Industry) fail('An industry is in the way');
       if (state.depotAt[i]! >= 0) fail('A depot is in the way');
+      if (hasTransformer(state, i)) fail('A transformer station is in the way');
       if (map.occupant[i] === Occupant.Town && state.roads[i] === 0) fail('Houses are in the way');
 
       const entrance = portalProblem(state, 'rail', i, [prev, next].filter((n) => n >= 0).map((n) => dirBetween(width, i, n)));

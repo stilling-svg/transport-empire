@@ -4,6 +4,7 @@
  * bridges over rivers, no building through houses or industries).
  * Used by the test bot today and by computer opponents later.
  */
+import { hasTransformer } from './power.ts';
 import costs from '../data/costs.json' with { type: 'json' };
 import { Occupant, Terrain, WaterKind } from '../mapgen/types.ts';
 import { DIRS } from './constants.ts';
@@ -62,7 +63,7 @@ export function findBuildPath(
     const water = map.water[i]!;
     if (water === WaterKind.Sea || water === WaterKind.Lake) return false;
     if (world.portal[i] !== 0) return false;
-    if (map.occupant[i] === Occupant.Industry || world.depotAt[i]! >= 0) return false;
+    if (map.occupant[i] === Occupant.Industry || world.depotAt[i]! >= 0 || hasTransformer(world, i)) return false;
     if (map.occupant[i] === Occupant.Town && world.roads[i] === 0) return false;
     if (water === WaterKind.River && layer[i] !== 0) return false;
     // Keep it simple: roads avoid track and track avoids roads and towns.

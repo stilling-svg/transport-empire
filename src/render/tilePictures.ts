@@ -6,6 +6,7 @@ import { BOATS, CLUMPS, HOUSES, PERIOD, PROMENADES, RAIL_BRIDGES, REEDS, ROAD_BR
 import { Occupant, Terrain, WaterKind, type IndustryType } from '../mapgen/types.ts';
 import { bridgeAt } from '../sim/bridges.ts';
 import { RoadOwner } from '../sim/constants.ts';
+import { hasTransformer } from '../sim/power.ts';
 import { diagonalOf } from '../sim/diagonal.ts';
 import { kindAt, tilesOf } from '../sim/stations.ts';
 import type { Stop } from '../sim/types.ts';
@@ -64,7 +65,7 @@ function landKind(world: World, i: number): Kind {
   if (quay) return quay.stone ? 'paving' : 'boards';
   if (pitsOf(world).has(i)) return 'yard';
   if (map.occupant[i] === Occupant.Industry) return 'yard';
-  if (world.depotAt[i]! >= 0) return 'yard';
+  if (world.depotAt[i]! >= 0 || hasTransformer(world, i)) return 'yard';
   if (map.occupant[i] === Occupant.Town) return world.roads[i] !== 0 || !isCottage(world, i) ? 'paving' : 'grass';
   switch (map.terrain[i]) {
     case Terrain.Rough:
@@ -346,6 +347,7 @@ function standing(world: World, view: MapView, u: number, v: number, i: number):
     return { name: `${model}.${r % HOUSES[model]}${lit}.${turn}`, back: 0, strip: '', lift: 0 };
   }
   if (map.water[i] !== WaterKind.None) return waterObject(world, view, u, v, i, r);
+  if (hasTransformer(world, i)) return { name: 'transformer', back: 0, strip: '', lift: 0 };
   const pit = pitsOf(world).get(i);
   if (pit) {
     const a = view.toView(pit.x, pit.y);

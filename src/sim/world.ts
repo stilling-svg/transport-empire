@@ -17,7 +17,7 @@ import { monthlySubsidies, type Subsidy } from './subsidies.ts';
 import { MIN_REPUTATION_FOR_STATIONS, monthlyTowns, newTownStats, treesFelled, type TownStats } from './towns.ts';
 import { checkGame, difficultyRules, type DifficultyRules, type GameEvent, type GameStatus } from './rules.ts';
 import { bridgeAt } from './bridges.ts';
-import { POWER, cutPower, planPower, powerDaily, powerMonthly, type PowerPlan } from './power.ts';
+import { POWER, TRANSFORMER, cutPower, hasTransformer, planPower, transformerProblem, powerDaily, powerMonthly, type PowerPlan } from './power.ts';
 import { planRail, planStation, type StationPlan } from './rails.ts';
 import { buildTownRoads, isStraightRoad, planRoad, type RoadPlan } from './roads.ts';
 import {
@@ -346,6 +346,7 @@ export class World {
     let value = 0;
     for (let i = 0; i < this.size; i++) {
       if (this.power[i] !== 0) value += POWER.linePerTile;
+      if (hasTransformer(this, i)) value += POWER.transformer;
       if (this.roads[i + this.size] !== 0 || this.rails[i + this.size] !== 0) value += costs.tunnelPerTile;
       const bridge = this.map.water[i] !== WaterKind.None;
       if (this.roadOwner[i] === RoadOwner.Player && this.depotAt[i]! < 0) {
@@ -452,6 +453,19 @@ export class World {
     }
     this.finance.spend('construction', plan.cost);
     return { ok: true, cost: plan.cost };
+  }
+
+  /** A transformer station on a power line, so the line can supply more than one town. */
+  placeTransformer(i: number): ActionResult {
+    const reason = transformerProblem(this, i);
+    if (reason) return { ok: false, cost: 0, reason };
+    const cost = POWER.transformer;
+    if (!this.finance.canAfford(cost)) return { ok: false, cost, reason: NOT_ENOUGH_MONEY };
+    this.saveUndo(cost);
+    this.power[i] = this.power[i]! | TRANSFORMER;
+    this.dirty.add(i);
+    this.finance.spend('construction', cost);
+    return { ok: true, cost };
   }
 
   /** Raises the ground below roads and track; see earthworks.ts. */
@@ -665,7 +679,11 @@ export class World {
       if (i < 0 || i >= this.size) continue;
       // A power line over the player's road stays until the road is gone.
       if (this.power[i] !== 0 && !own(i)) {
-        cutPower(this, i);
+        // A transformer station goes first and leaves the line.
+        if (hasTransformer(this, i) && this.power[i] !== TRANSFORMER) {
+          this.power[i] = this.power[i]! & ~TRANSFORMER;
+          this.dirty.add(i);
+        } else cutPower(this, i);
         removed++;
         continue;
       }
@@ -771,7 +789,7 @@ export class World {
     const { width, height } = map;
     if (i < 0 || i >= this.size) return { ok: false, cost: 0, reason: 'Outside the map' };
     if (map.water[i] !== WaterKind.None) return { ok: false, cost: 0, reason: 'Cannot build on water' };
-    if (map.occupant[i] !== Occupant.None || this.roads[i] !== 0 || this.rails[i] !== 0 || this.depotAt[i]! >= 0) {
+    if (map.occupant[i] !== Occupant.None || this.roads[i] !== 0 || this.rails[i] !== 0 || this.depotAt[i]! >= 0 || hasTransformer(this, i)) {
       return { ok: false, cost: 0, reason: 'Something is in the way' };
     }
     const x = i % width;

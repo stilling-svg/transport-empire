@@ -25,7 +25,7 @@ import { BANKRUPTCY_LOSE_MONTHS, DEADLINE_YEAR } from './sim/rules.ts';
 import { isAwarded, placeName, placeTile, type Subsidy } from './sim/subsidies.ts';
 import { MIN_REPUTATION_FOR_STATIONS, growthRate } from './sim/towns.ts';
 import { industryInfo, stopAccepts, stopSupplies } from './sim/economy.ts';
-import { powerDemand, powerGrids, powerPrice, POWER } from './sim/power.ts';
+import { hasTransformer, transformerProblem, powerDemand, powerGrids, powerPrice, POWER } from './sim/power.ts';
 import { pitsOf } from './render/pits.ts';
 import { EARNINGS, LEDGER_KEYS, LEDGER_LABELS, ledgerTotal, type Ledger } from './sim/finance.ts';
 import { DEPOT_CAPACITY, SERVICE_INTERVAL_DAYS, industryName, vehicleAgeYears } from './sim/events.ts';
@@ -116,6 +116,8 @@ interface ArrowPress {
 
 /** Following a vehicle starts at least this close; the player can zoom as they like afterwards. */
 const FOLLOW_ZOOM = 2;
+/** Going to a story in the news comes at least this close. */
+const CLOSE_ZOOM = 1.5;
 /** How far a finger may wobble and still be a tap (for road, track and arrows). */
 const WOBBLE = 9;
 /** Holding an arrow builds on after this many ms, then once every so often. */
@@ -633,6 +635,7 @@ export class Game {
           result = this.world.buildTunnel(this.toolbar.currentMode === 'rail' ? 'rail' : 'road', this.dragPath[0]!, this.tapTile);
         } else if (tool === 'raildepot' && this.tapTile >= 0) result = this.world.placeDepot(this.tapTile, 'rail');
         else if (tool === 'power' && this.dragPath.length > 0) result = this.buildPower();
+        else if (tool === 'transformer' && this.tapTile >= 0) result = this.buildTransformer(this.tapTile);
         else if (tool === 'demolish' && this.dragPath.length > 0) result = this.world.demolish(this.dragPath);
         else if (tool === 'busstop' && this.tapTile >= 0) result = this.world.placeStop(this.tapTile, 'bus');
         else if (tool === 'truckstop' && this.tapTile >= 0) result = this.world.placeStop(this.tapTile, 'truck');
@@ -895,6 +898,11 @@ export class Game {
       else this.toolbar.showHint(plan.reason ?? '', path.length < 2 ? 'info' : 'error');
     } else if (tool === 'demolish') {
       this.overlay.showTiles(this.world, this.dragPath, PREVIEW_BAD);
+    } else if (tool === 'transformer' && this.tapTile >= 0) {
+      const at = this.nearLine(this.tapTile);
+      const problem = transformerProblem(this.world, at);
+      this.overlay.showTiles(this.world, [at], problem ? PREVIEW_BAD : PREVIEW_OK, 0.45);
+      this.toolbar.showHint(problem ?? `Transformer station · ${formatMoney(POWER.transformer)}`, problem ? 'error' : 'ok');
     } else if (this.tapTile >= 0) {
       this.overlay.showTiles(this.world, [this.tapTile], PREVIEW_OK, 0.35);
       const note = tool === 'busstop' || tool === 'truckstop' ? this.joinNote([this.tapTile]) : '';
@@ -914,6 +922,27 @@ export class Game {
     return result.ok ? { ...result, reason: this.powerNote(path[0]!) } : result;
   }
 
+  /** The tapped tile, or the nearest one with room below a line: wires hang high above their tiles. */
+  private nearLine(tile: number): number {
+    const { width, height } = this.world.map;
+    const [x, y] = [tile % width, Math.floor(tile / width)];
+    let best = tile;
+    let near = transformerProblem(this.world, tile) === null ? 0 : Infinity;
+    for (let b = Math.max(0, y - 2); b <= Math.min(height - 1, y + 2); b++) {
+      for (let a = Math.max(0, x - 2); a <= Math.min(width - 1, x + 2); a++) {
+        const far = Math.hypot(a - x, b - y);
+        if (far < near && transformerProblem(this.world, b * width + a) === null) [best, near] = [b * width + a, far];
+      }
+    }
+    return best;
+  }
+
+  private buildTransformer(tapped: number): ActionResult {
+    const tile = this.nearLine(tapped);
+    const result = this.world.placeTransformer(tile);
+    return result.ok ? { ...result, reason: this.powerNote(tile) } : result;
+  }
+
   /** What the power line on a tile joins together, or what is missing. */
   private powerNote(tile: number): string {
     const grid = powerGrids(this.world).find((g) => g.tiles.includes(tile));
@@ -922,7 +951,8 @@ export class Game {
     if (grid.stations.length === 0) return 'not joined to a power station yet';
     if (names.length === 0) return 'now lead it on to a town';
     const coal = grid.stations.some((id) => this.world.industryStats[id]!.stock > 0);
-    return `supplies ${names.join(', ')}${coal ? '' : ' as soon as coal is delivered'}`;
+    const waiting = grid.waiting.map((id) => this.world.map.towns[id]!.name);
+    return `supplies ${names.join(', ')}${coal ? '' : ' as soon as coal is delivered'}${waiting.length > 0 ? ` · 🔌 ${waiting.join(', ')} needs a transformer station` : ''}`;
   }
 
   private joinNote(tiles: readonly number[]): string {
@@ -945,6 +975,7 @@ export class Game {
         raildepot: 'Train depot built',
         tunnel: 'Tunnel built',
         power: 'Power line built',
+        transformer: 'Transformer station built',
         demolish: 'Removed',
         view: '',
       }[tool];
@@ -1069,7 +1100,7 @@ export class Game {
     } else if (hasRail) lines.push(water !== WaterKind.None ? 'Railway bridge' : 'Railway track');
     if (world.roads[tile + world.size] !== 0) lines.push('A road tunnel runs below');
     else if (world.rails[tile + world.size] !== 0) lines.push('A railway tunnel runs below');
-    if (world.power[tile] !== 0) lines.push(`⚡ Power line · ${this.powerNote(tile)}`);
+    if (world.power[tile] !== 0) lines.push(`${hasTransformer(world, tile) ? '🔌 Transformer station' : '⚡ Power line'} · ${this.powerNote(tile)}`);
     this.showPanel({
       title: water !== WaterKind.None ? WATER_NAMES[water]! : TERRAIN_NAMES[map.terrain[tile]!]!,
       lines,
@@ -1165,6 +1196,11 @@ export class Game {
           const need = towns.reduce((sum, t) => sum + powerDemand(this.world, t), 0);
           lines.push(`⚡ Supplies ${towns.map((t) => this.world.map.towns[t]!.name).join(', ')} · they want ${Math.round(need)} t a month`);
           lines.push(`Last month: ${Math.round(st.powerLastMonth)} t burnt · sold for about ${formatMoney(Math.round(st.powerLastMonth * powerPrice(this.world)))}`);
+          const waiting = [...new Set(powerGrids(this.world).filter((g) => g.stations.includes(id)).flatMap((g) => g.waiting))].filter((t) => !towns.includes(t));
+          if (waiting.length > 0) {
+            lines.push(`🔌 ${waiting.map((t) => this.world.map.towns[t]!.name).join(', ')} needs a transformer station on the line`);
+            actions.push({ label: '🔌 Build transformer station', primary: true, onClick: () => this.startPowerLine('transformer') });
+          }
         } else lines.push('⚡ Join it to towns with power lines and sell them electricity');
         actions.push({ label: '⚡ Build power line', primary: towns.length === 0, onClick: () => this.startPowerLine() });
       }
@@ -1173,9 +1209,9 @@ export class Game {
     render();
   }
 
-  private startPowerLine(): void {
+  private startPowerLine(tool: 'power' | 'transformer' = 'power'): void {
     this.toolbar.setMode('power');
-    this.selectTool('power');
+    this.selectTool(tool);
   }
 
   // -------------------------------------------------------------------------
@@ -1629,7 +1665,8 @@ export class Game {
     this.unreadNews += fresh;
     const headline = [...w.news].reverse().find((n) => !n.quiet);
     if (headline) {
-      this.hud.showHeadline(headline.text, headline.kind);
+      const { tile } = headline;
+      this.hud.showHeadline(headline.text, headline.kind, tile === undefined ? null : () => this.showPlace(tile));
       this.audio.play('bell', { rate: headline.kind === 'bad' ? 0.7 : 1 });
     }
     this.hud.setUnread(this.unreadNews);
@@ -1639,22 +1676,28 @@ export class Game {
   private showNews(): void {
     this.unreadNews = 0;
     this.hud.setUnread(0);
-    const items = this.world.news.filter((n) => !n.quiet).slice(-8).reverse();
+    const items = this.world.news.filter((n) => !n.quiet).slice(-12).reverse();
     const icon = { good: '🟢', bad: '🔴', info: '🔵' } as const;
     this.selectTool('view');
     this.showPanel({
       title: '📰 News',
-      lines: items.length
-        ? items.map((n) => `${icon[n.kind]} ${formatDate(n.day)} · ${n.text}`)
-        : ['Nothing has happened yet.'],
-      actions: items
-        .filter((n) => n.tile !== undefined)
-        .slice(0, 3)
-        .map((n) => ({
-          label: `Show: ${n.text.length > 28 ? `${n.text.slice(0, 27)}…` : n.text}`,
-          onClick: () => this.jumpTo(n.tile!),
-        })),
+      lines: items.length ? ['Tap a story to go there'] : ['Nothing has happened yet.'],
+      actions: items.map((n) => ({
+        label: `${icon[n.kind]} ${n.text.replaceAll(' · ', ', ')} · ${formatDate(n.day)}${n.tile === undefined ? '' : ' · 🔍 show'}`,
+        disabled: n.tile === undefined,
+        onClick: () => this.showPlace(n.tile!),
+      })),
+      stories: true,
     });
+  }
+
+  /** Goes to a place on the map and opens what stands there. */
+  private showPlace(tile: number): void {
+    this.selectTool('view');
+    this.showInfo(tile);
+    this.jumpTo(tile);
+    this.camera.atLeast(CLOSE_ZOOM);
+    this.jumpTo(tile);
   }
 
   private toggleWeather(): void {
@@ -1704,8 +1747,16 @@ export class Game {
     const y = (tile - x) / map.width;
     const { u, v } = this.renderer.view.toView(x, y);
     const p = tileCenter(u, v, map.heights[tile]!);
-    this.camera.centerOn(p.px, p.py);
-    this.needsRender = true;
+    const place = (): void => {
+      // The middle of the map that is not covered by the bars or an open panel.
+      const top = this.hud.bottom;
+      const bottom = Math.max(top + 60, this.panel.isOpen ? this.panel.top : this.toolbar.top);
+      this.camera.centerOn(p.px, p.py, (top + bottom) / 2);
+      this.needsRender = true;
+    };
+    place();
+    // Once more when the panel that is opened together with the jump is there.
+    queueMicrotask(place);
   }
 
   // -------------------------------------------------------------------------
@@ -1972,6 +2023,7 @@ export class Game {
             'Grows faster when last month it had:',
             `${tick(s.pickedLastMonth > 0)} passengers or mail carried · ${tick(s.foodLastMonth > 0)} food · ${tick(s.planksLastMonth > 0)} planks · ${tick(s.powerLastMonth > 0)} electricity`,
             `⚡ Electricity: ${s.powered ? 'on' : 'none'} · wants ${Math.round(powerDemand(w, townId))} t of coal a month${s.powerLastMonth > 0 ? ` · used ${Math.round(s.powerLastMonth)} t last month` : ''}`,
+            ...(!s.powered && powerGrids(w).some((g) => g.waiting.includes(townId)) ? ['🔌 The power line needs a transformer station to supply more than one town'] : []),
             `Reputation ${rep} / 100 (${repWord})${rep < MIN_REPUTATION_FOR_STATIONS ? ' – no new stations allowed' : ''}`,
             'Good service raises it; felling trees nearby lowers it.',
             'Town streets are free to use',

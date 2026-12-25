@@ -7,6 +7,7 @@
  * A tunnel is a straight line between two entrances at the same height. An
  * entrance is an ordinary tile with one side leading underground.
  */
+import { hasTransformer } from './power.ts';
 import costs from '../data/costs.json' with { type: 'json' };
 import { Occupant, WaterKind } from '../mapgen/types.ts';
 import { DIRS, dirInfo } from './constants.ts';
@@ -80,6 +81,7 @@ function entranceProblem(state: RoadState, kind: TunnelKind, i: number, out: num
   if (inUse(state, i)) return 'Another tunnel is in the way';
   if (state.stopAt[i]! >= 0) return 'A stop is in the way of the entrance';
   if (state.depotAt[i]! >= 0) return 'A depot is in the way of the entrance';
+  if (hasTransformer(state, i)) return 'A transformer station is in the way of the entrance';
   if (other !== 0) return kind === 'road' ? 'Track is in the way of the entrance' : 'A road is in the way of the entrance';
   if ((own & ~out) !== 0) return `The ${kind === 'road' ? 'road' : 'track'} must lead straight into the hill`;
   return null;

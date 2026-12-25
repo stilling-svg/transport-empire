@@ -5,13 +5,19 @@
  * Lines run from tile to tile like roads (`world.power` holds the directions)
  * but above everything else, so they may cross roads, track, water and woods.
  * They reach the stations and towns on or right beside their tiles.
+ *
+ * A grid supplies one town, the nearest. With a transformer station anywhere on
+ * it, it supplies them all.
  */
 import data from '../data/power.json' with { type: 'json' };
-import { Occupant } from '../mapgen/types.ts';
+import { Occupant, WaterKind } from '../mapgen/types.ts';
 import { DIRS, RoadOwner, dirBetween } from './constants.ts';
 import type { World } from './world.ts';
 
 export const POWER = data;
+/** Set in `world.power`, beside the direction bits, where a transformer station stands. */
+export const TRANSFORMER = 16;
+export const hasTransformer = (state: { power: Uint8Array }, i: number): boolean => (state.power[i]! & TRANSFORMER) !== 0;
 const DAYS_PER_MONTH = 30;
 /** Houses and streets lie within this distance of the middle of a town. */
 const LIGHT_REACH = 14;
@@ -43,6 +49,18 @@ export function planPower(world: World, path: readonly number[]): PowerPlan {
   return { ok: true, cost: fresh.size * data.linePerTile, links };
 }
 
+/** Why no transformer station can stand on a tile, or null. */
+export function transformerProblem(world: World, i: number): string | null {
+  if (i < 0 || i >= world.size) return 'Outside the map';
+  if (hasTransformer(world, i)) return 'There is a transformer station already';
+  if (world.power[i] === 0) return 'Tap a power line to put a transformer station on it';
+  if (world.map.water[i] !== WaterKind.None) return 'Cannot build on water';
+  if (world.map.occupant[i] !== Occupant.None || world.roads[i] !== 0 || world.rails[i] !== 0 || world.depotAt[i]! >= 0) {
+    return 'Something is in the way: choose open land below the line';
+  }
+  return null;
+}
+
 /** Takes the line off a tile, and the ends that led to it off its neighbours. */
 export function cutPower(world: World, i: number): void {
   const { width, height } = world.map;
@@ -64,7 +82,10 @@ export function cutPower(world: World, i: number): void {
 export interface Grid {
   tiles: number[];
   stations: number[];
+  /** The towns that get power. */
   towns: number[];
+  /** Towns on the grid that need a transformer station first. */
+  waiting: number[];
 }
 
 export function powerGrids(world: World): Grid[] {
@@ -77,26 +98,58 @@ export function powerGrids(world: World): Grid[] {
     const tiles = [start];
     seen.add(start);
     const stations = new Set<number>();
-    const towns = new Set<number>();
+    const all = new Set<number>();
     for (let q = 0; q < tiles.length; q++) {
       const i = tiles[q]!;
       const x = i % width;
       const y = (i - x) / width;
-      reach(world, i, stations, towns);
+      reach(world, i, stations, all);
       for (const d of DIRS) {
         const [nx, ny] = [x + d.dx, y + d.dy];
         if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
         const n = ny * width + nx;
-        reach(world, n, stations, towns);
+        reach(world, n, stations, all);
         if ((power[i]! & d.bit) === 0 || seen.has(n)) continue;
         seen.add(n);
         tiles.push(n);
       }
     }
     const sorted = (s: Set<number>): number[] => [...s].sort((a, b) => a - b);
-    grids.push({ tiles, stations: sorted(stations), towns: sorted(towns) });
+    const towns = suppliedTowns(world, tiles, all);
+    grids.push({ tiles, stations: sorted(stations), towns: sorted(towns), waiting: sorted(all).filter((id) => !towns.has(id)) });
   }
   return grids;
+}
+
+/** All towns on a grid with a transformer station; otherwise only the nearest to a power station along the line. */
+function suppliedTowns(world: World, tiles: readonly number[], all: Set<number>): Set<number> {
+  if (all.size < 2 || tiles.some((i) => hasTransformer(world, i))) return all;
+  const { width, height } = world.map;
+  const around = (i: number, wires: boolean): number[] => {
+    const x = i % width;
+    const y = (i - x) / width;
+    return DIRS.filter((d) => (!wires || (world.power[i]! & d.bit) !== 0) && x + d.dx >= 0 && y + d.dy >= 0 && x + d.dx < width && y + d.dy < height).map(
+      (d) => (y + d.dy) * width + x + d.dx,
+    );
+  };
+  const touches = (i: number): { stations: Set<number>; towns: Set<number> } => {
+    const found = { stations: new Set<number>(), towns: new Set<number>() };
+    for (const n of [i, ...around(i, false)]) reach(world, n, found.stations, found.towns);
+    return found;
+  };
+  const queue = tiles.filter((i) => touches(i).stations.size > 0).sort((a, b) => a - b);
+  if (queue.length === 0) return all; // nothing is sold anyway
+  const seen = new Set(queue);
+  for (let q = 0; q < queue.length; q++) {
+    const towns = [...touches(queue[q]!).towns];
+    if (towns.length > 0) return new Set([Math.min(...towns)]);
+    for (const n of around(queue[q]!, true)) {
+      if (seen.has(n)) continue;
+      seen.add(n);
+      queue.push(n);
+    }
+  }
+  return all;
 }
 
 function reach(world: World, i: number, stations: Set<number>, towns: Set<number>): void {
@@ -119,7 +172,9 @@ export function powerPrice(world: World): number {
 /** One day of power: stations burn coal for the towns on their grid. */
 export function powerDaily(world: World): void {
   const wanted = new Map<number, number>();
+  const waiting = new Set<number>();
   for (const grid of powerGrids(world)) {
+    for (const id of grid.waiting) waiting.add(id);
     const burning = grid.stations.filter((id) => {
       const s = world.industryStats[id]!;
       return s.stock > 0 && !(s.strikeMonths > 0 && !s.strikeWarned);
@@ -151,17 +206,18 @@ export function powerDaily(world: World): void {
     const left = wanted.get(id);
     const got = left !== undefined && left < (powerDemand(world, id) / DAYS_PER_MONTH) * 0.999;
     s.darkDays = got ? 0 : s.darkDays + 1;
-    if (got !== s.powered && (got || s.darkDays >= data.darkAfterDays)) switchLights(world, id, got);
+    if (got !== s.powered && (got || s.darkDays >= data.darkAfterDays)) switchLights(world, id, got, waiting.has(id));
   });
 }
 
-function switchLights(world: World, id: number, on: boolean): void {
+function switchLights(world: World, id: number, on: boolean, waiting: boolean): void {
   const { map } = world;
   const town = map.towns[id]!;
   const s = world.townStats[id]!;
   s.powered = on;
   const at = town.y * map.width + town.x;
-  if (!on) world.addNews(`The lights are out in ${town.name}: no power is coming through`, 'bad', at, true);
+  if (!on && waiting) world.addNews(`The lights are out in ${town.name}: a line to more than one town needs a transformer station`, 'bad', at);
+  else if (!on) world.addNews(`The lights are out in ${town.name}: no power is coming through`, 'bad', at, true);
   else world.addNews(s.electrified ? `${town.name} has power again` : `${town.name} has electric light!`, 'good', at, s.electrified);
   if (on) s.electrified = true;
   // Lit windows and street lamps.

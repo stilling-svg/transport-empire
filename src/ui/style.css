@@ -365,9 +365,11 @@ select {
 /* A strip of newspaper. */
 .headline,
 .headline:active:not(:disabled) {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   width: calc(100% - 4px);
-  min-height: 34px;
+  min-height: 44px;
   margin-top: 6px;
   padding: 7px 10px;
   text-align: left;
@@ -375,6 +377,16 @@ select {
   background: var(--paper);
   color: var(--paper-ink);
   box-shadow: inset 4px 0 0 #4f8fc4, var(--edge);
+}
+
+.headline > :first-child {
+  flex: 1;
+}
+
+.headline > .show {
+  white-space: nowrap;
+  font: 700 13px/1 var(--text);
+  color: var(--red);
 }
 
 .headline[data-kind='good'] {
@@ -544,6 +556,16 @@ select {
 
 .entry.primary .entry-note {
   color: var(--paper-ink);
+}
+
+/* News: the text matters more than the button. */
+.stories .entry-name {
+  font: 600 14px/1.3 var(--text);
+}
+
+.stories .entry:disabled {
+  opacity: 1;
+  box-shadow: none;
 }
 
 .panel-actions.grid {

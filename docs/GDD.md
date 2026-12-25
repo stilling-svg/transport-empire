@@ -156,7 +156,13 @@ kommer oven i den almindelige betaling for kullet. Tal ligger i `src/data/power.
 
 - **Ledninger:** spilleren trækker en elledning fra kraftværket til byen for $500 pr.
   felt, ens overalt. Den går over veje, spor, skov, vand og huse. En ledning når
-  det, den rører eller ligger lige ved siden af, og kan have sidegrene til flere byer.
+  det, den rører eller ligger lige ved siden af, og kan have sidegrene.
+- **Transformatorstation ($10.000):** et ledningsnet forsyner kun én by, nemlig den
+  nærmeste målt langs ledningen. Med en transformatorstation et vilkårligt sted på
+  nettet får alle byer på det strøm. Den bygges oven på en ledning på åben jord, og man
+  trækker selv ledningerne videre til byerne. Der kan ikke bygges andet på feltet.
+  I ældre gemte spil med flere byer på nettet går lyset ud i de andre byer efter 10
+  dage, og en nyhed fortæller hvorfor.
 - **Forbrug:** en by vil have strøm for 50 tons kul om måneden pr. 1.000 indbyggere.
 - **Pris:** $12 pr. ton kul × sværhedsgrad (og 25 % mindre i en lavkonjunktur). Byerne
   betaler den 1. i måneden. Det står som "Electricity sold" i økonomien.
@@ -181,6 +187,7 @@ kommer oven i den almindelige betaling for kullet. Tal ligger i `src/data/power.
 | Tunnel (vej/bane) | $2.000 | Lige, højst 20 felter med åbningerne |
 | Busstoppested / læsseplads | $800 | Opland 3 felter; på lige vej eller for enden af en vej |
 | Elledning | $500 | Ens overalt; går over alt andet (afsnit 4.4) |
+| Transformatorstation | $10.000 | På en elledning; nødvendig for mere end én by (afsnit 4.4) |
 | Banegård | $1.500 pr. perronfelt | Opland 4 felter, 2–6 felter på lige spor; tager alle varer |
 | Depot (vej/tog) | $1.000 | Her købes og vedligeholdes køretøjer; maks. 8 køretøjer pr. depot |
 
@@ -384,7 +391,7 @@ detaljerne.
 - **Tilstande:** Se · Vej · Jernbane · Station · Depot · Tunnel · Elledning · Nedrivning. Tilstanden
   vælges i en værktøjslinje nederst, hvor tommelfingeren når. En knap 🚗/🚂/⚡
   skifter mellem vejværktøjer (vej, busstop, læsseplads, depot),
-  jernbaneværktøjer (spor, banegård, togdepot) og elledninger. Tunnel findes ved
+  jernbaneværktøjer (spor, banegård, togdepot) og strøm (elledning, transformator). Tunnel findes ved
   både vej og jernbane. Kraftværkets panel har også knappen "Build power line".
 - **Se-tilstand:** træk med én finger for at panorere, knib for at zoome, tryk
   for at se info om et felt, et køretøj eller en by.
@@ -414,6 +421,9 @@ detaljerne.
 - **☰-menuen:** gem, indlæs, lister over køretøjer, stationer og byer (tryk for at
   hoppe derhen på kortet), økonomi, tilskud, nyheder, mål, til/fra for bevægelse,
   vejr, musik og lyde, kopiér kortlink, nyt spil og hovedmenu.
+- **Nyheder:** et tryk på en overskrift med 🔍 Show hopper til stedet og åbner panelet for
+  det, der ligger der (kraftværk, by osv.). I nyhedsarkivet (📰) kan de seneste 12
+  nyheder trykkes på samme måde. Nyheder uden et sted, fx om brændstofpriser, åbner arkivet.
 - **Paneler:** køretøjsliste, stationsoversigt, økonomi (månedsregnskab),
   tilskud og byer.
 - **Udseende:** et jernbaneselskab fra 1930'erne. Top-bar og værktøjslinje er

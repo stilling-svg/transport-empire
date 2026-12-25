@@ -144,6 +144,8 @@ export const ICONS: Record<string, Draw> = {
   sound: (p) => p.box(2, 6, 3, 5, 's').rows(5, 3, '...s', '..ss', '.sss', 'ssss', 'ssss', 'ssss', 'ssss', '.sss', '..ss', '...s').box(7, 5, 1, 7, 'w').line(11, 6, 11, 10, 'y').line(13, 4, 13, 12, 'y'),
   camera: (p) => p.disc(4.5, 4, 2.4, 's').disc(9.5, 4, 2.4, 's').dot(4, 4, 'd').dot(5, 4, 'd').dot(9, 4, 'd').dot(10, 4, 'd').box(2, 7, 9, 6, 'r').box(2, 12, 9, 1, 'R').box(4, 9, 3, 2, 'y').rows(11, 7, '..s', '.ss', 'sss', 'sss', '.ss', '..s'),
   power: (p) => p.rows(3, 1, '....yyyy..', '...yyyy...', '..yyyy....', '..yyy.....', '.yyyyyyy..', '.yyyyyyY..', '....yyY...', '...yyY....', '..yyY.....', '..yY......', '.yY.......', '.Y........'),
+  transformer: (p) => p.box(3, 6, 10, 8, 'g').rows(4, 7, 'G.G.G.G.', 'G.G.G.G.', 'G.G.G.G.', 'G.G.G.G.', 'G.G.G.G.').box(4, 3, 1, 3, 'w').box(7, 3, 1, 3, 'w').box(11, 3, 1, 3, 'w').box(2, 14, 12, 1, 's').line(4, 2, 11, 2, 'y'),
+  search: (p) => p.disc(6, 6, 5, 's').disc(6, 6, 3.4, 'b').dot(5, 4, 'w').dot(4, 5, 'w').line(10, 10, 14, 14, 'n').line(11, 10, 14, 13, 'n').line(10, 11, 13, 14, 'n'),
   dice: (p) => p.box(2, 2, 12, 12, 'w').box(12, 3, 2, 11, 'c').box(3, 12, 11, 2, 'c').box(4, 4, 2, 2, 'r').box(9, 4, 2, 2, 'r').box(4, 9, 2, 2, 'r').box(9, 9, 2, 2, 'r').box(7, 7, 1, 1, 'r'),
 };
 

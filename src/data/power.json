@@ -1,5 +1,6 @@
 {
   "linePerTile": 500,
+  "transformer": 10000,
   "coalPerPersonPerMonth": 0.05,
   "pricePerTon": 12,
   "maxStore": 300,

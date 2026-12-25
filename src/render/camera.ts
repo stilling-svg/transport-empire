@@ -115,10 +115,11 @@ export class Camera {
   }
 
   /** Moves the camera so the world point (wx, wy) is in the middle of the screen. */
-  centerOn(wx: number, wy: number): void {
+  /** Shows a world point in the middle of the screen, or at another height on it. */
+  centerOn(wx: number, wy: number, sy = this.element.clientHeight / 2): void {
     this.target.position.set(
       this.element.clientWidth / 2 - wx * this.zoom,
-      this.element.clientHeight / 2 - wy * this.zoom,
+      sy - wy * this.zoom,
     );
     this.onChange();
   }
@@ -142,6 +143,12 @@ export class Camera {
   /** Glides closer while following, if the map is further away than `zoom`. */
   comeCloser(zoom: number): void {
     if (this.zoom < zoom) this.zoomGoal = Math.min(zoom, MAX_ZOOM);
+  }
+
+  /** Comes closer at once if the map is further away than `zoom`. */
+  atLeast(zoom: number): void {
+    if (this.zoom < zoom) this.zoomAt(0, 0, zoom / this.zoom);
+    this.onChange();
   }
 
   stopFollowing(): void {

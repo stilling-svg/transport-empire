@@ -7,6 +7,7 @@
  * there is no room, never right beside another road. Towns never build on
  * anything the player owns.
  */
+import { hasTransformer } from './power.ts';
 import costs from '../data/costs.json' with { type: 'json' };
 import data from '../data/towns.json' with { type: 'json' };
 import { Occupant, Terrain, WaterKind } from '../mapgen/types.ts';
@@ -173,6 +174,7 @@ function freeLand(world: World, i: number, centreHeight: number): boolean {
     world.rails[i] === 0 &&
     world.stopAt[i]! < 0 &&
     world.depotAt[i]! < 0 &&
+    !hasTransformer(world, i) &&
     Math.abs(map.heights[i]! - centreHeight) <= 2
   );
 }

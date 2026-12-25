@@ -16,6 +16,8 @@ export interface PanelContent {
   actions?: PanelAction[];
   /** Shows the actions as a grid of icons (the ☰ menu). */
   grid?: boolean;
+  /** The actions are news stories: long texts over the full width. */
+  stories?: boolean;
   /** Called when the player closes the card with ✕. */
   onClose?: () => void;
 }
@@ -78,7 +80,7 @@ export class Panel {
       this.root.append(table);
     }
     if (content.actions?.length) {
-      const row = element('div', `panel-actions${content.grid ? ' grid' : ''}`);
+      const row = element('div', `panel-actions${content.grid ? ' grid' : content.stories ? ' stories' : ''}`);
       for (const a of content.actions) {
         const b = element('button', a.primary ? 'primary' : '') as HTMLButtonElement;
         b.type = 'button';

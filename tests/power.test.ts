@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { WaterKind } from '../src/mapgen/types.ts';
 import { TICKS_PER_DAY } from '../src/sim/constants.ts';
 import { ledgerTotal } from '../src/sim/finance.ts';
-import { POWER, powerDemand, powerGrids } from '../src/sim/power.ts';
+import { POWER, hasTransformer, powerDemand, powerGrids } from '../src/sim/power.ts';
 import { loadGame, saveGame, saveGameToString } from '../src/sim/save.ts';
 import { growthRate, newTownStats } from '../src/sim/towns.ts';
 import { World } from '../src/sim/world.ts';
@@ -66,7 +66,64 @@ describe('power lines', () => {
     w.buildPower(line(w));
     expect(powerGrids(w).map((g) => [g.stations, g.towns])).toEqual([[[plant], [big]]]);
     w.buildPower(col(w.map, 13, 5, 15));
-    expect(powerGrids(w)[0]!.towns).toEqual([big, small]);
+    expect(powerGrids(w)[0]).toMatchObject({ towns: [big], waiting: [small] });
+  });
+});
+
+describe('transformer stations', () => {
+  const at = 5 * W + 10;
+
+  it('stand on a line on open land, can be undone, and go before the line', () => {
+    const { w } = setup();
+    expect(w.placeTransformer(at).reason).toContain('Tap a power line');
+    w.buildRoad(col(w.map, 6, 2, 8));
+    w.buildPower(line(w));
+    expect(w.placeTransformer(5 * W + 8).reason).toContain('water');
+    expect(w.placeTransformer(5 * W + 6).reason).toContain('in the way');
+    const money = w.money;
+    const value = w.infrastructureValue();
+    expect(w.placeTransformer(at)).toEqual({ ok: true, cost: 10000 });
+    expect([money - w.money, w.infrastructureValue() - value]).toEqual([10000, 10000]);
+    expect(w.placeTransformer(at).ok).toBe(false);
+    w.undo();
+    expect([hasTransformer(w, at), w.money]).toEqual([false, money]);
+    w.placeTransformer(at);
+    // Nothing else is built on it.
+    expect(w.buildRoad(col(w.map, 10, 3, 7)).reason).toContain('transformer');
+    expect(w.buildRail(col(w.map, 10, 3, 7)).reason).toContain('transformer');
+    w.demolish([at]);
+    expect([hasTransformer(w, at), w.power[at] !== 0]).toEqual([false, true]);
+    w.demolish([at]);
+    expect(w.power[at]).toBe(0);
+  });
+
+  it('let a grid supply all its towns; without one only the nearest gets power', () => {
+    const { w, big, small } = setup();
+    w.buildPower(line(w));
+    // The branch leaves the line at x = 10; its town is further away.
+    w.buildPower([...col(w.map, 10, 5, 15), ...row(w.map, 15, 11, 13)]);
+    expect(powerGrids(w)[0]).toMatchObject({ towns: [big], waiting: [small] });
+    for (const spot of [at, 5 * W + 9, 10 * W + 10]) {
+      expect(w.placeTransformer(spot).ok).toBe(true);
+      expect(powerGrids(w)[0]).toMatchObject({ towns: [big, small], waiting: [] });
+      w.demolish([spot]);
+      expect(powerGrids(w)[0]!.waiting).toEqual([small]);
+    }
+  });
+
+  it('are asked for when an older game had more towns on one line', () => {
+    const { w, plant, small } = setup();
+    w.buildPower(line(w));
+    w.buildPower(col(w.map, 13, 5, 15));
+    w.industryStats[plant]!.stock = 300;
+    w.townStats[small]!.powered = true;
+    days(w, 12);
+    expect(w.townStats[small]!.powered).toBe(false);
+    const news = w.news.find((n) => n.text.includes('transformer station'))!;
+    expect([news.quiet, news.tile]).toEqual([false, 15 * W + 15]);
+    w.placeTransformer(5 * W + 9);
+    days(w, 2);
+    expect(w.townStats[small]!.powered).toBe(true);
   });
 });
 
@@ -107,6 +164,7 @@ describe('selling electricity', () => {
     const { w, plant, big, small } = setup();
     w.buildPower(line(w));
     w.buildPower(col(w.map, 13, 5, 15));
+    expect(w.placeTransformer(5 * W + 7).ok).toBe(true);
     // A second line to the same town makes no difference.
     w.buildPower([...col(w.map, 4, 6, 8), ...row(w.map, 8, 5, 12), 7 * W + 12, 6 * W + 12, 5 * W + 12]);
     w.industryStats[plant]!.stock = 9;

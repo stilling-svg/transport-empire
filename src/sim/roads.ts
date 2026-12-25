@@ -1,6 +1,7 @@
 /**
  * Road rules: what can be built where, and what it costs (GDD 3.2 and 5.1).
  */
+import { hasTransformer } from './power.ts';
 import costs from '../data/costs.json' with { type: 'json' };
 import { Occupant, Terrain, WaterKind, type GameMap } from '../mapgen/types.ts';
 import { DIRS, RoadOwner, dirBetween } from './constants.ts';
@@ -14,6 +15,7 @@ export interface RoadState {
   roads: Uint8Array;
   roadOwner: Uint8Array;
   depotAt: Int32Array;
+  power: Uint8Array;
   rails: Uint8Array;
   stopAt: Int32Array;
   /** At a tunnel entrance: the direction bit leading underground, else 0. */
@@ -85,6 +87,7 @@ export function planRoad(state: RoadState, path: readonly number[]): RoadPlan {
       const water = map.water[i]!;
       if (map.occupant[i] === Occupant.Industry) fail('An industry is in the way');
       if (state.depotAt[i]! >= 0) fail('A depot is in the way');
+      if (hasTransformer(state, i)) fail('A transformer station is in the way');
       if (map.occupant[i] === Occupant.Town && roads[i] === 0) fail('Houses are in the way');
 
       const entrance = portalProblem(state, 'road', i, [prev, next].filter((n) => n >= 0).map((n) => dirBetween(width, i, n)));

@@ -122,3 +122,26 @@ describe('masts and wires', () => {
     }
   });
 });
+
+describe('transformer stations', () => {
+  it('are drawn from all sides, with a mast that every wire goes to', () => {
+    const map = flatMap(20, 20);
+    addIndustry(map, 'power_station', 1, 5);
+    addTown(map, 16, 5);
+    const w = new World(map);
+    const line = row(w.map, 5, 3, 13);
+    w.buildPower(line);
+    const at = 5 * 20 + 8; // not one of the tiles that has a mast anyway
+    expect(hasMast(w, at)).toBe(false);
+    expect(w.placeTransformer(at).ok).toBe(true);
+    expect(hasMast(w, at)).toBe(true);
+    expect(wiresFrom(w, at).map((i) => i % 20).sort((a, b) => a - b)).toEqual([7, 9]);
+    for (const r of [0, 1, 2, 3] as const) {
+      const view = new MapView(20, 20, r);
+      const { u, v } = view.toView(8, 5);
+      const o = tileObject(w, view, u, v)!;
+      expect(o.name).toBe('transformer');
+      for (const n of [o.name, `${o.name}.s`, ...o.over!]) expect(frames[n], n).toBeDefined();
+    }
+  });
+});

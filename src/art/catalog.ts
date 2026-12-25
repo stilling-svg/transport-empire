@@ -150,6 +150,8 @@ export function catalog(): Entry[] {
   for (let k = 0; k < HOUSES.town3; k++) lit(`town3.${k}`, M.townhouse(k + 4, 3, 0.75));
   for (let k = 0; k < HOUSES.town4; k++) lit(`town4.${k}`, M.townhouse(k * 5 + 2, 4, 0.75));
   for (const r of [0, 3]) out.push({ name: `street_lamp.${r}`, solids: place(P.streetLamp(), 0, 0, 0, r), shadow: 'separate' });
+  // Seen the same from all sides, so nothing ever stands in front of its mast.
+  out.push({ name: 'transformer', solids: place(P.transformerStation(), 0, 0, 0, 2), shadow: 'separate' });
   for (let r = 0; r < MASTS; r++) out.push({ name: `mast.${r}`, solids: place(P.mast(), 0, 0, 0, r / 2), shadow: 'separate' });
   for (let r = 0; r < 4; r++) out.push({ name: `open_pit.${r}`, solids: place(P.openPit(), 0, 0, 0, r, 32), shadow: 'separate', soft: true });
   turned('church', M.church());

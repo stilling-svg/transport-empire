@@ -16,7 +16,7 @@ export interface HudHandlers {
   onDate: () => void;
   /** Tapping the money opens the finances. */
   onMoney: () => void;
-  /** Tapping the news button or a headline opens the news archive. */
+  /** Tapping the news button, or a headline about no place, opens the news archive. */
   onNews: () => void;
   /** Tapping the goal shows progress towards it. */
   onGoal: () => void;
@@ -45,6 +45,8 @@ export class Hud {
   private lastGoal = '';
   private readonly headline: HTMLButtonElement;
   private headlineTimer = 0;
+  /** Goes to the place the headline is about; null when it is about no place. */
+  private onHeadline: (() => void) | null = null;
   private readonly speedButtons: HTMLButtonElement[];
   private mapInfo = '';
   private lastDate = '';
@@ -92,7 +94,10 @@ export class Hud {
     root.querySelector('#subsbtn')!.addEventListener('click', handlers.onSubsidies);
     this.headline = root.querySelector('#headline')!;
     root.querySelector('#newsbtn')!.addEventListener('click', handlers.onNews);
-    this.headline.addEventListener('click', handlers.onNews);
+    this.headline.addEventListener('click', () => {
+      this.headline.hidden = true;
+      (this.onHeadline ?? handlers.onNews)();
+    });
     this.speedButtons = [...root.querySelectorAll<HTMLButtonElement>('.speed')];
 
     root.querySelector('#rot-left')!.addEventListener('click', () => handlers.onRotate(-1));
@@ -146,8 +151,17 @@ export class Hud {
   }
 
   /** Shows the newest headline for a few seconds and the number of unread items. */
-  showHeadline(text: string, kind: 'good' | 'bad' | 'info'): void {
-    this.headline.replaceChildren(rich(`${{ good: '🟢', bad: '🔴', info: '🔵' }[kind]} `), text);
+  showHeadline(text: string, kind: 'good' | 'bad' | 'info', onTap: (() => void) | null = null): void {
+    this.onHeadline = onTap;
+    const words = document.createElement('span');
+    words.append(rich(`${{ good: '🟢', bad: '🔴', info: '🔵' }[kind]} `), text);
+    this.headline.replaceChildren(words);
+    if (onTap) {
+      const show = document.createElement('span');
+      show.className = 'show';
+      show.append(rich('🔍 Show'));
+      this.headline.append(show);
+    }
     this.headline.dataset.kind = kind;
     this.headline.hidden = false;
     window.clearTimeout(this.headlineTimer);
