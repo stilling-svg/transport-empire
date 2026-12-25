@@ -102,7 +102,7 @@ Et kort er spilbart, når alle reglerne er opfyldt:
 
 | Vare | Enhed | Basistakst | Hurtig-grænse (dage) | Følsomhed for tid |
 | --- | --- | --- | --- | --- |
-| Passagerer | personer | 4 | 10 | Høj |
+| Passagerer | personer | 2 | 10 | Høj |
 | Post | sække | 5 | 8 | Høj |
 | Fødevarer | ton | 5 | 15 | Høj |
 | Kul | ton | 3 | 40 | Lav |
@@ -367,15 +367,26 @@ Lån optages og tilbagebetales i trin af $10.000.
 
 | Sværhedsgrad | Mål | Frist |
 | --- | --- | --- |
-| Easy | $1.000.000 | 1. jan. 1960 |
-| Normal | $2.000.000 | 1. jan. 1960 |
-| Hard | $3.000.000 | 1. jan. 1960 |
+| Easy | $2.000.000 | 1. jan. 1960 |
+| Normal | $3.000.000 | 1. jan. 1960 |
+| Hard | $5.000.000 | 1. jan. 1960 |
 
 Fortjenesten er alle indtægter minus alle udgifter siden start (byggeri og nye
-køretøjer tæller som udgifter). Målene er kalibreret med en simpel bot, der kun
-bygger godsbaner: den når Normal på 44 af 50 kort, Easy på næsten alle og Hard
-på omkring hvert fjerde. Top-baren viser fremskridtet (🎯 41 %), og et tryk viser
-detaljerne.
+køretøjer tæller som udgifter). Top-baren viser fremskridtet (🎯 41 %), og et tryk
+viser detaljerne.
+
+Målene er kalibreret med computerspillere på medium kort (december 2026):
+
+| Computerspiller | Easy | Normal | Hard |
+| --- | --- | --- | --- |
+| Kun få godsbaner | næsten altid | 39 af 50 kort | aldrig |
+| Kun lastbiler | altid, ca. 1943 | altid, ca. 1953 | aldrig |
+| Kun busser | altid, ca. 1943 | 9 af 10 kort, ca. 1951 | sjældent |
+| Kun passagertog | – | altid, ca. 1946 | 6 af 10 kort, ca. 1954 |
+| Dygtig, bruger alt | altid, ca. 1938 | altid, ca. 1941 | altid, ca. 1947 |
+
+Hard kræver altså, at spilleren bruger flere slags transport og vælger gode ruter.
+Passagertaksten var 4, men så vandt fire passagertog alene Normal omkring 1937.
 
 - **Sejr:** målet er nået. Spilleren kan vælge at spille videre i fri tilstand.
 - **Tiden er gået:** er målet ikke nået 1. januar 1960, kan spilleren vælge at

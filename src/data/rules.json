@@ -8,7 +8,7 @@
       "interestRate": 0.03,
       "payment": 1.25,
       "subsidyMultiplier": 2,
-      "goal": 1000000
+      "goal": 2000000
     },
     "normal": {
       "name": "Normal",
@@ -17,7 +17,7 @@
       "interestRate": 0.05,
       "payment": 1,
       "subsidyMultiplier": 1.5,
-      "goal": 2000000
+      "goal": 3000000
     },
     "hard": {
       "name": "Hard",
@@ -26,7 +26,7 @@
       "interestRate": 0.08,
       "payment": 0.8,
       "subsidyMultiplier": 1.5,
-      "goal": 3000000
+      "goal": 5000000
     },
     "sandbox": {
       "name": "Sandbox",

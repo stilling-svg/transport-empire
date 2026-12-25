@@ -125,7 +125,7 @@ Færdig når:
 
 Indhold:
 - Sværhedsgrad på startskærmen: Easy, Normal, Hard og Sandbox (GDD 6.3).
-- Mål 1/2/3 mio. i fortjeneste inden 1960 (30 år), fremskridt i top-baren,
+- Mål 2/3/5 mio. i fortjeneste inden 1960 (30 år), fremskridt i top-baren,
   sejr, "tiden er gået" og konkurs med vinduer. Man kan spille videre (GDD 7).
 - Byvækst med nye huse og gader i et gitter. Byerne bygger aldrig på spillerens anlæg (GDD 4.3).
 - Tilskud med panel 🏆 og omdømme pr. by (GDD 6.4).
@@ -183,7 +183,8 @@ Indhold:
 - ✅ Transformatorstation, når et ledningsnet skal forsyne flere byer (ønsket af ejeren).
 - ✅ Nyheder kan trykkes, så kortet hopper til stedet (ønsket af ejeren).
 - ✅ Industrikort med mærker og filter, så industrierne hurtigt kan findes (ønsket af ejeren).
-- Balancering ud fra spiltests og ydelsesoptimering.
+- ✅ Sværhedsgrader testet med computerspillere: lavere passagertakst og højere mål (godkendt af ejeren).
+- Balancering ud fra rigtige spiltests og ydelsesoptimering.
 
 Færdig når:
 - [x] Ingen placeholders tilbage på kortet

@@ -259,3 +259,111 @@ export class ExpandingBot {
     while (f.loan > 0 && f.money > 250000 && f.repay());
   }
 }
+
+interface BusLine {
+  a: number;
+  b: number;
+  stopA: number;
+  stopB: number;
+  depot: number;
+  buses: number;
+}
+
+/**
+ * A computer player that only runs buses between towns: a new line at most
+ * every six months, and more buses where people wait at both ends. Used to
+ * check that buses pay, without making the game too easy.
+ */
+export class BusBot {
+  readonly lines: BusLine[] = [];
+  private readonly tried = new Set<string>();
+  private lastBuildMonth = -99;
+  private month = 0;
+
+  private readonly world: World;
+
+  constructor(world: World) {
+    this.world = world;
+  }
+
+  /** Call once a month. */
+  monthly(): void {
+    const w = this.world;
+    const f = w.finance;
+    this.month++;
+    for (const line of this.lines) {
+      const waiting = Math.min(...[line.stopA, line.stopB].map((s) => w.stops.get(s)?.waiting.passengers ?? 0));
+      if (waiting > 45 && line.buses < 12 && f.money > 25000 && this.month % 2 === 1) this.buyBus(line);
+    }
+    if (this.month - this.lastBuildMonth >= 6) {
+      while (f.money < 90000 && f.loan < 150000 && f.borrow());
+      if (this.build()) this.lastBuildMonth = this.month;
+    }
+    while (f.loan > 0 && f.money > 130000 && f.repay());
+  }
+
+  /** Town streets, nearest to the centre first. */
+  private streets(town: { x: number; y: number }): number[] {
+    const { map, roads } = this.world;
+    const out: Array<{ i: number; d: number }> = [];
+    for (let y = Math.max(1, town.y - 3); y <= Math.min(map.height - 2, town.y + 3); y++) {
+      for (let x = Math.max(1, town.x - 3); x <= Math.min(map.width - 2, town.x + 3); x++) {
+        const i = y * map.width + x;
+        if (roads[i]) out.push({ i, d: Math.hypot(x - town.x, y - town.y) });
+      }
+    }
+    return out.sort((p, q) => p.d - q.d).map((p) => p.i);
+  }
+
+  private placeBusStop(streets: number[], town: number): number {
+    const w = this.world;
+    for (const i of streets) {
+      if (!isStraightRoad(w.roads[i]!) || w.stopAt[i]! >= 0 || !w.placeStop(i, 'bus').ok) continue;
+      const id = w.stopAt[i]!;
+      if (w.stops.get(id)!.towns.includes(town)) return id;
+    }
+    return -1;
+  }
+
+  private build(): boolean {
+    const w = this.world;
+    const W = w.map.width;
+    const pairs = w.map.towns
+      .flatMap((a) => w.map.towns.filter((b) => a.id < b.id).map((b) => ({ a, b, d: Math.abs(a.x - b.x) + Math.abs(a.y - b.y) })))
+      .filter((p) => p.d >= 15 && p.d <= 50 && !this.tried.has(`${p.a.id}-${p.b.id}`))
+      .map((p) => {
+        const shared = this.lines.filter((l) => [l.a, l.b].some((t) => t === p.a.id || t === p.b.id)).length;
+        return { ...p, value: (Math.min(p.a.population, p.b.population) * Math.min(p.d, 30)) / (1 + shared) };
+      })
+      .sort((p, q) => q.value - p.value);
+    for (const { a, b } of pairs.slice(0, 3)) {
+      const from = this.streets(a);
+      const to = this.streets(b);
+      const path = from.length && to.length ? findBuildPath(w, from[0]!, to[0]!) : null;
+      const plan = path && w.planRoad(path);
+      if (plan && w.finance.money < plan.cost + 50000) return false;
+      this.tried.add(`${a.id}-${b.id}`);
+      if (!path || !plan?.ok || !w.buildRoad(path).ok) continue;
+      const stopA = this.placeBusStop(from, a.id);
+      const stopB = this.placeBusStop(to, b.id);
+      const site = path.flatMap((i) => [i + 1, i - 1, i + W, i - W]).find((i) => !w.map.occupant[i] && w.placeDepot(i).ok);
+      if (stopA < 0 || stopB < 0 || site === undefined) continue;
+      const line: BusLine = { a: a.id, b: b.id, stopA, stopB, depot: w.depotAt[site]!, buses: 0 };
+      this.buyBus(line);
+      this.buyBus(line);
+      this.lines.push(line);
+      return true;
+    }
+    return false;
+  }
+
+  private buyBus(line: BusLine): void {
+    const bus = this.world.buyVehicle(line.depot, 'bus', 'passengers');
+    if (!bus) return;
+    this.world.setRoute(bus.id, [
+      { stopId: line.stopA, fullLoad: false },
+      { stopId: line.stopB, fullLoad: false },
+    ]);
+    line.buses++;
+  }
+}
