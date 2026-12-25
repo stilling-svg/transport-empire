@@ -143,6 +143,7 @@ export const ICONS: Record<string, Draw> = {
   music: (p) => p.box(5, 2, 9, 3, 'y').box(5, 5, 9, 1, 'Y').box(5, 5, 2, 7, 'y').box(12, 5, 2, 6, 'y').disc(4.5, 12.5, 2.2, 'y').disc(11.5, 11.5, 2.2, 'y').dot(4, 12, 'w').dot(11, 11, 'w'),
   sound: (p) => p.box(2, 6, 3, 5, 's').rows(5, 3, '...s', '..ss', '.sss', 'ssss', 'ssss', 'ssss', 'ssss', '.sss', '..ss', '...s').box(7, 5, 1, 7, 'w').line(11, 6, 11, 10, 'y').line(13, 4, 13, 12, 'y'),
   camera: (p) => p.disc(4.5, 4, 2.4, 's').disc(9.5, 4, 2.4, 's').dot(4, 4, 'd').dot(5, 4, 'd').dot(9, 4, 'd').dot(10, 4, 'd').box(2, 7, 9, 6, 'r').box(2, 12, 9, 1, 'R').box(4, 9, 3, 2, 'y').rows(11, 7, '..s', '.ss', 'sss', 'sss', '.ss', '..s'),
+  power: (p) => p.rows(3, 1, '....yyyy..', '...yyyy...', '..yyyy....', '..yyy.....', '.yyyyyyy..', '.yyyyyyY..', '....yyY...', '...yyY....', '..yyY.....', '..yY......', '.yY.......', '.Y........'),
   dice: (p) => p.box(2, 2, 12, 12, 'w').box(12, 3, 2, 11, 'c').box(3, 12, 11, 2, 'c').box(4, 4, 2, 2, 'r').box(9, 4, 2, 2, 'r').box(4, 9, 2, 2, 'r').box(9, 9, 2, 2, 'r').box(7, 7, 1, 1, 'r'),
 };
 

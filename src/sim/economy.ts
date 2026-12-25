@@ -11,6 +11,7 @@ import { Occupant, type GameMap, type IndustryType } from '../mapgen/types.ts';
 import { TOWN_ACCEPTS, deliveryPayment, type CargoId } from './cargo.ts';
 import { TICKS_PER_DAY } from './constants.ts';
 import { callTile, handles } from './stations.ts';
+import { POWER } from './power.ts';
 import { farmFactor } from './weather.ts';
 import { subsidyMultiplier } from './subsidies.ts';
 import { recordTownCargo } from './towns.ts';
@@ -159,7 +160,7 @@ export function produceDaily(world: World): void {
   map.industries.forEach((ind, id) => {
     const info = industryInfo(ind.type);
     const stats = world.industryStats[id]!;
-    if (stats.closed) return;
+    if (stats.closed || ind.type === 'power_station') return; // see power.ts
     const striking = stats.strikeMonths > 0 && !stats.strikeWarned;
     let made = 0;
     if (striking) {
@@ -204,6 +205,8 @@ export function newIndustryStats(production: number): IndustryStats {
     transportedLastMonth: 0,
     receivedThisMonth: 0,
     receivedLastMonth: 0,
+    powerThisMonth: 0,
+    powerLastMonth: 0,
     production,
     unservedMonths: 0,
     closingIn: 0,
@@ -241,8 +244,10 @@ export function unloadAndLoad(world: World, v: Vehicle, stop: Stop): number {
       (id) => !isClosed(world, id) && industryInfo(world.map.industries[id]!.type).accepts.includes(v.cargo),
     );
     if (factory !== undefined) {
-      world.industryStats[factory]!.stock += v.load;
-      world.industryStats[factory]!.receivedThisMonth += v.load;
+      const stats = world.industryStats[factory]!;
+      stats.stock += v.load;
+      stats.receivedThisMonth += v.load;
+      if (world.map.industries[factory]!.type === 'power_station') stats.stock = Math.min(stats.stock, POWER.maxStore);
     }
     world.delivered[v.cargo] = (world.delivered[v.cargo] ?? 0) + v.load;
     recordTownCargo(world, stop.towns, v.cargo, v.load, true);

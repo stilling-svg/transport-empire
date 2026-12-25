@@ -227,7 +227,7 @@ function findIndustrySpot(world: World): number {
     for (let dy = -1; dy <= 2 && ok; dy++) {
       for (let dx = -1; dx <= 2; dx++) {
         const i = (y + dy) * width + x + dx;
-        if (map.occupant[i] !== Occupant.None || world.roads[i] !== 0 || world.rails[i] !== 0) {
+        if (map.occupant[i] !== Occupant.None || world.roads[i] !== 0 || world.rails[i] !== 0 || world.power[i] !== 0) {
           ok = false;
           break;
         }

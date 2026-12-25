@@ -1,14 +1,15 @@
 /** Money, loan and the monthly/yearly accounts (GDD 6.2 and 6.3). */
 import economy from '../data/economy.json' with { type: 'json' };
 
-export const LEDGER_KEYS = ['income', 'running', 'maintenance', 'construction', 'purchases', 'interest'] as const;
+export const LEDGER_KEYS = ['income', 'power', 'running', 'maintenance', 'construction', 'purchases', 'interest'] as const;
 export type LedgerKey = (typeof LEDGER_KEYS)[number];
 export type Ledger = Record<LedgerKey, number>;
 
 export const LEDGER_LABELS: Record<LedgerKey, string> = {
   income: 'Deliveries',
+  power: 'Electricity sold',
   running: 'Vehicle running costs',
-  maintenance: 'Track and road upkeep',
+  maintenance: 'Upkeep of what you built',
   construction: 'Construction',
   purchases: 'New vehicles',
   interest: 'Loan interest',
@@ -16,6 +17,7 @@ export const LEDGER_LABELS: Record<LedgerKey, string> = {
 
 const emptyLedger = (): Ledger => ({
   income: 0,
+  power: 0,
   running: 0,
   maintenance: 0,
   construction: 0,
@@ -23,9 +25,12 @@ const emptyLedger = (): Ledger => ({
   interest: 0,
 });
 
+/** What brings money in; everything else costs. */
+export const EARNINGS: readonly LedgerKey[] = ['income', 'power'];
+
 /** Profit of a ledger: income minus everything else. */
 export function ledgerTotal(l: Ledger): number {
-  return l.income - l.running - l.maintenance - l.construction - l.purchases - l.interest;
+  return l.income + l.power - l.running - l.maintenance - l.construction - l.purchases - l.interest;
 }
 
 /** Money and loan terms; they depend on the difficulty. */
@@ -59,18 +64,18 @@ export class Finance {
   }
 
   /** Records a cost (a negative amount records a refund). */
-  spend(key: Exclude<LedgerKey, 'income'>, amount: number): void {
+  spend(key: Exclude<LedgerKey, 'income' | 'power'>, amount: number): void {
     this.money -= amount;
     this.totalProfit -= amount;
     this.thisMonth[key] += amount;
     this.thisYear[key] += amount;
   }
 
-  earn(amount: number): void {
+  earn(amount: number, key: 'income' | 'power' = 'income'): void {
     this.money += amount;
     this.totalProfit += amount;
-    this.thisMonth.income += amount;
-    this.thisYear.income += amount;
+    this.thisMonth[key] += amount;
+    this.thisYear[key] += amount;
   }
 
   borrow(): boolean {

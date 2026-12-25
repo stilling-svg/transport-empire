@@ -8,9 +8,10 @@
 import * as S from './coast.ts';
 import * as C from './colors.ts';
 import { STEP, cliff, land, rail, road, waves } from './ground.ts';
-import { BOATS, CLUMPS, GATE_FRAMES, HEADINGS, HOUSES, ITEMS, PEOPLE, PERIOD, PROMENADES, PUFFS, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, SHORES, TOWN_CARS, WATER_FRAMES, type Kind, type Soil } from './kinds.ts';
+import { BOATS, CLUMPS, GATE_FRAMES, HEADINGS, HOUSES, ITEMS, PEOPLE, PERIOD, PROMENADES, PUFFS, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, SHORES, SHOVEL_FRAMES, MASTS, TOWN_CARS, WATER_FRAMES, type Kind, type Soil } from './kinds.ts';
 import * as M from './models.ts';
 import { ramps } from './ramps.ts';
+import * as P from './mining.ts';
 import { face, place, type Material, type Solid } from './raster.ts';
 
 export interface Entry {
@@ -140,6 +141,17 @@ export function catalog(): Entry[] {
   for (let k = 0; k < HOUSES.town2; k++) turned(`town2.${k}`, M.townhouse(k + 1, 2));
   for (let k = 0; k < HOUSES.town3; k++) turned(`town3.${k}`, M.townhouse(k + 4, 3));
   for (let k = 0; k < HOUSES.town4; k++) turned(`town4.${k}`, M.townhouse(k * 5 + 2, 4));
+  // The same houses with electric light; their shadows are those above.
+  const lit = (name: string, solids: Solid[]): void => {
+    for (let r = 0; r < 4; r++) out.push({ name: `${name}.lit.${r}`, solids: place(solids, 0, 0, 0, r) });
+  };
+  for (let k = 0; k < HOUSES.cottage; k++) lit(`cottage.${k}`, M.cottage(k, 0.9));
+  for (let k = 0; k < HOUSES.town2; k++) lit(`town2.${k}`, M.townhouse(k + 1, 2, 0.75));
+  for (let k = 0; k < HOUSES.town3; k++) lit(`town3.${k}`, M.townhouse(k + 4, 3, 0.75));
+  for (let k = 0; k < HOUSES.town4; k++) lit(`town4.${k}`, M.townhouse(k * 5 + 2, 4, 0.75));
+  for (const r of [0, 3]) out.push({ name: `street_lamp.${r}`, solids: place(P.streetLamp(), 0, 0, 0, r), shadow: 'separate' });
+  for (let r = 0; r < MASTS; r++) out.push({ name: `mast.${r}`, solids: place(P.mast(), 0, 0, 0, r / 2), shadow: 'separate' });
+  for (let r = 0; r < 4; r++) out.push({ name: `open_pit.${r}`, solids: place(P.openPit(), 0, 0, 0, r, 32), shadow: 'separate', soft: true });
   turned('church', M.church());
   turned('coal_mine', M.coalMine(), true);
   turned('power_station', M.powerStation(), true);
@@ -187,6 +199,7 @@ export function catalog(): Entry[] {
   for (let k = 0; k < PEOPLE; k++) small(`person.${k}`, M.person(k), { soft: true });
   for (const kind of ITEMS) small(`item.${kind}`, M.item(kind));
   for (let k = 0; k < PUFFS; k++) small(`puff.${k}`, M.puff(k), { soft: true, alpha: 0.8 - k * 0.15 });
+  for (let r = 0; r < 4; r++) for (let k = 0; k < SHOVEL_FRAMES; k++) small(`shovel.${r}.${k}`, place(P.steamShovel(k / (SHOVEL_FRAMES - 1)), 0, 0, 0, r));
   // Vehicles in eight headings; the origin is the point on the ground below the middle.
   const moving = (name: string, solids: Solid[]): void => {
     for (let k = 0; k < HEADINGS; k++) {

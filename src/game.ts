@@ -25,7 +25,9 @@ import { BANKRUPTCY_LOSE_MONTHS, DEADLINE_YEAR } from './sim/rules.ts';
 import { isAwarded, placeName, placeTile, type Subsidy } from './sim/subsidies.ts';
 import { MIN_REPUTATION_FOR_STATIONS, growthRate } from './sim/towns.ts';
 import { industryInfo, stopAccepts, stopSupplies } from './sim/economy.ts';
-import { LEDGER_KEYS, LEDGER_LABELS, ledgerTotal, type Ledger } from './sim/finance.ts';
+import { powerDemand, powerGrids, powerPrice, POWER } from './sim/power.ts';
+import { pitsOf } from './render/pits.ts';
+import { EARNINGS, LEDGER_KEYS, LEDGER_LABELS, ledgerTotal, type Ledger } from './sim/finance.ts';
 import { DEPOT_CAPACITY, SERVICE_INTERVAL_DAYS, industryName, vehicleAgeYears } from './sim/events.ts';
 import { Sky } from './render/sky.ts';
 import type { SeasonPainter } from './render/seasons.ts';
@@ -599,7 +601,7 @@ export class Game {
           }
         }
         const t = this.pick(x, y);
-        if (tool === 'road' || tool === 'rail' || tool === 'station' || tool === 'demolish') {
+        if (tool === 'road' || tool === 'rail' || tool === 'station' || tool === 'power' || tool === 'demolish') {
           extendPath(this.dragPath, t, this.world.map.width);
           this.previewDrag();
         } else if (tool === 'tunnel') {
@@ -628,8 +630,9 @@ export class Game {
         }
         if (tool === 'station') result = this.world.placeStation(this.dragPath);
         else if (tool === 'tunnel' && this.dragPath.length > 0 && this.tapTile >= 0) {
-          result = this.world.buildTunnel(this.toolbar.currentMode, this.dragPath[0]!, this.tapTile);
+          result = this.world.buildTunnel(this.toolbar.currentMode === 'rail' ? 'rail' : 'road', this.dragPath[0]!, this.tapTile);
         } else if (tool === 'raildepot' && this.tapTile >= 0) result = this.world.placeDepot(this.tapTile, 'rail');
+        else if (tool === 'power' && this.dragPath.length > 0) result = this.buildPower();
         else if (tool === 'demolish' && this.dragPath.length > 0) result = this.world.demolish(this.dragPath);
         else if (tool === 'busstop' && this.tapTile >= 0) result = this.world.placeStop(this.tapTile, 'bus');
         else if (tool === 'truckstop' && this.tapTile >= 0) result = this.world.placeStop(this.tapTile, 'truck');
@@ -876,7 +879,7 @@ export class Game {
       } else this.toolbar.showHint(plan.reason ?? 'Cannot build a platform here', 'error');
     } else if (tool === 'tunnel') {
       if (this.dragPath.length === 0 || this.tapTile < 0) return;
-      const mode = this.toolbar.currentMode;
+      const mode = this.toolbar.currentMode === 'rail' ? 'rail' : 'road';
       const plan = this.world.planTunnel(mode, this.dragPath[0]!, this.tapTile);
       this.overlay.showTiles(this.world, plan.tiles, plan.ok ? PREVIEW_OK : PREVIEW_BAD, 0.3);
       if (plan.ok) {
@@ -884,6 +887,12 @@ export class Game {
         this.toolbar.showHint(`${mode === 'road' ? 'Road' : 'Railway'} tunnel · ${plan.tiles.length} tiles · ${formatMoney(plan.cost)}`, 'ok');
       } else if (this.tapTile === this.dragPath[0]) this.toolbar.showHint(plan.reason ?? '');
       else this.toolbar.showHint(plan.reason ?? 'Cannot build a tunnel here', 'error');
+    } else if (tool === 'power') {
+      const path = this.powerPath();
+      const plan = this.world.planPower(path);
+      this.overlay.showTiles(this.world, path, plan.ok ? PREVIEW_OK : PREVIEW_BAD, 0.4);
+      if (plan.ok) this.toolbar.showHint(`Power line · ${path.length} tiles · ${formatMoney(plan.cost)}`, 'ok');
+      else this.toolbar.showHint(plan.reason ?? '', path.length < 2 ? 'info' : 'error');
     } else if (tool === 'demolish') {
       this.overlay.showTiles(this.world, this.dragPath, PREVIEW_BAD);
     } else if (this.tapTile >= 0) {
@@ -892,6 +901,28 @@ export class Game {
       if (note && this.world.stopAt[this.tapTile]! < 0) this.toolbar.showHint(`${tool === 'busstop' ? 'Bus stop' : 'Loading bay'}${note}`, 'ok');
     }
     this.needsRender = true;
+  }
+
+  /** The drag with clean diagonals. */
+  private powerPath(): number[] {
+    return tidyPaths(this.dragPath, this.world.map.width)[0]!;
+  }
+
+  private buildPower(): ActionResult {
+    const path = this.powerPath();
+    const result = this.world.buildPower(path);
+    return result.ok ? { ...result, reason: this.powerNote(path[0]!) } : result;
+  }
+
+  /** What the power line on a tile joins together, or what is missing. */
+  private powerNote(tile: number): string {
+    const grid = powerGrids(this.world).find((g) => g.tiles.includes(tile));
+    if (!grid) return '';
+    const names = grid.towns.map((id) => this.world.map.towns[id]!.name);
+    if (grid.stations.length === 0) return 'not joined to a power station yet';
+    if (names.length === 0) return 'now lead it on to a town';
+    const coal = grid.stations.some((id) => this.world.industryStats[id]!.stock > 0);
+    return `supplies ${names.join(', ')}${coal ? '' : ' as soon as coal is delivered'}`;
   }
 
   private joinNote(tiles: readonly number[]): string {
@@ -913,6 +944,7 @@ export class Game {
         station: 'Station built',
         raildepot: 'Train depot built',
         tunnel: 'Tunnel built',
+        power: 'Power line built',
         demolish: 'Removed',
         view: '',
       }[tool];
@@ -1011,8 +1043,9 @@ export class Game {
       this.showStop(stopId);
       return;
     }
-    if (map.occupant[tile] === Occupant.Industry) {
-      this.showIndustry(map.occupantId[tile]!);
+    const pit = pitsOf(world).get(tile);
+    if (map.occupant[tile] === Occupant.Industry || pit) {
+      this.showIndustry(pit?.industry ?? map.occupantId[tile]!);
       return;
     }
     const town =
@@ -1036,6 +1069,7 @@ export class Game {
     } else if (hasRail) lines.push(water !== WaterKind.None ? 'Railway bridge' : 'Railway track');
     if (world.roads[tile + world.size] !== 0) lines.push('A road tunnel runs below');
     else if (world.rails[tile + world.size] !== 0) lines.push('A railway tunnel runs below');
+    if (world.power[tile] !== 0) lines.push(`⚡ Power line · ${this.powerNote(tile)}`);
     this.showPanel({
       title: water !== WaterKind.None ? WATER_NAMES[water]! : TERRAIN_NAMES[map.terrain[tile]!]!,
       lines,
@@ -1123,9 +1157,25 @@ export class Game {
       if (st.closingIn > 0) lines.push(`⚠ Closes in ${st.closingIn} months unless you start serving it`);
       if (st.strikeMonths > 0) lines.push(st.strikeWarned ? '⚠ Workers threaten to strike next month' : '⚠ On strike');
       if (st.boostMonths > 0) lines.push(`Double production for ${st.boostMonths} more months`);
-      this.showPanel({ title: industryName(this.world, id), lines }, render);
+      const actions: Parameters<Panel['show']>[0]['actions'] = [];
+      if (ind.type === 'power_station') {
+        lines.push(`Coal store: ${Math.round(st.stock)} of ${POWER.maxStore} t`);
+        const towns = [...new Set(powerGrids(this.world).filter((g) => g.stations.includes(id)).flatMap((g) => g.towns))];
+        if (towns.length > 0) {
+          const need = towns.reduce((sum, t) => sum + powerDemand(this.world, t), 0);
+          lines.push(`⚡ Supplies ${towns.map((t) => this.world.map.towns[t]!.name).join(', ')} · they want ${Math.round(need)} t a month`);
+          lines.push(`Last month: ${Math.round(st.powerLastMonth)} t burnt · sold for about ${formatMoney(Math.round(st.powerLastMonth * powerPrice(this.world)))}`);
+        } else lines.push('⚡ Join it to towns with power lines and sell them electricity');
+        actions.push({ label: '⚡ Build power line', primary: towns.length === 0, onClick: () => this.startPowerLine() });
+      }
+      this.showPanel({ title: industryName(this.world, id), lines, actions }, render);
     };
     render();
+  }
+
+  private startPowerLine(): void {
+    this.toolbar.setMode('power');
+    this.selectTool('power');
   }
 
   // -------------------------------------------------------------------------
@@ -1920,7 +1970,8 @@ export class Game {
           lines: [
             `Population ${town.population.toLocaleString('en-US')} · growing ${(growthRate(s) * 100).toFixed(2)} % a month`,
             'Grows faster when last month it had:',
-            `${tick(s.pickedLastMonth > 0)} passengers or mail carried · ${tick(s.foodLastMonth > 0)} food · ${tick(s.planksLastMonth > 0)} planks`,
+            `${tick(s.pickedLastMonth > 0)} passengers or mail carried · ${tick(s.foodLastMonth > 0)} food · ${tick(s.planksLastMonth > 0)} planks · ${tick(s.powerLastMonth > 0)} electricity`,
+            `⚡ Electricity: ${s.powered ? 'on' : 'none'} · wants ${Math.round(powerDemand(w, townId))} t of coal a month${s.powerLastMonth > 0 ? ` · used ${Math.round(s.powerLastMonth)} t last month` : ''}`,
             `Reputation ${rep} / 100 (${repWord})${rep < MIN_REPUTATION_FOR_STATIONS ? ' – no new stations allowed' : ''}`,
             'Good service raises it; felling trees nearby lowers it.',
             'Town streets are free to use',
@@ -1983,7 +2034,7 @@ export class Game {
     const render = (): void => {
       const f = this.world.finance;
       const row = (key: (typeof LEDGER_KEYS)[number], l: Ledger): string =>
-        key === 'income' ? signed(l[key]) : l[key] === 0 ? '$0' : signed(-l[key]);
+        EARNINGS.includes(key) ? signed(l[key]) : l[key] === 0 ? '$0' : signed(-l[key]);
       const rows = [
         ...LEDGER_KEYS.map((k) => [LEDGER_LABELS[k], row(k, f.thisMonth), row(k, f.lastMonth), row(k, f.thisYear)]),
         ['Total', signed(ledgerTotal(f.thisMonth)), signed(ledgerTotal(f.lastMonth)), signed(ledgerTotal(f.thisYear))],

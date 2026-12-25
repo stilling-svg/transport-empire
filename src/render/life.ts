@@ -4,7 +4,7 @@
  * reads the simulation. Time stands still while the game is paused.
  */
 import { Container, Text } from 'pixi.js';
-import { GATE_FRAMES, ITEMS, PEOPLE, PUFFS, WATER_FRAMES } from '../art/kinds.ts';
+import { GATE_FRAMES, ITEMS, PEOPLE, PUFFS, SHOVEL_FRAMES, WATER_FRAMES } from '../art/kinds.ts';
 import vehicleData from '../data/vehicles.json' with { type: 'json' };
 import { cargoInfo, type CargoId } from '../sim/cargo.ts';
 import { TICKS_PER_DAY } from '../sim/constants.ts';
@@ -16,6 +16,7 @@ import { frame } from './atlas.ts';
 import { HEIGHT_STEP, TILE_H, TILE_W, tileHash, tileTop } from './iso.ts';
 import type { Clip, MapRenderer, ViewRect } from './mapRenderer.ts';
 import { LiveMesh, QuadList } from './quads.ts';
+import { pitsOf } from './pits.ts';
 import { TownLife, type Obstacle } from './townLife.ts';
 
 /** A picture drawn among the vehicles: `u`, `v`, `h` decide what hides it. */
@@ -51,6 +52,8 @@ const MAX_AMOUNTS = 12;
 const WATER_STEPS_PER_SECOND = 4;
 /** Game time from arrival until the cargo is off and the payment shows. */
 const PAY_TICKS = (vehicleData.loadingDays * TICKS_PER_DAY) / 2;
+/** Depth of the floor of a coal pit in pixels. */
+const PIT_FLOOR = 7.5;
 const KEY = 'transport-empire-animations';
 
 function readSetting(): boolean {
@@ -138,6 +141,7 @@ export class Life {
       this.working = workingIndustries(world);
     }
     this.addGates(world, map, view, dt, out);
+    this.addShovels(world, map, view, out);
     if (!this.on) {
       this.payments(world, map, view, zoom, dt);
       return out;
@@ -204,6 +208,31 @@ export class Life {
         const [gu, gv] = turn === 0 ? [a, b] : [a, 1 - b];
         out.push({ picture: `gate.${turn}.${side}.${k}`, x: px, y: py, u: u + gu, v: v + gv, h });
       }
+    }
+  }
+
+  /** The steam shovels in the coal pits; they dig while the mine is on a route in use. */
+  private addShovels(world: World, map: MapRenderer, view: ViewRect, out: Sprite[]): void {
+    const seen = new Set<number>();
+    for (const pit of pitsOf(world).values()) {
+      if (seen.has(pit.industry)) continue;
+      seen.add(pit.industry);
+      const c = map.view.pointToView(pit.x + 1, pit.y + 1);
+      const h = world.map.heights[pit.y * world.map.width + pit.x]!;
+      // It stands just off the middle, turned like the picture of the pit.
+      let [p, q] = [-1 / 32, 2 / 32];
+      for (let k = 0; k < map.view.rotation; k++) [p, q] = [-q, p];
+      const [u, v] = [c.u + p, c.v + q];
+      const x = (u - v) * (TILE_W / 2);
+      const y = (u + v) * (TILE_H / 2) - h * HEIGHT_STEP + PIT_FLOOR;
+      if (!this.onScreen(view, x, y)) continue;
+      let swing = 0;
+      if (this.on && this.working.has(pit.industry)) {
+        // Dig, swing round, tip the coal, swing back.
+        const t = (this.time / 5 + (tileHash(pit.x, pit.y) % 100) / 100) % 1;
+        swing = Math.max(0, Math.min(1, t < 0.55 ? (t - 0.2) / 0.25 : (0.95 - t) / 0.25));
+      }
+      out.push({ picture: `shovel.${map.view.rotation}.${Math.round(swing * (SHOVEL_FRAMES - 1))}`, x, y, u, v, h });
     }
   }
 

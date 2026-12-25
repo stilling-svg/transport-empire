@@ -131,14 +131,15 @@ kan åbne – se afsnit 12.
 En by vokser hurtigere, når den
 - har en station med passager- og/eller posttrafik,
 - har fået fødevarer leveret den seneste måned,
-- har fået planker leveret den seneste måned.
+- har fået planker leveret den seneste måned,
+- har fået strøm den seneste måned (afsnit 4.4).
 
 Byer bygger nye huse og veje automatisk. De river aldrig spillerens anlæg ned.
 
 **Sådan vokser en by (milepæl 5, tal i `src/data/towns.json`):**
 - Hver måned vokser indbyggertallet 0,05 %, plus 0,25 %, hvis byens passagerer
   eller post blev hentet sidste måned, plus 0,15 % for fødevarer og 0,15 % for
-  planker leveret sidste måned (højst 0,6 % om måneden).
+  planker leveret sidste måned og 0,15 % for strøm (højst 0,75 % om måneden).
 - Der bor ca. 50 personer pr. hus, højst 100. Byen bygger op til 2 nye huse om
   måneden ved siden af sine gader, så tæt på centrum som muligt. Er der ikke
   plads, forlænger den en gade udad i et gitter med en gade for hvert 3. felt.
@@ -148,6 +149,25 @@ Byer bygger nye huse og veje automatisk. De river aldrig spillerens anlæg ned.
 - Byer bygger kun på fri jord (ikke klipper, landbrugsjord, vand eller noget,
   spilleren ejer) og højst 10 felter fra centrum.
 - Byens panel viser indbyggertal, vækst og hvad byen mangler.
+
+### 4.4 Elektricitet
+Kul, der leveres til et kraftværk, kan sælges videre til byerne som strøm. Betalingen
+kommer oven i den almindelige betaling for kullet. Tal ligger i `src/data/power.json`.
+
+- **Ledninger:** spilleren trækker en elledning fra kraftværket til byen for $500 pr.
+  felt, ens overalt. Den går over veje, spor, skov, vand og huse. En ledning når
+  det, den rører eller ligger lige ved siden af, og kan have sidegrene til flere byer.
+- **Forbrug:** en by vil have strøm for 50 tons kul om måneden pr. 1.000 indbyggere.
+- **Pris:** $12 pr. ton kul × sværhedsgrad (og 25 % mindre i en lavkonjunktur). Byerne
+  betaler den 1. i måneden. Det står som "Electricity sold" i økonomien.
+- **Lager:** et kraftværk gemmer op til 300 tons kul. Er der for lidt, deles strømmen
+  efter byernes størrelse. Under strejke leverer kraftværket ikke strøm.
+- **Lys:** byer med strøm får lys i vinduerne og elektriske gadelygter. Efter 10 dage
+  helt uden strøm går lyset ud. Første gang en by får strøm, er det en stor nyhed.
+- Strøm tæller som betjening og giver +2 i omdømme om måneden (afsnit 6.4).
+- Ledninger kan fjernes og fortrydes som alt andet, og vedligehold er som for veje.
+  Ligger der en af spillerens veje under ledningen, fjernes vejen først.
+- Byer bygger ikke huse under en ledning, men gerne gader.
 
 ## 5. Transport
 
@@ -160,6 +180,7 @@ Byer bygger nye huse og veje automatisk. De river aldrig spillerens anlæg ned.
 | Bro (vej/bane) | $1.000 pr. vandfelt | Over floder, søer og hav, højst 10 vandfelter |
 | Tunnel (vej/bane) | $2.000 | Lige, højst 20 felter med åbningerne |
 | Busstoppested / læsseplads | $800 | Opland 3 felter; på lige vej eller for enden af en vej |
+| Elledning | $500 | Ens overalt; går over alt andet (afsnit 4.4) |
 | Banegård | $1.500 pr. perronfelt | Opland 4 felter, 2–6 felter på lige spor; tager alle varer |
 | Depot (vej/tog) | $1.000 | Her købes og vedligeholdes køretøjer; maks. 8 køretøjer pr. depot |
 
@@ -327,7 +348,7 @@ Lån optages og tilbagebetales i trin af $10.000.
 - Tilbud og vundne tilskud står i nyhederne og i panelet 🏆, hvor ruten kan vises
   på kortet.
 - Hver by har et omdømme (0–100) over for spilleren, startende på 50. Hver måned
-  med betjening (passagerer/post hentet eller fødevarer/planker leveret) giver +2.
+  med betjening (passagerer/post hentet eller fødevarer/planker/strøm leveret) giver +2.
   Uden betjening glider det 1 point om måneden tilbage mod 50. Hvert skovfelt, der
   fældes inden for 10 felter af byens centrum, giver −3.
   Under 20 må spilleren ikke bygge stationer eller stop med byen i oplandet.
@@ -360,10 +381,11 @@ detaljerne.
 
 ## 8. Styring og UI (touch først)
 
-- **Tilstande:** Se · Vej · Jernbane · Station · Depot · Tunnel · Nedrivning. Tilstanden
-  vælges i en værktøjslinje nederst, hvor tommelfingeren når. En knap 🚗/🚂
-  skifter mellem vejværktøjer (vej, busstop, læsseplads, depot) og
-  jernbaneværktøjer (spor, banegård, togdepot). Tunnel findes begge steder.
+- **Tilstande:** Se · Vej · Jernbane · Station · Depot · Tunnel · Elledning · Nedrivning. Tilstanden
+  vælges i en værktøjslinje nederst, hvor tommelfingeren når. En knap 🚗/🚂/⚡
+  skifter mellem vejværktøjer (vej, busstop, læsseplads, depot),
+  jernbaneværktøjer (spor, banegård, togdepot) og elledninger. Tunnel findes ved
+  både vej og jernbane. Kraftværkets panel har også knappen "Build power line".
 - **Se-tilstand:** træk med én finger for at panorere, knib for at zoome, tryk
   for at se info om et felt, et køretøj eller en by.
 - **Byggetilstande:** træk med fingeren for at bygge. En gennemsigtig
@@ -447,6 +469,11 @@ eller starte et rigtigt spil. Det tager omkring 5 minutter.
 - **Røg fra industrier:** skorstenene ryger kun, når industrien er i drift: et
   køretøj med en rute (vej eller bane) forbinder den med en aftager eller
   leverandør af varen. Så kan man se på kortet, hvad der er koblet på.
+- **Kulbrud (kun udseende):** ved siden af kulminen ligger en åben udgravning i trin med
+  kullag, minespor og en gravemaskine, der arbejder, når minen er i drift. Den ligger
+  på frit, fladt land. Bygger spilleren der, flytter eller forsvinder den. Priser er
+  uændrede. Enkelte miner har ikke plads til en.
+- **Elmaster:** stålmaster på hvert andet felt med hængende ledninger, også skråt.
 - **Kyster (kun udseende, ingen ændrede priser):** ved hav og søer skifter kysten i
   strækninger mellem strand (sand, lavt vand og skum), klipper med sten i vandet og
   grønne skrænter med siv. Høje kyster og bjerge får altid klipper, og ørken får

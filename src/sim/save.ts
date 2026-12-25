@@ -12,7 +12,9 @@
 import { layFields } from '../mapgen/farmland.ts';
 import { Rng } from '../mapgen/rng.ts';
 import type { GameMap } from '../mapgen/types.ts';
+import { newIndustryStats } from './economy.ts';
 import { Finance } from './finance.ts';
+import { newTownStats } from './towns.ts';
 import type { Stop, StopKind } from './types.ts';
 import { World } from './world.ts';
 
@@ -226,6 +228,9 @@ export function loadGame(input: SaveFile | string): World {
       delete old.kind;
     }
   }
+  // What towns and industries keep count of has grown over time.
+  for (const [k, s] of world.townStats.entries()) world.townStats[k] = { ...newTownStats(), ...s };
+  for (const [k, s] of world.industryStats.entries()) world.industryStats[k] = { ...newIndustryStats(s.production), ...s };
   world.labelsDirty = true;
   return world;
 }

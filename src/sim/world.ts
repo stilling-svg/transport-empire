@@ -17,6 +17,7 @@ import { monthlySubsidies, type Subsidy } from './subsidies.ts';
 import { MIN_REPUTATION_FOR_STATIONS, monthlyTowns, newTownStats, treesFelled, type TownStats } from './towns.ts';
 import { checkGame, difficultyRules, type DifficultyRules, type GameEvent, type GameStatus } from './rules.ts';
 import { bridgeAt } from './bridges.ts';
+import { POWER, cutPower, planPower, powerDaily, powerMonthly, type PowerPlan } from './power.ts';
 import { planRail, planStation, type StationPlan } from './rails.ts';
 import { buildTownRoads, isStraightRoad, planRoad, type RoadPlan } from './roads.ts';
 import {
@@ -60,6 +61,7 @@ export interface ActionResult {
 
 interface Snapshot {
   roads: Uint8Array;
+  power: Uint8Array;
   rails: Uint8Array;
   level: Uint8Array;
   portal: Uint8Array;
@@ -88,6 +90,10 @@ export class World {
   readonly roadOwner: Uint8Array;
   /** Railway connection bits per tile (same layout as roads). */
   readonly rails: Uint8Array;
+  /** Power line connection bits per tile (see power.ts). */
+  readonly power: Uint8Array;
+  /** Tons of coal turned into power for towns this month, not yet paid for. */
+  powerSold = 0;
   /** Direction bit leading underground at tunnel entrances, else 0. */
   readonly portal: Uint8Array;
   /** Height of the way on each tile: the ground, or the deck of a bridge. */
@@ -150,6 +156,7 @@ export class World {
     this.size = n;
     this.roads = new Uint8Array(n * 2);
     this.portal = new Uint8Array(n);
+    this.power = new Uint8Array(n);
     this.level = map.heights.slice();
     this.tunnelHeight = new Uint8Array(n);
     this.roadOwner = new Uint8Array(n);
@@ -207,6 +214,7 @@ export class World {
 
   private daily(): void {
     produceDaily(this);
+    powerDaily(this);
     dailyVehicleEvents(this);
     const month = monthIndex(this.day);
     if (month !== this.currentMonth) {
@@ -225,6 +233,7 @@ export class World {
     }
     f.spend('maintenance', Math.round((this.infrastructureValue() * economy.maintenanceRate) / 12));
     f.chargeInterest();
+    powerMonthly(this);
     f.rollMonth(newYear);
     for (const s of this.industryStats) {
       s.producedLastMonth = s.producedThisMonth;
@@ -336,6 +345,7 @@ export class World {
   infrastructureValue(): number {
     let value = 0;
     for (let i = 0; i < this.size; i++) {
+      if (this.power[i] !== 0) value += POWER.linePerTile;
       if (this.roads[i + this.size] !== 0 || this.rails[i + this.size] !== 0) value += costs.tunnelPerTile;
       const bridge = this.map.water[i] !== WaterKind.None;
       if (this.roadOwner[i] === RoadOwner.Player && this.depotAt[i]! < 0) {
@@ -423,6 +433,23 @@ export class World {
       this.dirty.add(t.index);
     }
     this.raise(plan.raised);
+    this.finance.spend('construction', plan.cost);
+    return { ok: true, cost: plan.cost };
+  }
+
+  planPower(path: readonly number[]): PowerPlan {
+    return planPower(this, path);
+  }
+
+  buildPower(path: readonly number[]): ActionResult {
+    const plan = this.planPower(path);
+    if (!plan.ok) return { ok: false, cost: 0, reason: plan.reason };
+    if (!this.finance.canAfford(plan.cost)) return { ok: false, cost: plan.cost, reason: NOT_ENOUGH_MONEY };
+    this.saveUndo(plan.cost);
+    for (const [i, bit] of plan.links) {
+      this.power[i] = this.power[i]! | bit;
+      this.dirty.add(i);
+    }
     this.finance.spend('construction', plan.cost);
     return { ok: true, cost: plan.cost };
   }
@@ -631,10 +658,17 @@ export class World {
       if (v.state === 'driving' && next !== undefined) busy.add(next);
     }
 
+    const own = (i: number): boolean => this.roadOwner[i] === RoadOwner.Player || this.rails[i] !== 0 || this.depotAt[i]! >= 0 || this.stopAt[i]! >= 0;
     const inUse = (i: number): boolean => busy.has(i) || this.railReserved[i]! >= 0;
     const wanted = new Set(tiles);
     for (const i of wanted) {
       if (i < 0 || i >= this.size) continue;
+      // A power line over the player's road stays until the road is gone.
+      if (this.power[i] !== 0 && !own(i)) {
+        cutPower(this, i);
+        removed++;
+        continue;
+      }
       // A bridge goes as a whole.
       const span = bridgeAt(this, i);
       if (span.some(inUse)) {
@@ -1016,12 +1050,14 @@ export class World {
     };
     changed(this.roads, s.roads);
     changed(this.rails, s.rails);
+    changed(this.power, s.power);
     changed(this.map.terrain, s.terrain);
     for (let i = 0; i < this.size; i++) if (this.level[i] !== s.level[i]) this.dirty.add(i);
     changed(this.stopAt, s.stopAt);
     changed(this.depotAt, s.depotAt);
     this.roads.set(s.roads);
     this.rails.set(s.rails);
+    this.power.set(s.power);
     this.portal.set(s.portal);
     this.level.set(s.level);
     this.tunnelHeight.set(s.tunnelHeight);
@@ -1092,6 +1128,7 @@ export class World {
     return {
       roads: this.roads.slice(),
       rails: this.rails.slice(),
+      power: this.power.slice(),
       portal: this.portal.slice(),
       level: this.level.slice(),
       tunnelHeight: this.tunnelHeight.slice(),

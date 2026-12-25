@@ -3,7 +3,8 @@
     "base": 0.0005,
     "passengersOrMail": 0.0025,
     "food": 0.0015,
-    "planks": 0.0015
+    "planks": 0.0015,
+    "power": 0.0015
   },
   "peoplePerHouse": 50,
   "maxPeoplePerHouse": 100,

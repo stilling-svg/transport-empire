@@ -178,6 +178,8 @@ Indhold:
 - ✅ Byer lægger aldrig nye gader klods op ad en anden vej (ønsket af ejeren).
 - ✅ Musik i 1930'er-stil (valgt af ejeren) og lydeffekter, lavet i koden, med til/fra-knapper.
 - ✅ Kameraet kan følge et køretøj (ønsket af ejeren).
+- ✅ Kulbrud med gravemaskine ved kulminerne (ønsket af ejeren).
+- ✅ Elektricitet: byer køber strøm fra kraftværker via elledninger (ønsket af ejeren).
 - Balancering ud fra spiltests og ydelsesoptimering.
 
 Færdig når:

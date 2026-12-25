@@ -5,12 +5,15 @@
 import { BOATS, CLUMPS, HOUSES, PERIOD, PROMENADES, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, type Kind, type RailBridge, type RoadBridge, type Soil } from '../art/kinds.ts';
 import { Occupant, Terrain, WaterKind, type IndustryType } from '../mapgen/types.ts';
 import { bridgeAt } from '../sim/bridges.ts';
+import { RoadOwner } from '../sim/constants.ts';
 import { diagonalOf } from '../sim/diagonal.ts';
 import { kindAt, tilesOf } from '../sim/stations.ts';
 import type { Stop } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 import { harboursOf, shoreOf, type Shore } from './coast.ts';
 import { tileHash } from './iso.ts';
+import { pitsOf } from './pits.ts';
+import { hasMast, mastFacing } from './powerLines.ts';
 import { groundHeight, rampAt } from './slopes.ts';
 import type { MapView } from './view.ts';
 
@@ -59,6 +62,7 @@ function landKind(world: World, i: number): Kind {
   if (map.water[i] !== WaterKind.None) return 'water';
   const quay = harboursOf(world).quays.get(i);
   if (quay) return quay.stone ? 'paving' : 'boards';
+  if (pitsOf(world).has(i)) return 'yard';
   if (map.occupant[i] === Occupant.Industry) return 'yard';
   if (world.depotAt[i]! >= 0) return 'yard';
   if (map.occupant[i] === Occupant.Town) return world.roads[i] !== 0 || !isCottage(world, i) ? 'paving' : 'grass';
@@ -247,10 +251,30 @@ export function hallAt(world: World, stop: Stop, i: number): { row: number[]; be
   return row.some((t) => next(t, side) >= 0 || next(t, -side) >= 0) ? { row, beside: same } : null;
 }
 
-/** What stands on a tile, or null. A 2x2 industry belongs to its front tile. */
+/** What stands on a tile, or null. Things on 2x2 tiles belong to their front tile. */
 export function tileObject(world: World, view: MapView, u: number, v: number): TileObject | null {
   const i = tileAt(view, u, v);
   if (i < 0) return null;
+  const o = standing(world, view, u, v, i);
+  if (!hasMast(world, i)) return o;
+  const name = `mast.${mastFacing(world, view, i)}`;
+  if (world.map.water[i] !== WaterKind.None) return { name, back: 0, strip: '', lift: -0.5 };
+  return o ? { ...o, over: [name] } : { name, back: 0, strip: '', lift: 0 };
+}
+
+/** Whether the street on a tile belongs to a town with electric light. */
+function litStreet(world: World, i: number, x: number, y: number): boolean {
+  if (world.roadOwner[i] !== RoadOwner.Town) return false;
+  let near = -1;
+  let far = Infinity;
+  for (const t of world.map.towns) {
+    const d = Math.hypot(t.x - x, t.y - y);
+    if (d < far) [near, far] = [t.id, d];
+  }
+  return near >= 0 && world.townStats[near]!.powered;
+}
+
+function standing(world: World, view: MapView, u: number, v: number, i: number): TileObject | null {
   const { map } = world;
   const x = i % map.width;
   const y = (i - x) / map.width;
@@ -290,6 +314,10 @@ export function tileObject(world: World, view: MapView, u: number, v: number): T
       return { name: `bridge_front.${rail ? 'rail' : 'road'}.${bridgeKind(world, i)}.${turn}`, back: 0, strip: '', lift: world.level[i]! - map.heights[i]!, front: alongU ? 'u' : 'v' };
     }
     if (road && rail) return { name: `crossing.${alongU ? 0 : 1}`, back: 0, strip: 'flat', lift: 0 };
+    // Electric street lamps on every second straight piece of street.
+    if (road && (road === 5 || road === 10) && (x + y) % 2 === 0 && litStreet(world, i, x, y) && !rampAt(world, i, (mask) => mask)) {
+      return { name: `street_lamp.${turn}`, back: 0, strip, lift: 0 };
+    }
     return null; // nothing else grows on a road or track
   }
   if (map.occupant[i] === Occupant.Industry) {
@@ -314,9 +342,17 @@ export function tileObject(world: World, view: MapView, u: number, v: number): T
     if (town && town.population >= 500 && x === town.x + 1 && y === town.y + 1) return { name: `church.${turn}`, back: 0, strip: '', lift: 0 };
     const tall = storeys(world, i);
     const model = tall === 0 ? 'cottage' : (`town${tall as 2 | 3 | 4}` as const);
-    return { name: `${model}.${r % HOUSES[model]}.${turn}`, back: 0, strip: '', lift: 0 };
+    const lit = world.townStats[map.occupantId[i]!]?.powered ? '.lit' : '';
+    return { name: `${model}.${r % HOUSES[model]}${lit}.${turn}`, back: 0, strip: '', lift: 0 };
   }
   if (map.water[i] !== WaterKind.None) return waterObject(world, view, u, v, i, r);
+  const pit = pitsOf(world).get(i);
+  if (pit) {
+    const a = view.toView(pit.x, pit.y);
+    const b = view.toView(pit.x + 1, pit.y + 1);
+    if (u !== Math.max(a.u, b.u) || v !== Math.max(a.v, b.v)) return null;
+    return { name: `open_pit.${view.rotation}`, back: -1, strip: '', lift: 0 };
+  }
   const quay = harboursOf(world).quays.get(i);
   if (quay) {
     const [edges] = touching(view, u, v, (j) => map.water[j] !== WaterKind.None);

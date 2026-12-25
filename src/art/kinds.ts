@@ -21,6 +21,12 @@ export const WATER_FRAMES = 8;
 export const PUFFS = 5;
 export const GATE_FRAMES = 5;
 export const PEOPLE = 6;
+/** Positions of a steam shovel between the coal and the wagon. */
+export const SHOVEL_FRAMES = 6;
+/** Directions a mast can face: lines along u, along the diagonals, and along v. */
+export const MASTS = 4;
+/** How high the wires hang on a mast and on a house (in map pixels, two art pixels each), and how far they are from its middle (in tiles). */
+export const WIRE = { height: 15.8, house: 8.5, side: 7 / 32 } as const;
 export const TOWN_CARS = 4;
 /** Things carried to and from vehicles one at a time. */
 export const ITEMS = ['coal', 'grain', 'wood', 'food', 'planks', 'mail'] as const;

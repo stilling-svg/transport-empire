@@ -2,7 +2,7 @@
  * Towns: growth with new houses and streets (GDD 4.3) and reputation (GDD 6.4).
  *
  * A town grows a little every month, faster when its passengers or mail are
- * carried and when it gets food and planks. More people need more houses:
+ * carried and when it gets food, planks and electricity. More people need more houses:
  * houses are built next to the town's streets, and streets are extended when
  * there is no room, never right beside another road. Towns never build on
  * anything the player owns.
@@ -28,6 +28,14 @@ export interface TownStats {
   foodLastMonth: number;
   planksThisMonth: number;
   planksLastMonth: number;
+  /** Electricity, in tons of coal burnt for the town. */
+  powerThisMonth: number;
+  powerLastMonth: number;
+  /** Whether the lights are on, and whether they ever were. */
+  powered: boolean;
+  electrified: boolean;
+  /** Days in a row without any power. */
+  darkDays: number;
   /** Growth last month as a fraction (0.003 = 0.3 %). */
   growthLastMonth: number;
   /** Fractional people not yet counted. */
@@ -43,6 +51,11 @@ export function newTownStats(): TownStats {
     foodLastMonth: 0,
     planksThisMonth: 0,
     planksLastMonth: 0,
+    powerThisMonth: 0,
+    powerLastMonth: 0,
+    powered: false,
+    electrified: false,
+    darkDays: 0,
     growthLastMonth: 0,
     carry: 0,
   };
@@ -66,7 +79,8 @@ export function growthRate(s: TownStats): number {
     g.base +
     (s.pickedLastMonth > 0 ? g.passengersOrMail : 0) +
     (s.foodLastMonth > 0 ? g.food : 0) +
-    (s.planksLastMonth > 0 ? g.planks : 0)
+    (s.planksLastMonth > 0 ? g.planks : 0) +
+    (s.powerLastMonth > 0 ? g.power : 0)
   );
 }
 
@@ -96,7 +110,7 @@ export function monthlyTowns(world: World): void {
 
     // Reputation: good service raises it; without service it drifts back to the start value.
     const r = data.reputation;
-    const served = s.pickedLastMonth > 0 || s.foodLastMonth > 0 || s.planksLastMonth > 0;
+    const served = s.pickedLastMonth > 0 || s.foodLastMonth > 0 || s.planksLastMonth > 0 || s.powerLastMonth > 0;
     if (served) s.reputation = Math.min(100, s.reputation + r.servedPerMonth);
     else if (s.reputation < r.start) s.reputation = Math.min(r.start, s.reputation + r.drift);
     else if (s.reputation > r.start) s.reputation = Math.max(r.start, s.reputation - r.drift);
@@ -177,7 +191,8 @@ function buildHouse(world: World, townId: number): boolean {
   let best = -1;
   let bestScore = Infinity;
   forArea(world, town.x, town.y, data.maxRadius, (i, x, y) => {
-    if (!freeLand(world, i, h0)) return;
+    // Streets may run below power lines, but houses may not.
+    if (!freeLand(world, i, h0) || world.power[i] !== 0) return;
     let street = false;
     let blocksEnd = false;
     for (const d of DIRS) {

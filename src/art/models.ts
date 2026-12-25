@@ -80,8 +80,8 @@ function walls(wall: Material, u: number, v: number, height: number, o: Partial<
 const WALLS: Ramp[] = [C.CREAM, C.BRICK, C.WHITE, C.BLUEWALL, C.CREAM];
 const ROOFS: Ramp[] = [C.ROOF_TILES, C.ROOF_SLATE, C.ROOF_TILES, C.ROOF_SLATE, C.ROOF_COPPER];
 
-/** A small house with a gable roof, chimney, garden hedge and path. */
-export function cottage(s: number): Solid[] {
+/** A small house with a gable roof, chimney, garden hedge and path; `lit` is the share of windows with light. */
+export function cottage(s: number, lit = 0.15): Solid[] {
   const wall = WALLS[s % 5]!;
   const roof = ROOFS[(s * 3 + 1) % 5]!;
   const alongU = s % 2 === 0;
@@ -89,7 +89,7 @@ export function cottage(s: number): Solid[] {
   const [u0, v0, u1, v1] = alongU ? [5, 6, 27, 22] : [7, 5, 23, 26];
   return [
     ...box(u0 - 0.5, v0 - 0.5, 0, u1 + 0.5, v1 + 0.5, 1.5, plain(C.ROCK, -0.5)),
-    ...box(u0, v0, 1.5, u1, v1, 13, walls(skin, u1 - u0, v1 - v0, 11.5, { door: alongU ? 6 : 8, sill: 3.5, seed: s, doorRamp: s % 3 ? C.GREEN : C.COMPANY })),
+    ...box(u0, v0, 1.5, u1, v1, 13, walls(skin, u1 - u0, v1 - v0, 11.5, { door: alongU ? 6 : 8, sill: 3.5, seed: s, lit, doorRamp: s % 3 ? C.GREEN : C.COMPANY })),
     ...gable(u0, v0, u1, v1, 13, 10, alongU, roofing(roof, s), skin, 2),
     ...(alongU ? box(21, 10, 14, 24, 13, 27, bricks(C.BRICK)) : box(10, 9, 14, 13, 12, 27, bricks(C.BRICK))),
     ...hedge(1, 28.5, 12, 31),
@@ -101,13 +101,13 @@ export function cottage(s: number): Solid[] {
 const hedge = (u0: number, v0: number, u1: number, v1: number): Solid[] => box(u0, v0, 0, u1, v1, 3.6, speckle(C.FIR, 3, 0.6));
 
 /** Terraced town house, 2–4 storeys, sometimes with a shop and awning. */
-export function townhouse(s: number, floors: number): Solid[] {
+export function townhouse(s: number, floors: number, lit = 0.2): Solid[] {
   const wall = WALLS[(s * 2 + 1) % 5]!;
   const roof = ROOFS[(s + 1) % 5]!;
   const skin = wall === C.BRICK ? bricks(wall) : speckle(wall, s);
   const h = floors * 11 + 1;
   const shop = s % 2 === 0;
-  const w = walls(skin, 26, 24, h, { door: shop ? undefined : 13, seed: s, lit: 0.2, h: 6 });
+  const w = walls(skin, 26, 24, h, { door: shop ? undefined : 13, seed: s, lit, h: 6 });
   const front: Material = (a, b) => {
     if (!shop || b > 10) return w.v(a, b);
     if (b > 8.5) return [C.WHITE, 0];

@@ -2,20 +2,28 @@
 
 import { iconize, rich } from './icons.ts';
 
-export type Tool = 'view' | 'road' | 'busstop' | 'truckstop' | 'depot' | 'tunnel' | 'rail' | 'station' | 'raildepot' | 'demolish';
-export type Mode = 'road' | 'rail';
+export type Tool = 'view' | 'road' | 'busstop' | 'truckstop' | 'depot' | 'tunnel' | 'rail' | 'station' | 'raildepot' | 'power' | 'demolish';
+export type Mode = 'road' | 'rail' | 'power';
 
-const TOOLS: Array<{ id: Tool; label: string; icon: string; mode?: Mode }> = [
+const TOOLS: Array<{ id: Tool; label: string; icon: string; modes?: Mode[] }> = [
   { id: 'view', label: 'View', icon: '✋' },
-  { id: 'road', label: 'Road', icon: '🛣', mode: 'road' },
-  { id: 'busstop', label: 'Bus stop', icon: '🚏', mode: 'road' },
-  { id: 'truckstop', label: 'Freight', icon: '📦', mode: 'road' },
-  { id: 'depot', label: 'Depot', icon: '🏠', mode: 'road' },
-  { id: 'rail', label: 'Track', icon: '🛤', mode: 'rail' },
-  { id: 'station', label: 'Station', icon: '🚉', mode: 'rail' },
-  { id: 'raildepot', label: 'Train depot', icon: '🏭', mode: 'rail' },
-  { id: 'tunnel', label: 'Tunnel', icon: '🕳' },
+  { id: 'road', label: 'Road', icon: '🛣', modes: ['road'] },
+  { id: 'busstop', label: 'Bus stop', icon: '🚏', modes: ['road'] },
+  { id: 'truckstop', label: 'Freight', icon: '📦', modes: ['road'] },
+  { id: 'depot', label: 'Depot', icon: '🏠', modes: ['road'] },
+  { id: 'rail', label: 'Track', icon: '🛤', modes: ['rail'] },
+  { id: 'station', label: 'Station', icon: '🚉', modes: ['rail'] },
+  { id: 'raildepot', label: 'Train depot', icon: '🏭', modes: ['rail'] },
+  { id: 'tunnel', label: 'Tunnel', icon: '🕳', modes: ['road', 'rail'] },
+  { id: 'power', label: 'Power line', icon: '⚡', modes: ['power'] },
   { id: 'demolish', label: 'Remove', icon: '✖' },
+];
+
+/** What the button at the left switches between. */
+const MODES: ReadonlyArray<{ id: Mode; label: string; icon: string }> = [
+  { id: 'road', label: 'Road', icon: '🚗' },
+  { id: 'rail', label: 'Rail', icon: '🚂' },
+  { id: 'power', label: 'Power', icon: '⚡' },
 ];
 
 const HINTS: Record<Tool, string> = {
@@ -28,7 +36,8 @@ const HINTS: Record<Tool, string> = {
   station: 'Drag 2–6 tiles in a line (empty land or track) for a station · tap 1 tile next to a station to extend it',
   raildepot: 'Tap an empty tile at the end of a track to build a train depot',
   tunnel: 'Drag from the foot of a hill towards the other side · the exit is found for you',
-  demolish: 'Drag over your roads, track, tunnels, stops or depots to remove them',
+  power: 'Drag from a power station to a town · goes over roads, track, woods and water',
+  demolish: 'Drag over your roads, track, tunnels, stops, depots or power lines to remove them',
 };
 
 export class Toolbar {
@@ -63,10 +72,13 @@ export class Toolbar {
     this.undoButton.addEventListener('click', onUndo);
     this.modeButton = root.querySelector('#mode')!;
     this.modeButton.addEventListener('click', () => {
-      this.setMode(this.mode === 'road' ? 'rail' : 'road');
+      const next = MODES[(MODES.findIndex((m) => m.id === this.mode) + 1) % MODES.length]!;
+      this.setMode(next.id);
       // A tool from the other mode makes no sense any more.
       const info = TOOLS.find((t) => t.id === this.tool);
-      if (info?.mode && info.mode !== this.mode) onTool('view');
+      if (info?.modes && !info.modes.includes(this.mode)) onTool('view');
+      // There is only one thing to build here.
+      if (this.mode === 'power') onTool('power');
     });
     this.setMode('road');
     this.setTool('view');
@@ -81,7 +93,7 @@ export class Toolbar {
     return this.tool;
   }
 
-  /** Whether the bar shows road or rail tools. */
+  /** Whether the bar shows the tools for roads, railways or power. */
   get currentMode(): Mode {
     return this.mode;
   }
@@ -92,15 +104,15 @@ export class Toolbar {
     this.showHint(HINTS[tool]);
   }
 
-  /** Switches the tool bar between road tools (🚗) and rail tools (🚂). */
+  /** Switches the tool bar between road tools (🚗), rail tools (🚂) and power lines (⚡). */
   setMode(mode: Mode): void {
     this.mode = mode;
-    this.modeButton.innerHTML =
-      mode === 'road' ? '<span class="icon">🚗</span><span>Road</span>' : '<span class="icon">🚂</span><span>Rail</span>';
+    const m = MODES.find((x) => x.id === mode)!;
+    this.modeButton.innerHTML = `<span class="icon">${m.icon}</span><span>${m.label}</span>`;
     iconize(this.modeButton);
     for (const t of TOOLS) {
       const b = this.buttons.get(t.id);
-      if (b) b.hidden = t.mode !== undefined && t.mode !== mode;
+      if (b) b.hidden = t.modes !== undefined && !t.modes.includes(mode);
     }
   }
 

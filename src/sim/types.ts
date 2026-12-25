@@ -96,7 +96,7 @@ export interface Vehicle {
 
 /** Runtime numbers for an industry. */
 export interface IndustryStats {
-  /** Input waiting to be processed (food factory, sawmill). */
+  /** Input waiting to be processed, or the coal store of a power station. */
   stock: number;
   /** Fractional production carried over between days. */
   carry: number;
@@ -107,6 +107,9 @@ export interface IndustryStats {
   /** Cargo delivered to the industry (factories and power stations). */
   receivedThisMonth: number;
   receivedLastMonth: number;
+  /** Coal burnt for the towns (power stations). */
+  powerThisMonth: number;
+  powerLastMonth: number;
   /** Current monthly production (sources only); changes over time. */
   production: number;
   /** Months in a row with nothing transported. */

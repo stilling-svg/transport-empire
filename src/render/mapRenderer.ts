@@ -5,13 +5,15 @@
  * that is built once and rebuilt only when a tile in it changes (roads, stops,
  * depots, houses). Chunks outside the screen are hidden.
  */
-import { Container, Text, type Mesh, type MeshGeometry } from 'pixi.js';
+import { Container, Graphics, Text, type Mesh, type MeshGeometry } from 'pixi.js';
 import { CHIMNEYS } from '../art/kinds.ts';
 import industries from '../data/industries.json' with { type: 'json' };
 import { Occupant, type IndustryType } from '../mapgen/types.ts';
 import type { World } from '../sim/world.ts';
 import { frame, type Frame } from './atlas.ts';
 import { refreshHarbours } from './coast.ts';
+import { refreshPits } from './pits.ts';
+import { wireLines } from './powerLines.ts';
 import { groundHeight, rampAt } from './slopes.ts';
 import { CHUNK, HEIGHT_STEP, TILE_H, TILE_W, tileCenter, tileTop } from './iso.ts';
 import { QuadList, meshFrom, repaint } from './quads.ts';
@@ -99,6 +101,8 @@ export class MapRenderer {
   readonly overlayLayer = new Container();
   private readonly terrainLayer = new Container();
   private readonly labelLayer = new Container();
+  /** The wires of the power lines, above what drives below them. */
+  private readonly wires = new Graphics();
   private chunks: Chunk[] = [];
   private chunksX = 0;
   private townLabels: Text[] = [];
@@ -117,7 +121,7 @@ export class MapRenderer {
 
   constructor() {
     this.terrainLayer.sortableChildren = true;
-    this.root.addChild(this.terrainLayer, this.overlayLayer, this.labelLayer);
+    this.root.addChild(this.terrainLayer, this.overlayLayer, this.wires, this.labelLayer);
   }
 
   /** The current rotation and coordinate conversions. */
@@ -169,6 +173,7 @@ export class MapRenderer {
       maxY: Math.max(...this.chunks.map((c) => c.maxY)),
     };
     this.buildLabels(world);
+    this.hangWires(world);
     world.dirty.clear();
   }
 
@@ -180,14 +185,18 @@ export class MapRenderer {
     this.crossingTiles = null;
     // Towns grow and the player builds: harbour fronts may change with it.
     for (const i of refreshHarbours(world)) world.dirty.add(i);
+    for (const i of refreshPits(world)) world.dirty.add(i);
+    this.hangWires(world);
     const keys = new Set<number>();
     for (const i of world.dirty) {
       const x = i % width;
       const y = (i - x) / width;
       const { u, v } = this.mapView.toView(x, y);
       // The neighbours too: whether a bend is part of a diagonal depends on the tiles next to it, and so does the shore.
-      for (const [du, dv] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]] as const) {
-        const [a, b] = [u + du, v + dv];
+      // A mast turns with the wires two tiles away.
+      const wide = world.power[i] !== 0 ? 2 : 1;
+      for (const [eu, ev] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]] as const) {
+        const [a, b] = [u + eu * wide, v + ev * wide];
         if (a < 0 || b < 0 || a >= this.mapView.viewWidth || b >= this.mapView.viewHeight) continue;
         keys.add(Math.floor(b / CHUNK) * this.chunksX + Math.floor(a / CHUNK));
       }
@@ -203,6 +212,15 @@ export class MapRenderer {
       this.chunks[k] = fresh;
     }
     return true;
+  }
+
+  private hangWires(world: World): void {
+    this.wires.clear();
+    for (const line of wireLines(world, this.mapView)) {
+      this.wires.moveTo(line[0]!, line[1]!);
+      for (let k = 2; k < line.length; k += 2) this.wires.lineTo(line[k]!, line[k + 1]!);
+    }
+    this.wires.stroke({ width: 0.5, color: 0x1c2028, alpha: 0.85 });
   }
 
   /** Hides chunks outside the view and keeps labels a constant on-screen size. */
@@ -299,7 +317,7 @@ export class MapRenderer {
         const o = tileObject(world, view, u, v);
         this.objects[v * view.viewWidth + u] = o;
         if (!o) return;
-        const shadow = frame(`${o.name}.s`, true);
+        const shadow = frame(`${o.name.replace('.lit', '')}.s`, true);
         if (shadow) q.add(shadow, px, py - TILE_H * -o.back - o.lift * HEIGHT_STEP);
       });
       diagonal(s, (u, v) => {
