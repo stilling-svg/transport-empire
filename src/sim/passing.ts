@@ -53,6 +53,31 @@ function follow(world: World, junction: number, first: number): Branch | null {
   return null;
 }
 
+/** The tracks that lead from a junction to the same next junction, each from here on. */
+export interface Siding {
+  junction: number;
+  tracks: number[][];
+}
+
+/** All passing tracks on the map, once from each end. */
+export function sidings(world: World): Siding[] {
+  const out: Siding[] = [];
+  for (let i = 0; i < world.size; i++) {
+    const bits = world.rails[i]!;
+    if (bits === 0 || (bits & (bits - 1)) === 0) continue;
+    const exits = links(world, i);
+    if (exits.length < 3) continue;
+    const ends = new Map<number, number[][]>();
+    for (const n of exits) {
+      const b = follow(world, i, n);
+      if (!b || b.tiles.length === 0 || stopIndex(world, b.tiles, 1) < 0) continue;
+      ends.set(b.end, [...(ends.get(b.end) ?? []), b.tiles]);
+    }
+    for (const tracks of ends.values()) if (tracks.length > 1) out.push({ junction: i, tracks });
+  }
+  return out;
+}
+
 /** The passing tracks on a route: where it reaches them (index of the junction) and the tracks, the one ahead last. */
 function sidingsOn(world: World, route: readonly number[], avoid: number): Array<{ at: number; tracks: Branch[] }> {
   const out: Array<{ at: number; tracks: Branch[] }> = [];

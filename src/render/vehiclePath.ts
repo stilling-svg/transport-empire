@@ -1,7 +1,8 @@
 /** Where on the map each vehicle and train car is, following bends smoothly. */
 import { DIRS } from '../sim/constants.ts';
-import { diagonalOf, tileLength } from '../sim/diagonal.ts';
+import { DIAGONAL_LENGTH, diagonalOf, tileLength } from '../sim/diagonal.ts';
 import { sidesUp } from './slopes.ts';
+import { crossingAt } from './trackCrossings.ts';
 import { above, linkedTile } from '../sim/tunnels.ts';
 import type { Vehicle } from '../sim/types.ts';
 
@@ -28,6 +29,8 @@ export interface Way {
   tunnelHeight?: Uint8Array;
   /** Tiles that cannot be tilted: they climb between their middle and the edge. */
   flat?: (i: number) => boolean;
+  /** Track: lines may cross each other (see trackCrossings.ts). */
+  crosses?: boolean;
 }
 
 /** Tile centres from the tile ahead of the vehicle backwards, and where it is on that chain. */
@@ -98,7 +101,7 @@ export function pointOnChain(chain: readonly number[], dist: number, way: Way): 
     if (front !== undefined && front === back) return 0.5 + (isUp(front) ? Math.abs(s) : -Math.abs(s));
     return isUp(front) ? 0.5 + s : isUp(back) ? 0.5 - s : 0;
   }
-  const line = diagonalOf(layer, width, here);
+  const line = diagonalThrough(way, here, sideOf(way, front, here) | sideOf(way, back, here));
   const onLine = (p: [number, number] | null): boolean => p === null || DIRS.some((q) => (line & q.bit) !== 0 && q.dx === p[0] && q.dy === p[1]);
   // Turning off to a depot beside the diagonal is an ordinary bend.
   if (line !== 0 && onLine(e) && onLine(b)) {
@@ -134,6 +137,27 @@ export function pointOnChain(chain: readonly number[], dist: number, way: Way): 
   return { x: x + dx! * s, y: y + dy! * s, h, dx: dx!, dy: dy!, tile: here };
 }
 
+/** The side of tile `b` that its neighbour `a` is on, as a direction bit. */
+function sideOf(way: Way, a: number | undefined, b: number): number {
+  if (a === undefined || a === b) return 0;
+  const step = above(way.heights.length, a) - above(way.heights.length, b);
+  return DIRS.find((q) => q.dx + q.dy * way.width === step)?.bit ?? 0;
+}
+
+/** The diagonal line that something going through `sides` of a tile follows, or 0. */
+function diagonalThrough(way: Way, i: number, sides: number): number {
+  const lines = way.crosses && i < way.heights.length ? crossingAt(way.layer, way.width, i) : null;
+  if (!lines) return diagonalOf(way.layer, way.width, i);
+  return lines.find((p) => p !== 5 && p !== 10 && (p & sides) === sides) ?? 0;
+}
+
+/** How long the way along the chain is on its tile `k`, in tiles. */
+function lengthAt(chain: readonly number[], k: number, way: Way): number {
+  const i = chain[k]!;
+  if (!way.crosses || i >= way.heights.length || !crossingAt(way.layer, way.width, i)) return tileLength(way.layer, way.width, i);
+  return diagonalThrough(way, i, sideOf(way, chain[k - 1], i) | sideOf(way, chain[k + 1], i)) ? DIAGONAL_LENGTH : 1;
+}
+
 /** Moves `tiles` back along the chain (forwards when negative); diagonal tiles are shorter than others. */
 function walk(chain: readonly number[], from: number, tiles: number, way: Way): number {
   const dir = Math.sign(tiles);
@@ -143,7 +167,7 @@ function walk(chain: readonly number[], from: number, tiles: number, way: Way): 
     const k = dir > 0 ? Math.floor(at + 0.5 + 1e-9) : Math.ceil(at - 0.5 - 1e-9);
     const tile = chain[k];
     if (tile === undefined) return at + dir * left;
-    const length = tileLength(way.layer, way.width, tile);
+    const length = lengthAt(chain, k, way);
     const room = Math.abs(k + dir * 0.5 - at) * length;
     if (left <= room) return at + (dir * left) / length;
     left -= room;

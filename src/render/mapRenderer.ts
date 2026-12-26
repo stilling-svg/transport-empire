@@ -13,6 +13,8 @@ import type { World } from '../sim/world.ts';
 import { frame, type Frame } from './atlas.ts';
 import { refreshHarbours } from './coast.ts';
 import { refreshPits } from './pits.ts';
+import { signalsOf, type Signal } from './signals.ts';
+import { refreshTurns } from './trackCrossings.ts';
 import { wireLines } from './powerLines.ts';
 import { groundHeight, rampAt } from './slopes.ts';
 import { CHUNK, HEIGHT_STEP, TILE_H, TILE_W, tileCenter, tileTop } from './iso.ts';
@@ -113,6 +115,7 @@ export class MapRenderer {
   private objects: Array<TileObject | null> = [];
 
   private crossingTiles: number[] | null = null;
+  private signalList: Signal[] | null = null;
   /** The moment of the moving water being shown (0–7). */
   waterFrame = 0;
 
@@ -150,9 +153,16 @@ export class MapRenderer {
     return this.crossingTiles;
   }
 
+  /** The signals at all passing tracks. */
+  signals(): readonly Signal[] {
+    return this.world ? (this.signalList ??= signalsOf(this.world)) : [];
+  }
+
   setWorld(world: World, rotation: Rotation = 0): void {
     this.clear();
     this.crossingTiles = null;
+    this.signalList = null;
+    refreshTurns(world);
     this.world = world;
     const { map } = world;
     this.mapView = new MapView(map.width, map.height, rotation);
@@ -180,9 +190,12 @@ export class MapRenderer {
   /** Rebuilds the chunks containing changed tiles. Returns true if anything was redrawn. */
   refreshDirty(): boolean {
     const world = this.world;
-    if (!world || world.dirty.size === 0) return false;
+    if (!world) return false;
+    for (const i of refreshTurns(world)) world.dirty.add(i);
+    if (world.dirty.size === 0) return false;
     const { width } = world.map;
     this.crossingTiles = null;
+    this.signalList = null;
     // Towns grow and the player builds: harbour fronts may change with it.
     for (const i of refreshHarbours(world)) world.dirty.add(i);
     for (const i of refreshPits(world)) world.dirty.add(i);

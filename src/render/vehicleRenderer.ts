@@ -46,7 +46,7 @@ function waysOf(world: World): { track: Way; road: Way } {
   const { width } = world.map;
   const { level: heights, tunnelHeight } = world;
   const flat = (i: number): boolean => !canTilt(world, i);
-  return { track: { layer: world.rails, width, heights, tunnelHeight, flat }, road: { layer: world.roads, width, heights, tunnelHeight, flat } };
+  return { track: { layer: world.rails, width, heights, tunnelHeight, flat, crosses: true }, road: { layer: world.roads, width, heights, tunnelHeight, flat } };
 }
 
 export class VehicleRenderer {

@@ -1,0 +1,121 @@
+/**
+ * Tracks that cross each other: which lines run through a tile, so that they
+ * are drawn as an X instead of a junction, and trains keep to them.
+ *
+ * Two straight tracks cross on one tile that is open to all four sides. A
+ * diagonal is a staircase, so it shares an edge between two tiles with the line
+ * it crosses: both tiles are open to three sides, and the lines meet exactly in
+ * the middle of that edge.
+ *
+ * Trains may still turn from one track to the other there. The curve for that
+ * is only drawn while the route of a train uses it.
+ */
+import { DIRS, TICKS_PER_DAY } from '../sim/constants.ts';
+import { above } from '../sim/tunnels.ts';
+import type { World } from '../sim/world.ts';
+
+/** A curve nobody has used for this long is taken away again. */
+const KEEP_TICKS = 400 * TICKS_PER_DAY;
+
+const opposite = (bit: number): number => (bit <= 2 ? bit * 4 : bit / 4);
+const beside = (i: number, bit: number, width: number): number => {
+  const d = DIRS.find((q) => q.bit === bit)!;
+  return i + d.dx + d.dy * width;
+};
+const isThree = (bits: number): boolean => bits === 7 || bits === 11 || bits === 13 || bits === 14;
+
+/** Whether the diagonal through sides `a` and `b` of tile `i` goes on beyond side `a`. */
+const goesOn = (layer: Uint8Array, width: number, i: number, a: number, b: number): boolean => {
+  const want = 15 - (a | b);
+  return (layer[beside(i, a, width)]! & want) === want;
+};
+
+/** The two lines that cross on (or at the edge of) a tile, each as the two sides it joins; null if none do. */
+export function crossingAt(layer: Uint8Array, width: number, i: number): [number, number] | null {
+  const bits = layer[i]!;
+  if (bits === 15) return [5, 10];
+  if (!isThree(bits)) return null;
+  for (const { bit: x } of DIRS) {
+    if ((bits & x) === 0) continue;
+    const j = beside(i, x, width);
+    const other = layer[j]!;
+    const back = opposite(x);
+    if (!isThree(other) || (other & back) === 0) continue;
+    const [p, q] = DIRS.map((d) => d.bit).filter((b) => b !== x && (bits & b) !== 0) as [number, number];
+    if (p === opposite(q)) {
+      // Two diagonals: on the other tile both sides are open as well.
+      if (other !== (p | q | back)) continue;
+      const on = [p, q].every((s) => goesOn(layer, width, i, s, x) && goesOn(layer, width, j, s, back));
+      if (on) return [p | x, q | x];
+      continue;
+    }
+    // A straight line and a diagonal that comes in on one side of it and leaves on the other.
+    const side = p === back ? q : p;
+    if (other !== (x | back | opposite(side))) continue;
+    if (goesOn(layer, width, i, side, x) && goesOn(layer, width, j, opposite(side), back)) return [x | back, side | x];
+  }
+  return null;
+}
+
+/** The two sides a train goes in and out of on tile `b` between `a` and `c`, as bits. */
+function sidesOf(size: number, width: number, a: number, b: number, c: number): number {
+  let out = 0;
+  for (const n of [a, c]) {
+    const step = above(size, n) - b;
+    out |= step === 1 ? 2 : step === -1 ? 8 : step === width ? 4 : step === -width ? 1 : 0;
+  }
+  return out;
+}
+
+interface Turns {
+  /** For every crossing where a train turns: the turns, and when each was last on a route. */
+  at: Map<number, Map<number, number>>;
+  /** The path of each train as last looked at. */
+  paths: Map<number, readonly number[]>;
+  looked: number;
+}
+const memory = new WeakMap<World, Turns>();
+
+/** The turns that trains make on a crossing, each as the two sides it joins. */
+export function turnsAt(world: World, i: number): number[] {
+  const at = memory.get(world)?.at.get(i);
+  return at ? [...at.keys()].sort((a, b) => a - b) : [];
+}
+
+/** Looks at the routes of the trains; returns the tiles where a curve appears or goes. */
+export function refreshTurns(world: World): number[] {
+  let m = memory.get(world);
+  if (!m) memory.set(world, (m = { at: new Map(), paths: new Map(), looked: world.tick }));
+  const { width } = world.map;
+  const changed: number[] = [];
+  const all = world.tick - m.looked > 30 * TICKS_PER_DAY;
+  for (const v of world.vehicles) {
+    if (v.model !== 'train' || (!all && m.paths.get(v.id) === v.path)) continue;
+    m.paths.set(v.id, v.path);
+    const way = [...[...v.trail].reverse(), ...v.path.slice(v.path[v.pathIndex] === v.tile ? v.pathIndex : 0)];
+    for (let k = 1; k < way.length - 1; k++) {
+      const i = way[k]!;
+      if (i >= world.size) continue;
+      const lines = crossingAt(world.rails, width, i);
+      if (!lines) continue;
+      const sides = sidesOf(world.size, width, way[k - 1]!, i, way[k + 1]!);
+      if (lines.includes(sides) || sides === 0 || (sides & (sides - 1)) === 0) continue;
+      let turns = m.at.get(i);
+      if (!turns) m.at.set(i, (turns = new Map()));
+      if (!turns.has(sides)) changed.push(i);
+      turns.set(sides, world.tick);
+    }
+  }
+  if (all) {
+    m.looked = world.tick;
+    for (const [i, turns] of m.at) {
+      for (const [sides, tick] of turns) {
+        if (world.tick - tick <= KEEP_TICKS) continue;
+        turns.delete(sides);
+        changed.push(i);
+      }
+    }
+  }
+  return changed;
+}
+

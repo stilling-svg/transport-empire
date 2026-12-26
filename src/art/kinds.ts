@@ -26,6 +26,20 @@ export const WATER_FRAMES = 8;
 export const PUFFS = 5;
 export const GATE_FRAMES = 5;
 export const PEOPLE = 6;
+/**
+ * Lines that cross at the edge of a tile open to three sides, as [pairs of
+ * sides joined by the two lines, the sides a turn between them would join].
+ */
+export const EDGE_CROSSINGS: ReadonlyArray<readonly [readonly [number, number], number]> = [1, 2, 4, 8].flatMap((x) => {
+  const others = [1, 2, 4, 8].filter((b) => b !== x);
+  return others.map((without) => {
+    const [p, q] = others.filter((b) => b !== without) as [number, number];
+    const pairs = [p | x, q | x].sort((a, b) => a - b) as [number, number];
+    return [pairs, p | q] as const;
+  });
+});
+/** The four curves on a crossing open to all sides. */
+export const CORNERS = [3, 6, 9, 12] as const;
 /** Positions of a steam shovel between the coal and the wagon. */
 export const SHOVEL_FRAMES = 6;
 /** Directions a mast can face: lines along u, along the diagonals, and along v. */

@@ -108,6 +108,11 @@ function lines(bits: number, a: number, b: number, diagonal: number): Array<{ d:
   if (branch) for (const side of [1, 2, 4, 8]) if (diagonal & side) out.push(line(branch | side, a, b));
   return out;
 }
+/** Tracks that cross: `pairs` are the two sides each line joins (corners are cut straight), `turns` the curves between them. */
+const crossed = (pairs: readonly number[], turns: readonly number[], a: number, b: number): Array<{ d: number; s: number }> => [
+  ...pairs.map((p) => line(p, a, b, p !== 5 && p !== 10)),
+  ...turns.map((t) => line(t, a, b)),
+];
 const nearest = (all: ReadonlyArray<{ d: number; s: number }>): { d: number; s: number } => all.reduce((p, q) => (q.d < p.d ? q : p));
 
 /** Roadway on top of the land; `town` adds pale kerbs. `diagonal` holds the two sides joined by a diagonal line, if any. */
@@ -125,8 +130,14 @@ export const road = (bits: number, town: boolean, diagonal = 0): Material => (a,
 };
 
 /** Track on ballast, or set in planks where it crosses a road. */
-export const rail = (bits: number, crossing: boolean, diagonal = 0): Material => (a, b) => {
-  const all = lines(bits, a, b, diagonal);
+export const rail = (bits: number, crossing: boolean, diagonal = 0): Material =>
+  bits === 15 ? railCrossing([5, 10]) : track((a, b) => lines(bits, a, b, diagonal), crossing);
+
+/** Two tracks across each other, with curves where trains turn from one to the other. */
+export const railCrossing = (pairs: readonly number[], turns: readonly number[] = []): Material => track((a, b) => crossed(pairs, turns, a, b), false);
+
+const track = (ways: (a: number, b: number) => Array<{ d: number; s: number }>, crossing: boolean): Material => (a, b) => {
+  const all = ways(a, b);
   const { d, s } = nearest(all);
   if (all.some((l) => l.d > 3.1 && l.d < 4.3)) return [C.STEEL, 0.6];
   if (crossing) return d < 7.5 ? [C.WOOD, (mod(s, 3) < 0.9 ? -1 : 0) - 0.3] : null;

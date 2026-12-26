@@ -189,6 +189,7 @@ Indhold:
   10 felter fra råvare til aftager (ønsket af ejeren).
 - ✅ Banegårde forlænges ét felt ad gangen, og tog kan skifte vogntype og vare uden at blive solgt (ønsket af ejeren).
 - ✅ Vigespor: eget værktøj, og tog venter selv på et modkørende tog (ønsket af ejeren).
+- ✅ Automatiske signaler ved vigespor, og spor der krydser hinanden tegnes som kryds (ønsket af ejeren).
 - ✅ Sværhedsgrader testet med computerspillere: lavere passagertakst og højere mål (godkendt af ejeren).
 - Balancering ud fra rigtige spiltests og ydelsesoptimering.
 

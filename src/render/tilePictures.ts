@@ -8,6 +8,7 @@ import { bridgeAt } from '../sim/bridges.ts';
 import { RoadOwner } from '../sim/constants.ts';
 import { hasTransformer } from '../sim/power.ts';
 import { diagonalOf } from '../sim/diagonal.ts';
+import { crossingAt, turnsAt } from './trackCrossings.ts';
 import { kindAt, tilesOf } from '../sim/stations.ts';
 import type { Stop } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
@@ -281,7 +282,15 @@ export function groundPieces(world: World, view: MapView, u: number, v: number):
     return `${line ? `d${view.maskToView(line)}${branch ? '+' : ''}` : ''}${branch ? view.maskToView(branch) : ''}`;
   };
   if (road) out.push([`${map.occupant[i] === Occupant.Town ? 'street' : 'road'}.${wayName(world.roads)}${slope}`, -up]);
-  if (rail) out.push([road ? `cross.${rail & 10 ? 10 : 5}` : `rail.${wayName(world.rails)}${slope}`, -up]);
+  /** Tracks across each other, and on level ground the curves that trains use between them. */
+  const crossName = (): string | null => {
+    const lines = crossingAt(world.rails, map.width, i);
+    const sorted = (pairs: readonly number[]): string => pairs.map((p) => view.maskToView(p)).sort((a, b) => a - b).join('-');
+    const turns = lines && !slope ? turnsAt(world, i) : [];
+    if (!lines || (world.rails[i] === 15 && turns.length === 0)) return null;
+    return `x${sorted(lines)}${turns.length ? `+${sorted(turns)}` : ''}`;
+  };
+  if (rail) out.push([road ? `cross.${rail & 10 ? 10 : 5}` : `rail.${crossName() ?? wayName(world.rails)}${slope}`, -up]);
   return out;
 }
 

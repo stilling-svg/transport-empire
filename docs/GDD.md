@@ -308,6 +308,15 @@ forbinder de samme to skifter, virker som vigespor, når hele toget kan stå mel
 skifterne. Mindst 4 felter. Et ventende tog holder før svinget ind mod hovedsporet; er der
 ikke plads til det, følger lokomotivet svinget.
 
+**Signaler:** ved hver ende af begge spor i et vigespor står der automatisk og gratis et
+signal. Rødt og vandret arm betyder, at toget skal vente, eller at et andet tog har skiftet;
+grønt og løftet arm, at der er fri bane. Signalerne viser kun, hvad togene gør, og styrer
+dem ikke.
+
+**Krydsende spor:** to spor kan krydse hinanden, også skråt, og tegnes som et kryds. Tog
+kører lige over. De kan også dreje fra det ene spor til det andet dér; kurven tegnes kun,
+når et tog har den på sin rute.
+
 ### 5.2 Køretøjer (fiktive navne)
 
 | Køretøj | Type | Fra år | Kapacitet | Fart | Pris | Drift/år |
@@ -359,7 +368,7 @@ Køretøjer har en levetid på 25 år. Derefter går de oftere i stykker (afsnit
   hinanden, bakker et af dem efter 20 dage, hvis det kan løse knuden. Helt overfyldte
   strækninger kan stadig gå i stå. Tog kan også mødes på en banegård med to perroner. Sidder et tog fast i 30
   dage, kommer der en nyhed. Ved endestationer vender toget. Der er ingen
-  signaler, som spilleren placerer selv; rigtige signaler kommer efter v1.0.
+  signaler, som spilleren placerer selv (kun de automatiske ved vigespor); det kommer efter v1.0.
 - Vejkøretøjer kan overhale og møde hinanden. De kører ikke gennem hinanden.
   (Milepæl 3: køretøjer holder kø bag hinanden i samme vognbane; overhaling kommer
   senere. Højst 2 køretøjer læsser på et stopfelt ad gangen.)

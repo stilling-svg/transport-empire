@@ -17,6 +17,7 @@ import { HEIGHT_STEP, TILE_H, TILE_W, tileHash, tileTop } from './iso.ts';
 import type { Clip, MapRenderer, ViewRect } from './mapRenderer.ts';
 import { LiveMesh, QuadList } from './quads.ts';
 import { pitsOf } from './pits.ts';
+import { isGreen, type Signal } from './signals.ts';
 import { TownLife, type Obstacle } from './townLife.ts';
 
 /** A picture drawn among the vehicles: `u`, `v`, `h` decide what hides it. */
@@ -74,6 +75,8 @@ export class Life {
   private puffs: Puff[] = [];
   private towns = new Map<number, TownLife>();
   private gates = new Map<number, number>();
+  /** How far up the arm of each signal is (0 = stop, 1 = go). */
+  private arms = new WeakMap<Signal, number>();
   private world: World | null = null;
   private time = 0;
   private sincePuff = 0;
@@ -141,6 +144,7 @@ export class Life {
       this.working = workingIndustries(world);
     }
     this.addGates(world, map, view, dt, out);
+    this.addSignals(world, map, view, dt, out);
     this.addShovels(world, map, view, out);
     if (this.on) this.addIndustries(world, map, view, out);
     if (!this.on) {
@@ -209,6 +213,23 @@ export class Life {
         const [gu, gv] = turn === 0 ? [a, b] : [a, 1 - b];
         out.push({ picture: `gate.${turn}.${side}.${k}`, x: px, y: py, u: u + gu, v: v + gv, h });
       }
+    }
+  }
+
+  /** The signals at passing tracks; their arms move like the gates. */
+  private addSignals(world: World, map: MapRenderer, view: ViewRect, dt: number, out: Sprite[]): void {
+    for (const s of map.signals()) {
+      const { u, v } = map.view.pointToView(s.x, s.y);
+      const x = (u - v) * (TILE_W / 2);
+      const y = (u + v) * (TILE_H / 2) - s.h * HEIGHT_STEP;
+      if (!this.onScreen(view, x, y)) continue;
+      const want = isGreen(world, s) ? 1 : 0;
+      const now = this.arms.get(s) ?? want;
+      const arm = this.on && dt > 0 ? now + Math.max(-dt * 3, Math.min(dt * 3, want - now)) : this.on ? now : want;
+      this.arms.set(s, arm);
+      const { du, dv } = map.view.stepToView(s.dx, s.dy);
+      const turn = du === 1 ? 0 : dv === 1 ? 1 : du === -1 ? 2 : 3;
+      out.push({ picture: `signal.${turn}.${Math.round(arm * (GATE_FRAMES - 1))}`, x, y, u, v, h: s.h });
     }
   }
 

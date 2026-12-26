@@ -606,6 +606,23 @@ export function gate(side: 0 | 1, open: number): Solid[] {
   return out;
 }
 
+/** A railway signal on (16, 16) with its arm towards +u: level and red to stop, raised and green to go. */
+export function signal(go: number): Solid[] {
+  const out: Solid[] = [
+    ...box(14.6, 14.6, 0, 17.4, 17.4, 1.5, plain(C.PAVING)),
+    ...box(15.3, 15.3, 1, 16.7, 16.7, 19, plain(C.WHITE)),
+    ...box(15.3, 15.3, 4, 16.7, 16.7, 7, plain(C.IRON)),
+    ellipsoid(16, 16, 20.4, 2.1, 2.1, plain(go < 0.5 ? C.STOP : C.GO, 1.2)),
+  ];
+  const angle = (go * Math.PI) / 3.6;
+  for (let k = 0; k < 9; k++) {
+    const a = 17 + Math.cos(angle) * k * 0.9;
+    const z = 15.5 + Math.sin(angle) * k * 0.9;
+    out.push(...box(a - 0.6, 15.3, z - 1, a + 0.6, 16.7, z + 1, plain(k === 6 ? C.WHITE : C.STOP, 0.4)));
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Life: people, town traffic, cargo being carried and smoke
 

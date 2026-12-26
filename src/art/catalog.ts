@@ -7,8 +7,8 @@
  */
 import * as S from './coast.ts';
 import * as C from './colors.ts';
-import { STEP, cliff, land, rail, road, waves } from './ground.ts';
-import { BLENDS, BOATS, CLUMPS, GATE_FRAMES, HEADINGS, HOUSES, ITEMS, PEOPLE, PERIOD, PROMENADES, PUFFS, PUMP_FRAMES, FLAMES, GLOW_FRAMES, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, SHORES, SHOVEL_FRAMES, MASTS, TOWN_CARS, WATER_FRAMES, type Kind, type Soil } from './kinds.ts';
+import { STEP, cliff, land, rail, railCrossing, road, waves } from './ground.ts';
+import { BLENDS, BOATS, CLUMPS, CORNERS, EDGE_CROSSINGS, GATE_FRAMES, HEADINGS, HOUSES, ITEMS, PEOPLE, PERIOD, PROMENADES, PUFFS, PUMP_FRAMES, FLAMES, GLOW_FRAMES, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, SHORES, SHOVEL_FRAMES, MASTS, TOWN_CARS, WATER_FRAMES, type Kind, type Soil } from './kinds.ts';
 import * as M from './models.ts';
 import { ramps } from './ramps.ts';
 import * as P from './mining.ts';
@@ -122,6 +122,15 @@ export function catalog(): Entry[] {
       out.push({ name: `rail.d${line}+${branch}`, solids: floor(rail(line | branch, false, line)), ground: true });
     }
   }
+  // Tracks across each other, also with the curves that trains use there.
+  for (let mask = 1; mask < 16; mask++) {
+    const turns = CORNERS.filter((_, k) => mask & (1 << k));
+    out.push({ name: `rail.x5-10+${turns.join('-')}`, solids: floor(railCrossing([5, 10], turns)), ground: true });
+  }
+  for (const [pairs, turn] of EDGE_CROSSINGS) {
+    out.push({ name: `rail.x${pairs.join('-')}`, solids: floor(railCrossing(pairs)), ground: true });
+    out.push({ name: `rail.x${pairs.join('-')}+${turn}`, solids: floor(railCrossing(pairs, [turn])), ground: true });
+  }
   for (const r of ramps()) out.push({ ...r, ground: true });
   for (const bits of [5, 10]) out.push({ name: `cross.${bits}`, solids: floor(rail(bits, true)), ground: true });
   // Steps in the terrain, hanging down from the front edges of a tile.
@@ -213,6 +222,7 @@ export function catalog(): Entry[] {
   }
   // Small things; the origin is the point on the ground below them.
   const small = (name: string, solids: Solid[], more: Partial<Entry> = {}): void => void out.push({ name, solids: place(solids, -16, -16), ...more });
+  for (let r = 0; r < 4; r++) for (let k = 0; k < GATE_FRAMES; k++) small(`signal.${r}.${k}`, place(M.signal(k / (GATE_FRAMES - 1)), 0, 0, 0, r));
   for (let k = 0; k < PEOPLE; k++) small(`person.${k}`, M.person(k), { soft: true });
   for (const kind of ITEMS) small(`item.${kind}`, kind === 'oil' || kind === 'fuel' ? O.oilBarrel(kind) : kind === 'ore' || kind === 'steel' || kind === 'cars' ? T.heavyItem(kind) : M.item(kind));
   for (let k = 0; k < FLAMES; k++) small(`flame.${k}`, O.flame(k), { soft: true });
