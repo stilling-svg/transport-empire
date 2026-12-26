@@ -44,6 +44,9 @@ const INDUSTRY_PICTURE: Record<IndustryType, string> = {
   sawmill: 'sawmill',
   oil_field: 'oil_field',
   refinery: 'refinery',
+  iron_mine: 'iron_mine',
+  steel_mill: 'steel_mill',
+  car_factory: 'car_factory',
 };
 /** Quarter turns that make a front facing +v look towards a view direction bit. */
 const FACING: Record<number, number> = { 4: 0, 8: 1, 1: 2, 2: 3 };
@@ -355,7 +358,7 @@ function standing(world: World, view: MapView, u: number, v: number, i: number):
     const a = view.toView(pit.x, pit.y);
     const b = view.toView(pit.x + 1, pit.y + 1);
     if (u !== Math.max(a.u, b.u) || v !== Math.max(a.v, b.v)) return null;
-    return { name: `open_pit.${view.rotation}`, back: -1, strip: '', lift: 0 };
+    return { name: `${map.industries[pit.industry]!.type === 'iron_mine' ? 'ore_pit' : 'open_pit'}.${view.rotation}`, back: -1, strip: '', lift: 0 };
   }
   const quay = harboursOf(world).quays.get(i);
   if (quay) {

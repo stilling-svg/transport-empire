@@ -40,7 +40,10 @@
         "food",
         "planks",
         "oil",
-        "fuel"
+        "fuel",
+        "ore",
+        "steel",
+        "cars"
       ],
       "stop": "truck",
       "fromYear": 1930
@@ -109,7 +112,9 @@
         "cargo": [
           "coal",
           "grain",
-          "wood"
+          "wood",
+          "ore",
+          "steel"
         ]
       },
       "box": {
@@ -130,6 +135,15 @@
         "cargo": [
           "oil",
           "fuel"
+        ]
+      },
+      "carrier": {
+        "name": "Car carrier",
+        "capacity": 25,
+        "price": 7000,
+        "runningCost": 400,
+        "cargo": [
+          "cars"
         ]
       }
     },

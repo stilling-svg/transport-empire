@@ -44,10 +44,11 @@ const PAVEMENT = 0.33;
 /** After this long behind something, a car simply drives on. */
 const PATIENCE = 2.5;
 
-/** How many cars and people a town of this size shows. */
-export function crowd(population: number): { cars: number; people: number } {
+/** How many cars and people a town of this size shows. Cars it got from a factory more than double the traffic in the end. */
+export function crowd(population: number, delivered = 0): { cars: number; people: number } {
+  const own = Math.max(1, Math.min(12, Math.round(population / 220)));
   return {
-    cars: Math.max(1, Math.min(12, Math.round(population / 220))),
+    cars: delivered > 0 ? own + Math.min(own + 4, 2 + Math.floor(delivered / 60)) : own,
     people: Math.max(3, Math.min(32, Math.round(population / 60))),
   };
 }
@@ -88,7 +89,7 @@ export class TownLife {
       this.streets.add(i);
       for (const d of DIRS) if (roads[i]! & d.bit) queue.push(i + d.dx + d.dy * map.width);
     }
-    const want = crowd(town.population);
+    const want = crowd(town.population, world.townStats[this.townId]?.carsTotal ?? 0);
     this.promenade = new Set();
     for (const [i, q] of harboursOf(world).quays) if (q.town === this.townId && q.prop === 'promenade') this.promenade.add(i);
     this.walkers = this.walkers.filter((w) => {
@@ -101,7 +102,7 @@ export class TownLife {
     }
     const tiles = [...this.streets];
     if (tiles.length < 2) return;
-    for (const [car, n] of [[true, Math.min(want.cars, tiles.length >> 2)], [false, Math.min(want.people, tiles.length * 2)]] as const) {
+    for (const [car, n] of [[true, Math.min(want.cars, Math.floor(tiles.length / 3))], [false, Math.min(want.people, tiles.length * 2)]] as const) {
       const have = this.walkers.filter((w) => !w.quay && w.car === car);
       for (const extra of have.slice(n)) this.walkers.splice(this.walkers.indexOf(extra), 1);
       for (let k = have.length; k < n; k++) this.add(tiles[Math.floor(this.random() * tiles.length)]!, car);

@@ -27,6 +27,8 @@ interface Memory extends Before {
   since: number;
 }
 
+const OPEN_WAGON: readonly string[] = vehicleData.trains.wagons.open.cargo;
+
 /** Picture of car `k` of a vehicle (0 = the vehicle or locomotive itself); the first `filled` wagons are loaded. */
 function carPicture(v: Vehicle, k: number, filled: number): string {
   // Nobody can see whether a tank is full.
@@ -34,7 +36,8 @@ function carPicture(v: Vehicle, k: number, filled: number): string {
   if (v.model === 'truck') return `truck.${filled > 0 ? v.cargo : 'none'}`;
   if (v.model !== 'train') return v.model;
   if (k === 0) return v.loco;
-  if (v.cargo === 'coal' || v.cargo === 'grain' || v.cargo === 'wood') return `open.${k <= filled ? v.cargo : 'none'}`;
+  if (v.cargo === 'cars') return `carrier.${k <= filled ? 'cars' : 'none'}`;
+  if (OPEN_WAGON.includes(v.cargo)) return `open.${k <= filled ? v.cargo : 'none'}`;
   return `wagon.${v.cargo}`;
 }
 

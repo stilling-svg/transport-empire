@@ -2,7 +2,7 @@
 import cargoData from '../data/cargo.json' with { type: 'json' };
 import economy from '../data/economy.json' with { type: 'json' };
 
-export type CargoId = 'passengers' | 'mail' | 'food' | 'coal' | 'grain' | 'wood' | 'planks' | 'oil' | 'fuel';
+export type CargoId = 'passengers' | 'mail' | 'food' | 'coal' | 'grain' | 'wood' | 'planks' | 'oil' | 'fuel' | 'ore' | 'steel' | 'cars';
 export type StopKind = 'bus' | 'truck' | 'rail';
 export type Sensitivity = 'high' | 'medium' | 'low';
 
@@ -24,7 +24,7 @@ export function cargoInfo(id: CargoId): CargoInfo {
 }
 
 /** Cargo that towns produce or accept. */
-export const TOWN_ACCEPTS: readonly CargoId[] = ['passengers', 'mail', 'food', 'planks', 'fuel'];
+export const TOWN_ACCEPTS: readonly CargoId[] = ['passengers', 'mail', 'food', 'planks', 'fuel', 'cars'];
 
 /**
  * 1.0 up to the cargo's "fast" limit, then falling in a straight line to the

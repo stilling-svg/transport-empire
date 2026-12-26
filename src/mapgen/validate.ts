@@ -57,6 +57,9 @@ export function validateMap(map: GameMap): string[] {
   if (!near(pointsOf('sawmill'), towns)) errors.push('no planks delivery town');
   if (!near(pointsOf('oil_field'), pointsOf('refinery'))) errors.push('no oil chain');
   if (!near(pointsOf('refinery'), towns)) errors.push('no fuel delivery town');
+  if (!near(pointsOf('coal_mine'), pointsOf('steel_mill')) || !near(pointsOf('iron_mine'), pointsOf('steel_mill'))) errors.push('no steel chain');
+  if (!near(pointsOf('steel_mill'), pointsOf('car_factory'))) errors.push('no car chain');
+  if (!near(pointsOf('car_factory'), towns)) errors.push('no car delivery town');
   if (!near(towns, towns)) errors.push('no passenger chain (two nearby towns)');
 
   // 4. Towns and industries sit on land and do not overlap.

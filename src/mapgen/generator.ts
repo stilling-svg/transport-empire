@@ -644,6 +644,15 @@ function placeIndustries(map: GameMap, rng: Rng, labels: Int32Array, mainLand: n
     // In the desert if there is one, or else on low, open land.
     (_p, x, y) => (mix.desert > 0 ? onTerrain(x, y, [Terrain.Desert]) : map.heights[y * width + x]! <= hills && !onTerrain(x, y, [Terrain.Forest, Terrain.Jungle])),
   );
+  // Then steel, for the same reason.
+  place('steel_mill', counts.steel_mill, (p) => withinOf(p, of('coal_mine'), 8, reach), (_p, x, y) => nearWater(map, x, y, 5));
+  place(
+    'iron_mine',
+    counts.iron_mine,
+    (p) => withinOf(p, of('steel_mill'), 10, reach),
+    (_p, x, y) => map.heights[y * width + x]! >= hills,
+  );
+  place('car_factory', counts.car_factory, (p) => nearTown(p) && withinOf(p, of('steel_mill'), 8, reach), any);
 }
 
 function canPlaceIndustry(

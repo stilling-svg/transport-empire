@@ -53,7 +53,7 @@ export interface ViewRect {
 
 /** How far names float above the ground, in world pixels. */
 const TOWN_LABEL = 44;
-const INDUSTRY_LABEL: Record<IndustryType, number> = { coal_mine: 34, power_station: 46, farm: 24, food_factory: 34, forest: 22, sawmill: 24, oil_field: 34, refinery: 45 };
+const INDUSTRY_LABEL: Record<IndustryType, number> = { coal_mine: 34, power_station: 46, farm: 24, food_factory: 34, forest: 22, sawmill: 24, oil_field: 34, refinery: 45, iron_mine: 34, steel_mill: 42, car_factory: 30 };
 
 export interface Clip {
   x0: number;

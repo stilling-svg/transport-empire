@@ -1,7 +1,7 @@
 /** The open pit beside a coal mine and its steam shovel, and the masts and lamps of the power lines. */
 import * as C from './colors.ts';
 import { hash, plain } from './models.ts';
-import { barrel, box, column, face, place, type Material, type Solid } from './raster.ts';
+import { barrel, box, column, face, place, type Material, type Ramp, type Solid } from './raster.ts';
 
 const mod = (a: number, n: number): number => ((a % n) + n) % n;
 
@@ -40,11 +40,11 @@ function sunk(solids: readonly Solid[]): Solid[] {
 }
 
 const rubble = (a: number, b: number, s: number): number => (hash(Math.floor(a), Math.floor(b), s) - 0.5) * 1.7;
-/** Soil at the top, then rock, then the coal seam. */
-const strata: Material[] = [
+/** Soil at the top, then rock, then the seam of coal or ore. */
+const strata = (seam: Ramp): Material[] => [
   (a, b) => [b > 3.4 ? C.EARTH : C.ROCK, rubble(a / 2, b, 92) - 0.2],
-  (a, b) => [b < 2.6 + hash(Math.floor(a / 3), 1, 93) ? C.COAL : C.ROCK, rubble(a / 2, b, 94)],
-  (a, b) => [b > 4.2 ? C.ROCK : C.COAL, rubble(a, b, 95) + 0.3],
+  (a, b) => [b < 2.6 + hash(Math.floor(a / 3), 1, 93) ? seam : C.ROCK, rubble(a / 2, b, 94)],
+  (a, b) => [b > 4.2 ? C.ROCK : seam, rubble(a, b, 95) + 0.3],
 ];
 
 /** A flat step at height z around a hole. */
@@ -60,8 +60,9 @@ function level(z: number, r: number, hole: number, mat: Material): Solid {
   };
 }
 
-/** An open coal pit on 2x2 tiles, dug in steps, with a track, tipping wagons and heaps. */
-export function openPit(): Solid[] {
+/** An open pit for coal or ore on 2x2 tiles, dug in steps, with a track, tipping wagons and heaps. */
+export function openPit(seam: Ramp = C.COAL): Solid[] {
+  const layers = strata(seam);
   const deep: Solid[] = [];
   BENCHES.forEach(([top, foot, depth], n) => {
     const above = n === 0 ? 0 : -BENCHES[n - 1]![2];
@@ -69,11 +70,11 @@ export function openPit(): Solid[] {
       const [a, b] = [corner(k, top), corner(k + 1, top)];
       const [p, q] = [corner(k, foot), corner(k + 1, foot)];
       const inwards = [2 * MID - a[0] - b[0], 2 * MID - a[1] - b[1]] as const;
-      const wall = face([[p[0], p[1], -depth], [q[0], q[1], -depth], [b[0], b[1], above], [a[0], a[1], above]], strata[n]!, [inwards[0], inwards[1], 12]);
+      const wall = face([[p[0], p[1], -depth], [q[0], q[1], -depth], [b[0], b[1], above], [a[0], a[1], above]], layers[n]!, [inwards[0], inwards[1], 12]);
       // Walls on the near side face away and are hidden by the ground.
       deep.push({ box: wall.box, hit: (o, d) => (d[2] === 1 && d[0] * inwards[0] + d[1] * inwards[1] <= 0 ? null : wall.hit(o, d)) });
     }
-    const ramp = [C.EARTH, C.ROCK, C.COAL][n]!;
+    const ramp = [C.EARTH, C.ROCK, seam][n]!;
     const hole = BENCHES[n + 1]?.[0] ?? 0;
     deep.push(level(-depth, foot, hole, (a, b) => [ramp, rubble(a / 2, b / 2, 96 + n) * 0.7 - (n === 2 ? -0.5 : 0.6)]));
   });
@@ -83,10 +84,10 @@ export function openPit(): Solid[] {
   deep.push(face([[22, 13.4, deck + 0.15], [42, 13.4, deck + 0.15], [42, 18.4, deck + 0.15], [22, 18.4, deck + 0.15]], bed, [0, 0, 1]));
   for (const u of [24, 30.5]) {
     deep.push(...box(u, 14, deck + 1, u + 5, 17.8, deck + 3.8, plain(C.COMPANY)));
-    deep.push(...box(u + 0.6, 14.5, deck + 3.6, u + 4.4, 17.3, deck + 5, (a, b) => [C.COAL, rubble(a, b, 99) + 0.8]));
+    deep.push(...box(u + 0.6, 14.5, deck + 3.6, u + 4.4, 17.3, deck + 5, (a, b) => [seam, rubble(a, b, 99) + 0.8]));
   }
   // Loose coal, and a ladder up the wall.
-  deep.push(column(37, 27, -PIT_DEPTH, -PIT_DEPTH + 4.5, 4.4, 0.4, (a, b) => [C.COAL, rubble(a, b, 100) + 0.6]));
+  deep.push(column(37, 27, -PIT_DEPTH, -PIT_DEPTH + 4.5, 4.4, 0.4, (a, b) => [seam, rubble(a, b, 100) + 0.6]));
   for (const u of [14.4, 16.8]) deep.push(...box(5.6, u + 14, -5, 6.4, u + 14.6, 1.2, plain(C.WOOD, 1)));
   for (let k = 0; k < 4; k++) deep.push(...box(5.8, 28.6, -4 + k * 1.4, 6.3, 31.2, -3.5 + k * 1.4, plain(C.WOOD, 1.2)));
 
@@ -98,12 +99,12 @@ export function openPit(): Solid[] {
   }
   // Spoil heaps in two corners, and coal ready for the mine.
   const soil: Material = (a, b) => [C.EARTH, rubble(a / 1.5, b, 101)];
-  out.push(column(57.5, 6.5, 0, 7.5, 6, 0.6, soil), column(6.5, 57.5, 0, 6, 5.6, 0.6, soil), column(6, 6, 0, 6.5, 5.6, 0.6, (a, b) => [C.COAL, rubble(a, b, 102) + 0.7]));
+  out.push(column(57.5, 6.5, 0, 7.5, 6, 0.6, soil), column(6.5, 57.5, 0, 6, 5.6, 0.6, soil), column(6, 6, 0, 6.5, 5.6, 0.6, (a, b) => [seam, rubble(a, b, 102) + 0.7]));
   return out;
 }
 
 /** A steam shovel seen from its own middle; `t` is how far it has swung from the coal (0) to the wagon (1). */
-export function steamShovel(t: number): Solid[] {
+export function steamShovel(t: number, load: Ramp = C.COAL): Solid[] {
   const dark = plain(C.IRON, 0.4);
   const out: Solid[] = [];
   // Crawler tracks stand still, the house turns.
@@ -119,7 +120,7 @@ export function steamShovel(t: number): Solid[] {
   const [bu, bz] = [27.5 + t * 2, 0.6 + t * 7];
   for (let k = 0; k <= 6; k++) top.push(...box(23 + ((bu - 23) * k) / 6, 15.5, 8 + ((bz + 2 - 8) * k) / 6, 24 + ((bu - 23) * k) / 6, 16.5, 9 + ((bz + 2 - 8) * k) / 6, plain(C.WOOD, 0.8)));
   top.push(...box(28.4, 15.8, bz + 3, 28.8, 16.2, 14, dark));
-  top.push(...box(bu, 13.9, bz, bu + 3.4, 18.1, bz + 3.2, { top: plain(C.COAL, 1), v: plain(C.STEEL), u: plain(C.STEEL, 0.4) }));
+  top.push(...box(bu, 13.9, bz, bu + 3.4, 18.1, bz + 3.2, { top: plain(load, 1), v: plain(C.STEEL), u: plain(C.STEEL, 0.4) }));
   out.push(...place(top, 0, 0, 0, -0.75 + t * 1.5));
   return out;
 }

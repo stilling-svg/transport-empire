@@ -4,7 +4,7 @@
  * reads the simulation. Time stands still while the game is paused.
  */
 import { Container, Text } from 'pixi.js';
-import { FLAMES, FLARE, GATE_FRAMES, ITEMS, PEOPLE, PUFFS, PUMP_FRAMES, SHOVEL_FRAMES, WATER_FRAMES } from '../art/kinds.ts';
+import { FLAMES, FLARE, GATE_FRAMES, GLOW_FRAMES, ITEMS, PEOPLE, PUFFS, PUMP_FRAMES, SHOVEL_FRAMES, WATER_FRAMES } from '../art/kinds.ts';
 import vehicleData from '../data/vehicles.json' with { type: 'json' };
 import { cargoInfo, type CargoId } from '../sim/cargo.ts';
 import { TICKS_PER_DAY } from '../sim/constants.ts';
@@ -142,7 +142,7 @@ export class Life {
     }
     this.addGates(world, map, view, dt, out);
     this.addShovels(world, map, view, out);
-    if (this.on) this.addOil(world, map, view, out);
+    if (this.on) this.addIndustries(world, map, view, out);
     if (!this.on) {
       this.payments(world, map, view, zoom, dt);
       return out;
@@ -212,7 +212,7 @@ export class Life {
     }
   }
 
-  /** The steam shovels in the coal pits; they dig while the mine is on a route in use. */
+  /** The steam shovels in the pits; they dig while the mine is on a route in use. */
   private addShovels(world: World, map: MapRenderer, view: ViewRect, out: Sprite[]): void {
     const seen = new Set<number>();
     for (const pit of pitsOf(world).values()) {
@@ -233,15 +233,16 @@ export class Life {
         const t = (this.time / 5 + (tileHash(pit.x, pit.y) % 100) / 100) % 1;
         swing = Math.max(0, Math.min(1, t < 0.55 ? (t - 0.2) / 0.25 : (0.95 - t) / 0.25));
       }
-      out.push({ picture: `shovel.${map.view.rotation}.${Math.round(swing * (SHOVEL_FRAMES - 1))}`, x, y, u, v, h });
+      const ore = world.map.industries[pit.industry]!.type === 'iron_mine' ? 'ore_' : '';
+      out.push({ picture: `${ore}shovel.${map.view.rotation}.${Math.round(swing * (SHOVEL_FRAMES - 1))}`, x, y, u, v, h });
     }
   }
 
-  /** Nodding pumps on the oil fields and the flames of the refineries, while they are on a route in use. */
-  private addOil(world: World, map: MapRenderer, view: ViewRect, out: Sprite[]): void {
+  /** Nodding pumps on the oil fields, the flames of the refineries and glowing steel at the mills, while they are on a route in use. */
+  private addIndustries(world: World, map: MapRenderer, view: ViewRect, out: Sprite[]): void {
     const { width, heights } = world.map;
     for (const ind of world.map.industries) {
-      if ((ind.type !== 'oil_field' && ind.type !== 'refinery') || !this.working.has(ind.id)) continue;
+      if ((ind.type !== 'oil_field' && ind.type !== 'refinery' && ind.type !== 'steel_mill') || !this.working.has(ind.id)) continue;
       const c = map.view.pointToView(ind.x + 1, ind.y + 1);
       const first = ind.y * width + ind.x;
       const h = Math.max(heights[first]!, heights[first + 1]!, heights[first + width]!, heights[first + width + 1]!);
@@ -255,6 +256,11 @@ export class Life {
         const k = Math.floor((this.time / 2.6 + start) * PUMP_FRAMES) % PUMP_FRAMES;
         // The picture at rest is part of the map.
         if (k > 0) out.push({ picture: `oil_field.${map.view.rotation}.${k}`, x, y, u, v, h });
+        continue;
+      }
+      if (ind.type === 'steel_mill') {
+        const k = 1 + (Math.floor(this.time / 0.7 + start * 3) % (GLOW_FRAMES - 1));
+        out.push({ picture: `steel_mill.${map.view.rotation}.${k}`, x, y, u, v, h });
         continue;
       }
       let [p, q] = [FLARE[0] - 32, FLARE[1] - 32];

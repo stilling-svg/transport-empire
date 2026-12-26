@@ -64,7 +64,8 @@ kan være lidt højere. Seed, korttype og terræn gemmes i linket.
 5. **Byer:** placeres på fladt land nær vand og med god afstand til hinanden.
 6. **Industrier:** placeres efter terræn (miner i bakker, skov i skovområder,
    gårde på sletter, olie i ørken eller på lavt, åbent land) og nær relevante
-   aftagere. Olien placeres sidst, så ældre seeds beholder deres andre industrier.
+   aftagere. Olie og derefter stålkæden placeres sidst, så ældre seeds beholder deres
+   andre industrier (målt: 2.399 af 2.400 kort).
 7. **Landbrugsjord:** lægges rundt om gårde i en afstand af 3 felter. Skov og jungle
    vokser hverken på markerne eller på felterne lige op ad dem. Det gælder også
    gårde, der åbner senere i spillet.
@@ -92,7 +93,7 @@ op ad bakke. Lastbiler og busser kører 20 % langsommere op ad bakke.
 Et kort er spilbart, når alle reglerne er opfyldt:
 - Mindst 4 / 8 / 14 byer (small / medium / large).
 - Mindst 70 % af landfelterne hænger sammen i ét landområde.
-- Alle fem varekæder har mindst én kilde og én aftager inden for 40 felter af
+- Alle seks varekæder har mindst én kilde og én aftager inden for 40 felter af
   hinanden på samme landområde.
 - Ingen byer eller industrier ligger på vand eller oven i hinanden.
 - Byer ligger mindst 12 felter fra hinanden.
@@ -112,6 +113,9 @@ Et kort er spilbart, når alle reglerne er opfyldt:
 | Planker | ton | 4 | 30 | Lav |
 | Råolie | ton | 3 | 40 | Lav |
 | Brændstof | ton | 5 | 25 | Middel |
+| Jernmalm | ton | 3 | 40 | Lav |
+| Stål | ton | 4 | 40 | Lav |
+| Biler | ton | 6 | 25 | Middel |
 
 ### 4.2 Varekæder og industrier
 
@@ -125,12 +129,23 @@ Et kort er spilbart, når alle reglerne er opfyldt:
 | Savværk | Planker | Træ | Omdanner 1:1 |
 | Oliefelt | Råolie | – | 50 t |
 | Raffinaderi | Brændstof | Råolie | Omdanner 1:1 |
-| By | Passagerer, Post | Passagerer, Post, Fødevarer, Planker, Brændstof | Passagerer: indbyggere / 8, post: indbyggere / 20 |
+| Jernmine | Jernmalm | – | 50 t |
+| Stålværk | Stål | Kul og jernmalm | 1 t kul + 1 t malm → 2 t stål |
+| Bilfabrik | Biler | Stål | Omdanner 1:1 |
+| By | Passagerer, Post | Passagerer, Post, Fødevarer, Planker, Brændstof, Biler | Passagerer: indbyggere / 8, post: indbyggere / 20 |
 
 **Olie:** small/medium/large har 2/3/6 oliefelter og 1/2/4 raffinaderier fra 1930.
 Hvert oliefelt har et raffinaderi inden for rækkevidde, og raffinaderier ligger nær en
 by og helst ved vand. I gemte spil fra før olien åbner de med tiden med en nyhed.
 Olie til havs er ikke med (kræver skibe).
+
+**Stål og biler:** small/medium/large har 1/3/6 jernminer, 1/2/4 stålværker og 1/2/4
+bilfabrikker fra 1930. Stålværket kræver både kul og jernmalm; er der for lidt af det
+ene, bliver resten af det andet på lageret, og panelet viser, hvad der mangler. Kul kan
+altså køres til kraftværket eller stålværket. Når et stop når begge, får den med mindst
+på lager kullet. Jernminer ligger helst i bakker, og bilfabrikker nær en by. I gemte spil
+fra før stålet åbner de med tiden (en industritype, der helt mangler, kommer først og
+oftere).
 
 **Produktionsændringer:** Hver måned vurderes hver kilde. Transporteres mindst
 60 % af produktionen, er der en chance for, at produktionen stiger. Betjenes en
@@ -143,6 +158,7 @@ En by vokser hurtigere, når den
 - har fået fødevarer leveret den seneste måned,
 - har fået planker leveret den seneste måned,
 - har fået brændstof leveret den seneste måned,
+- har fået biler leveret den seneste måned,
 - har fået strøm den seneste måned (afsnit 4.4).
 
 Byer bygger nye huse og veje automatisk. De river aldrig spillerens anlæg ned.
@@ -150,7 +166,8 @@ Byer bygger nye huse og veje automatisk. De river aldrig spillerens anlæg ned.
 **Sådan vokser en by (milepæl 5, tal i `src/data/towns.json`):**
 - Hver måned vokser indbyggertallet 0,05 %, plus 0,25 %, hvis byens passagerer
   eller post blev hentet sidste måned, plus 0,15 % for fødevarer og 0,15 % for
-  planker, 0,15 % for brændstof og 0,15 % for strøm sidste måned (højst 0,90 % om måneden).
+  planker, 0,15 % for brændstof, 0,15 % for biler og 0,15 % for strøm sidste
+  måned (højst 1,05 % om måneden).
 - Der bor ca. 50 personer pr. hus, højst 100. Byen bygger op til 2 nye huse om
   måneden ved siden af sine gader, så tæt på centrum som muligt. Er der ikke
   plads, forlænger den en gade udad i et gitter med en gade for hvert 3. felt.
@@ -289,9 +306,10 @@ ud fra enden af en perron.
 | Swift (el) | Lokomotiv | 1975 | – | 160 km/t | $140.000 | $8.000 |
 | Personvogn | Vogn | 1930 | 40 passagerer | – | $6.000 | $400 |
 | Postvogn | Vogn | 1930 | 30 sække | – | $6.000 | $400 |
-| Åben godsvogn | Vogn | 1930 | 30 t kul/korn/træ | – | $5.000 | $300 |
+| Åben godsvogn | Vogn | 1930 | 30 t kul/korn/træ/malm/stål | – | $5.000 | $300 |
 | Lukket godsvogn | Vogn | 1930 | 25 t fødevarer/planker | – | $7.000 | $400 |
 | Tankvogn | Vogn | 1930 | 25 t råolie/brændstof | – | $7.000 | $400 |
+| Biltransportvogn | Vogn | 1930 | 25 t biler | – | $7.000 | $400 |
 
 Elektriske lokomotiver kører på almindelige spor i MVP (ingen elektrificering).
 Årstallene er historiske: inden fristen i 1960 kommer kun Falcon (1955). Metro
@@ -367,7 +385,7 @@ Lån optages og tilbagebetales i trin af $10.000.
 - Tilbud og vundne tilskud står i nyhederne og i panelet 🏆, hvor ruten kan vises
   på kortet.
 - Hver by har et omdømme (0–100) over for spilleren, startende på 50. Hver måned
-  med betjening (passagerer/post hentet eller fødevarer/planker/brændstof/strøm leveret) giver +2.
+  med betjening (passagerer/post hentet eller fødevarer/planker/brændstof/biler/strøm leveret) giver +2.
   Uden betjening glider det 1 point om måneden tilbage mod 50. Hvert skovfelt, der
   fældes inden for 10 felter af byens centrum, giver −3.
   Under 20 må spilleren ikke bygge stationer eller stop med byen i oplandet.
@@ -391,11 +409,11 @@ Målene er kalibreret med computerspillere på medium kort (december 2026):
 
 | Computerspiller | Easy | Normal | Hard |
 | --- | --- | --- | --- |
-| Kun få godsbaner | næsten altid | 38 af 50 kort | aldrig |
+| Kun få godsbaner | næsten altid | 36 af 50 kort | aldrig |
 | Kun lastbiler | altid, ca. 1943 | altid, ca. 1949 | aldrig |
 | Kun busser | altid, ca. 1943 | 9 af 10 kort, ca. 1951 | sjældent |
 | Kun passagertog | – | altid, ca. 1946 | 6 af 10 kort, ca. 1954 |
-| Dygtig, bruger alt | altid, ca. 1938 | altid, ca. 1941 | altid, ca. 1947 |
+| Dygtig, bruger alt | altid, ca. 1938 | altid, ca. 1941 | 9 af 10 kort, ca. 1948 |
 
 Hard kræver altså, at spilleren bruger flere slags transport og vælger gode ruter.
 Passagertaksten var 4, men så vandt fire passagertog alene Normal omkring 1937.
@@ -446,7 +464,7 @@ Passagertaksten var 4, men så vandt fire passagertog alene Normal omkring 1937.
   vejr, musik og lyde, kopiér kortlink, nyt spil og hovedmenu.
 - **Industrikort:** knappen 🗺 under top-baren (også i ☰) gør kortet mørkere og sætter et
   mærke på hver industri, som kan ses uanset zoom. Farven viser varekæden (rød: kul og
-  strøm, gul: korn og fødevarer, grøn: træ og planker, sort: olie og brændstof). Runde mærker leverer råvarer,
+  strøm, gul: korn og fødevarer, grøn: træ og planker, sort: olie og brændstof, blå: jern, stål og biler). Runde mærker leverer råvarer,
   firkantede modtager dem. En grøn prik betyder, at industrien er med i en rute i drift.
   Nederst vælger man én slags; så peger mærker ved skærmens kant mod dem, der ligger
   udenfor. Et tryk på et mærke hopper derhen og åbner panelet. Kortet kan være åbent,
@@ -516,6 +534,9 @@ eller starte et rigtigt spil. Det tager omkring 5 minutter.
 - **Olie:** oliefeltet har et boretårn af træ, en tank og to nikkende pumper, der kun
   bevæger sig, når feltet er i drift. Raffinaderiets flamme brænder også kun i drift.
   Olie køres i sorte tankbiler og tankvogne, brændstof i creme og røde.
+- **Stål:** jernminen har sit eget brud med rød malm. Stålværket ryger og gløder kun, når
+  både kul og malm køres dertil. Bilfabrikken har nye biler på pladsen, og de biler, en by
+  får, kører bagefter i dens gader: trafikken kan blive godt dobbelt så stor (kun pynt).
 - **Elmaster:** stålmaster på hvert andet felt med hængende ledninger, også skråt.
 - **Kyster (kun udseende, ingen ændrede priser):** ved hav og søer skifter kysten i
   strækninger mellem strand (sand, lavt vand og skum), klipper med sten i vandet og
@@ -598,7 +619,7 @@ overskrifter om året (ca. hvert 2. minut ved 1x).
 ### 12.3 Korte begivenheder (ca. 12 % chance pr. måned)
 | Begivenhed | Virkning | Varighed |
 | --- | --- | --- |
-| Fund / rekordhøst / fint tømmer / ny oliebrønd | Dobbelt produktion, oftest hos en betjent industri | 3–6 mdr. |
+| Fund / rekordhøst / fint tømmer / ny oliebrønd / ny malmåre | Dobbelt produktion, oftest hos en betjent industri | 3–6 mdr. |
 | Strejke | Ingen produktion hos en betjent industri (varsles en måned før) | 1 md. |
 | Byfest | Dobbelt så mange passagerer i en by | 1 md. |
 | Lavkonjunktur | Leveringer betaler 25 % mindre | 6 mdr. |

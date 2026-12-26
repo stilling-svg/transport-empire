@@ -14,8 +14,10 @@ describe('industry map', () => {
     for (const [a, from] of Object.entries(info)) {
       for (const [b, to] of Object.entries(info)) {
         if (!from.produces.some((c) => to.accepts.includes(c))) continue;
+        // Raw goods come from round marks. Coal also goes to the steel mill, which belongs to the chain of iron.
+        expect([marks[a]!.round, marks[b]!.round]).toEqual([from.accepts.length === 0, false]);
+        if (a === 'coal_mine' && b === 'steel_mill') continue;
         expect(marks[a]!.colour).toBe(marks[b]!.colour);
-        expect([marks[a]!.round, marks[b]!.round]).toEqual([true, false]);
       }
     }
   });

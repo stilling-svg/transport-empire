@@ -1,5 +1,5 @@
 /**
- * Open pits beside the coal mines. Appearance only: they lie on free, level
+ * Open pits beside the coal and iron ore mines. Appearance only: they lie on free, level
  * ground next to the mine, cost nothing and are in nobody's way. When the
  * player builds there, the pit moves to another free place or disappears.
  */
@@ -58,7 +58,7 @@ function findPits(world: World): Map<number, Pit> {
     !out.has(i) &&
     shoreOf(world, i) === '';
   for (const ind of map.industries) {
-    if (ind.type !== 'coal_mine' || world.industryStats[ind.id]?.closed !== false) continue;
+    if ((ind.type !== 'coal_mine' && ind.type !== 'iron_mine') || world.industryStats[ind.id]?.closed !== false) continue;
     const ground = map.heights[ind.y * width + ind.x]!;
     const turn = tileHash(ind.x, ind.y) >>> 9;
     search: for (const places of PLACES) {

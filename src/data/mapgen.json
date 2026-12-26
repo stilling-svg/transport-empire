@@ -36,7 +36,10 @@
       "farm": 2,
       "forest": 2,
       "refinery": 1,
-      "oil_field": 2
+      "oil_field": 2,
+      "steel_mill": 1,
+      "iron_mine": 1,
+      "car_factory": 1
     },
     "medium": {
       "power_station": 2,
@@ -46,7 +49,10 @@
       "farm": 4,
       "forest": 4,
       "refinery": 2,
-      "oil_field": 3
+      "oil_field": 3,
+      "steel_mill": 2,
+      "iron_mine": 3,
+      "car_factory": 2
     },
     "large": {
       "power_station": 4,
@@ -56,7 +62,10 @@
       "farm": 8,
       "forest": 8,
       "refinery": 4,
-      "oil_field": 6
+      "oil_field": 6,
+      "steel_mill": 4,
+      "iron_mine": 6,
+      "car_factory": 4
     }
   },
   "chainMaxDistance": 40,

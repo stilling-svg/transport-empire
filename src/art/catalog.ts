@@ -8,11 +8,12 @@
 import * as S from './coast.ts';
 import * as C from './colors.ts';
 import { STEP, cliff, land, rail, road, waves } from './ground.ts';
-import { BOATS, CLUMPS, GATE_FRAMES, HEADINGS, HOUSES, ITEMS, PEOPLE, PERIOD, PROMENADES, PUFFS, PUMP_FRAMES, FLAMES, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, SHORES, SHOVEL_FRAMES, MASTS, TOWN_CARS, WATER_FRAMES, type Kind, type Soil } from './kinds.ts';
+import { BOATS, CLUMPS, GATE_FRAMES, HEADINGS, HOUSES, ITEMS, PEOPLE, PERIOD, PROMENADES, PUFFS, PUMP_FRAMES, FLAMES, GLOW_FRAMES, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, SHORES, SHOVEL_FRAMES, MASTS, TOWN_CARS, WATER_FRAMES, type Kind, type Soil } from './kinds.ts';
 import * as M from './models.ts';
 import { ramps } from './ramps.ts';
 import * as P from './mining.ts';
 import * as O from './oil.ts';
+import * as T from './steel.ts';
 import { face, place, type Material, type Solid } from './raster.ts';
 
 export interface Entry {
@@ -31,7 +32,7 @@ export interface Entry {
   shadow?: 'separate' | 'baked';
 }
 
-const LOADS = ['coal', 'grain', 'wood', 'food', 'planks', 'none'] as const;
+const LOADS = ['coal', 'grain', 'wood', 'food', 'planks', 'ore', 'steel', 'none'] as const;
 
 const floor = (mat: Material): Solid[] => [face([[0, 0, 0], [32, 0, 0], [32, 32, 0], [0, 32, 0]], mat, [0, 0, 1])];
 
@@ -154,7 +155,9 @@ export function catalog(): Entry[] {
   // Seen the same from all sides, so nothing ever stands in front of its mast.
   out.push({ name: 'transformer', solids: place(P.transformerStation(), 0, 0, 0, 2), shadow: 'separate' });
   for (let r = 0; r < MASTS; r++) out.push({ name: `mast.${r}`, solids: place(P.mast(), 0, 0, 0, r / 2), shadow: 'separate' });
-  for (let r = 0; r < 4; r++) out.push({ name: `open_pit.${r}`, solids: place(P.openPit(), 0, 0, 0, r, 32), shadow: 'separate', soft: true });
+  for (const [name, seam] of [['open_pit', C.COAL], ['ore_pit', C.ORE]] as const) {
+    for (let r = 0; r < 4; r++) out.push({ name: `${name}.${r}`, solids: place(P.openPit(seam), 0, 0, 0, r, 32), shadow: 'separate', soft: true });
+  }
   turned('church', M.church());
   turned('coal_mine', M.coalMine(), true);
   turned('power_station', M.powerStation(), true);
@@ -166,6 +169,10 @@ export function catalog(): Entry[] {
   // The whole field again with the pumps moved on; its shadow stays.
   for (let k = 1; k < PUMP_FRAMES; k++) for (let r = 0; r < 4; r++) out.push({ name: `oil_field.${r}.${k}`, solids: O.turnedField(k, r) });
   turned('refinery', O.refinery(), true);
+  turned('iron_mine', T.ironMine(), true);
+  turned('steel_mill', T.steelMill(0), true);
+  for (let k = 1; k < GLOW_FRAMES; k++) for (let r = 0; r < 4; r++) out.push({ name: `steel_mill.${r}.${k}`, solids: T.turnedMill(k, r) });
+  turned('car_factory', T.carFactory(), true);
   for (let k = 0; k < BOATS; k++) turned(`boat.${k}`, S.boat(k));
   for (let k = 0; k < REEDS; k++) for (let r = 0; r < 4; r++) out.push({ name: `reeds.${k}.${r}`, solids: place(S.reeds(k), 0, 0, 0, r), soft: true });
   turned('jetty', S.jetty());
@@ -204,10 +211,12 @@ export function catalog(): Entry[] {
   // Small things; the origin is the point on the ground below them.
   const small = (name: string, solids: Solid[], more: Partial<Entry> = {}): void => void out.push({ name, solids: place(solids, -16, -16), ...more });
   for (let k = 0; k < PEOPLE; k++) small(`person.${k}`, M.person(k), { soft: true });
-  for (const kind of ITEMS) small(`item.${kind}`, kind === 'oil' || kind === 'fuel' ? O.oilBarrel(kind) : M.item(kind));
+  for (const kind of ITEMS) small(`item.${kind}`, kind === 'oil' || kind === 'fuel' ? O.oilBarrel(kind) : kind === 'ore' || kind === 'steel' || kind === 'cars' ? T.heavyItem(kind) : M.item(kind));
   for (let k = 0; k < FLAMES; k++) small(`flame.${k}`, O.flame(k), { soft: true });
   for (let k = 0; k < PUFFS; k++) small(`puff.${k}`, M.puff(k), { soft: true, alpha: 0.8 - k * 0.15 });
-  for (let r = 0; r < 4; r++) for (let k = 0; k < SHOVEL_FRAMES; k++) small(`shovel.${r}.${k}`, place(P.steamShovel(k / (SHOVEL_FRAMES - 1)), 0, 0, 0, r));
+  for (const [name, load] of [['shovel', C.COAL], ['ore_shovel', C.ORE]] as const) {
+    for (let r = 0; r < 4; r++) for (let k = 0; k < SHOVEL_FRAMES; k++) small(`${name}.${r}.${k}`, place(P.steamShovel(k / (SHOVEL_FRAMES - 1), load), 0, 0, 0, r));
+  }
   // Vehicles in eight headings; the origin is the point on the ground below the middle.
   const moving = (name: string, solids: Solid[]): void => {
     for (let k = 0; k < HEADINGS; k++) {
@@ -233,5 +242,8 @@ export function catalog(): Entry[] {
     moving(`truck.${kind}`, O.tankLorry(kind));
     moving(`wagon.${kind}`, O.tankWagon(kind));
   }
+  moving('truck.cars', T.carLorry());
+  moving('carrier.cars', T.carWagon(true));
+  moving('carrier.none', T.carWagon(false));
   return out;
 }

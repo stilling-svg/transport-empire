@@ -95,10 +95,13 @@ function servedStops(world: World): Map<CargoId, Set<number>> {
 
 /**
  * Industries at work: a vehicle's route links them to a buyer (for a source) or
- * a supplier (for a factory or power station). Only these smoke on the map.
+ * a supplier (for a factory or power station); a steel mill needs both coal and
+ * ore. Only these smoke on the map.
  */
 export function workingIndustries(world: World): Set<number> {
   const working = new Set<number>();
+  /** What is brought to the industries that need more than one input. */
+  const inputs = new Map<number, Set<CargoId>>();
   for (const v of world.vehicles) {
     // Without a road to the next stop nothing gets through (a "lost" train is only waiting).
     if (v.state === 'idle' || (v.state === 'lost' && v.model !== 'train')) continue;
@@ -109,13 +112,18 @@ export function workingIndustries(world: World): Set<number> {
       if (buyers.length === 0) continue;
       const mark = (stop: Stop, role: 'produces' | 'accepts'): void => {
         for (const id of stop.industries) {
-          if (!isClosed(world, id) && industryInfo(world.map.industries[id]!.type)[role].includes(v.cargo)) working.add(id);
+          const info = industryInfo(world.map.industries[id]!.type);
+          if (isClosed(world, id) || !info[role].includes(v.cargo)) continue;
+          if (info.accepts.length > 1) {
+            if (role === 'accepts') inputs.set(id, (inputs.get(id) ?? new Set()).add(v.cargo));
+          } else working.add(id);
         }
       };
       mark(a, 'produces');
       for (const b of buyers) mark(b, 'accepts');
     }
   }
+  for (const [id, got] of inputs) if (got.size === industryInfo(world.map.industries[id]!.type).accepts.length) working.add(id);
   return working;
 }
 
@@ -165,6 +173,12 @@ export function produceDaily(world: World): void {
     let made = 0;
     if (striking) {
       made = 0; // nothing is made during a strike; deliveries pile up
+    } else if (info.accepts.length > 1) {
+      // As much of each input as there is of the scarcer one; the rest waits.
+      const each = Math.min(stats.stock, stats.secondStock);
+      stats.stock -= each;
+      stats.secondStock -= each;
+      made = each * 2;
     } else if (info.accepts.length > 0) {
       // Processing industries turn delivered input into output 1:1.
       made = stats.stock;
@@ -195,9 +209,18 @@ export function produceDaily(world: World): void {
   });
 }
 
+const isSecond = (world: World, id: number, cargo: CargoId): boolean => industryInfo(world.map.industries[id]!.type).accepts[1] === cargo;
+
+/** How much of an input an industry has waiting. */
+export function inStore(world: World, id: number, cargo: CargoId): number {
+  const stats = world.industryStats[id]!;
+  return isSecond(world, id, cargo) ? stats.secondStock : stats.stock;
+}
+
 export function newIndustryStats(production: number): IndustryStats {
   return {
     stock: 0,
+    secondStock: 0,
     carry: 0,
     producedThisMonth: 0,
     transportedThisMonth: 0,
@@ -240,12 +263,18 @@ export function unloadAndLoad(world: World, v: Vehicle, stop: Stop): number {
     world.deliveries.push({ tile: v.tile, amount: paid, tick: world.tick });
     if (world.deliveries.length > 50) world.deliveries.shift();
     // Processing industries in the catchment receive the delivered input.
-    const factory = stop.industries.find(
-      (id) => !isClosed(world, id) && industryInfo(world.map.industries[id]!.type).accepts.includes(v.cargo),
-    );
+    // With several to choose from, the one with the least in store gets it.
+    let factory: number | undefined;
+    let least = Infinity;
+    for (const id of stop.industries) {
+      if (isClosed(world, id) || !industryInfo(world.map.industries[id]!.type).accepts.includes(v.cargo)) continue;
+      const have = inStore(world, id, v.cargo);
+      if (have < least) [factory, least] = [id, have];
+    }
     if (factory !== undefined) {
       const stats = world.industryStats[factory]!;
-      stats.stock += v.load;
+      if (isSecond(world, factory, v.cargo)) stats.secondStock += v.load;
+      else stats.stock += v.load;
       stats.receivedThisMonth += v.load;
       if (world.map.industries[factory]!.type === 'power_station') stats.stock = Math.min(stats.stock, POWER.maxStore);
     }

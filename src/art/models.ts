@@ -707,7 +707,7 @@ export function metroCoach(): Solid[] {
   ];
 }
 /** The load on a truck bed or open wagon: a heap, logs, crates or planks. */
-export type Load = 'coal' | 'grain' | 'wood' | 'food' | 'planks' | 'none';
+export type Load = 'coal' | 'grain' | 'wood' | 'food' | 'planks' | 'ore' | 'steel' | 'none';
 function cargoOn(load: Load, u0: number, u1: number, z: number): Solid[] {
   const heap = (r: Ramp): Solid[] => [ellipsoid((u0 + u1) / 2, 16, z, (u1 - u0) / 2 - 1, 3.4, (a, b) => [r, (hash(Math.floor(a), Math.floor(b), 2) - 0.4) * 2.4])];
   switch (load) {
@@ -721,6 +721,11 @@ function cargoOn(load: Load, u0: number, u1: number, z: number): Solid[] {
       return [...box(u0 + 0.8, 13.4, z, (u0 + u1) / 2 - 0.3, 18.6, z + 3.4, planks(C.WHEAT)), ...box((u0 + u1) / 2 + 0.3, 13.4, z, u1 - 0.8, 18.6, z + 2.6, planks(C.COMPANY))];
     case 'planks':
       return box(u0 + 0.6, 13.4, z, u1 - 0.6, 18.6, z + 3, (_a, b) => [C.WHEAT, mod(b, 1.6) < 0.6 ? -1.5 : 0.6]);
+    case 'ore':
+      return heap(C.ORE);
+    case 'steel':
+      // Beams, the middle ones on top of each other.
+      return [13.4, 15.2, 17].flatMap((v, n) => box(u0 + 0.6, v, z, u1 - 0.6, v + 1.5, z + (n === 1 ? 3 : 1.6), (_a, b) => [C.STEEL, mod(b, 1.5) < 0.5 ? -1.2 : 1.2]));
     case 'none':
       return [];
   }

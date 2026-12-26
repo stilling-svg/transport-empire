@@ -6,7 +6,7 @@ export interface Mark {
   icon: string;
   /** Short name for the filter buttons. */
   name: string;
-  /** Industries of one chain share a colour: goods go from a round mark to a square one. */
+  /** Industries of one chain share a colour: round marks supply raw goods, square ones take them. The steel mill also takes coal. */
   colour: number;
   round: boolean;
 }
@@ -20,6 +20,9 @@ export const MARKS: Record<IndustryType, Mark> = {
   sawmill: { icon: '🪚', name: 'Sawmill', colour: 0x4f9a46, round: false },
   oil_field: { icon: '🛢', name: 'Oil', colour: 0x2f3138, round: true },
   refinery: { icon: '⛽', name: 'Refinery', colour: 0x2f3138, round: false },
+  iron_mine: { icon: '🪨', name: 'Iron', colour: 0x4a86bd, round: true },
+  steel_mill: { icon: '🔩', name: 'Steel', colour: 0x4a86bd, round: false },
+  car_factory: { icon: '🚘', name: 'Cars', colour: 0x4a86bd, round: false },
 };
 export const MARK_TYPES = Object.keys(MARKS) as IndustryType[];
 

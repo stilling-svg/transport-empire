@@ -98,6 +98,8 @@ export interface Vehicle {
 export interface IndustryStats {
   /** Input waiting to be processed, or the coal store of a power station. */
   stock: number;
+  /** Stock of the second input, for industries that need two (iron ore at a steel mill). */
+  secondStock: number;
   /** Fractional production carried over between days. */
   carry: number;
   producedThisMonth: number;

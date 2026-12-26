@@ -31,10 +31,12 @@ export const TOWN_CARS = 4;
 /** Moments in one nod of the oil pumps, and pictures of the refinery's flame. */
 export const PUMP_FRAMES = 8;
 export const FLAMES = 4;
+/** Pictures of the steel mill: cold, and three with glowing steel. */
+export const GLOW_FRAMES = 4;
 /** Top of the refinery's flare as [u, v, z] in the unturned model, whose middle is (32, 32). */
 export const FLARE = [56, 54, 54] as const;
 /** Things carried to and from vehicles one at a time. */
-export const ITEMS = ['coal', 'grain', 'wood', 'food', 'planks', 'mail', 'oil', 'fuel'] as const;
+export const ITEMS = ['coal', 'grain', 'wood', 'food', 'planks', 'mail', 'oil', 'fuel', 'ore', 'steel', 'cars'] as const;
 /** Tops of the smoking chimneys, as [u, v, z] in the unturned model, and the model's middle. */
 export const CHIMNEYS: Record<string, { at: ReadonlyArray<readonly [number, number, number]>; centre: number; size: number }> = {
   power_station: { at: [[17, 12, 87], [41, 12, 87]], centre: 32, size: 1.5 },
@@ -42,6 +44,9 @@ export const CHIMNEYS: Record<string, { at: ReadonlyArray<readonly [number, numb
   food_factory: { at: [[54, 34, 52]], centre: 32, size: 1 },
   sawmill: { at: [[54, 14, 29]], centre: 32, size: 0.8 },
   refinery: { at: [[55, 10, 46]], centre: 32, size: 1 },
+  iron_mine: { at: [[54, 9.5, 42]], centre: 32, size: 0.8 },
+  steel_mill: { at: [[39, 24, 64], [52, 24, 64]], centre: 32, size: 1.4 },
+  car_factory: { at: [[9, 9, 44]], centre: 32, size: 0.8 },
   cottage_u: { at: [[22.5, 11.5, 27]], centre: 16, size: 0.5 },
   cottage_v: { at: [[11.5, 10.5, 27]], centre: 16, size: 0.5 },
 };

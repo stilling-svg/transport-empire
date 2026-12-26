@@ -196,29 +196,36 @@ function closeIndustry(world: World, id: number): void {
   news(world, `${industryName(world, id)} has closed down`, 'bad', ind.y * map.width + ind.x);
 }
 
-/** How far from what it needs a new oil field or refinery opens, in tiles. */
-const OIL_REACH = mapRules.chainMaxDistance;
+/** How far from what it needs a new industry of the oil and steel chains opens, in tiles. */
+const REACH = mapRules.chainMaxDistance;
+
+const OPENING: readonly IndustryType[] = ['coal_mine', 'power_station', 'farm', 'food_factory', 'forest', 'sawmill', 'refinery', 'oil_field', 'steel_mill', 'iron_mine', 'car_factory'];
 
 function maybeOpenIndustry(world: World): void {
   const month = Math.floor(world.day / 30.44);
   if (month < I.newIndustryFirstMonth) return;
-  const open = world.industryStats.filter((s) => !s.closed).length;
-  const extra = open < world.initialIndustryCount ? I.newIndustryExtraWhenFewer : 0;
+  const count = new Map<IndustryType, number>(OPENING.map((t) => [t, 0]));
+  let open = 0;
+  world.map.industries.forEach((ind, id) => {
+    if (world.industryStats[id]!.closed) return;
+    open++;
+    count.set(ind.type, (count.get(ind.type) ?? 0) + 1);
+  });
+  // Rare types first. One that is missing altogether (in a game from before it existed) comes soon.
+  const types = [...OPENING].sort((a, b) => count.get(a)! - count.get(b)!);
+  const missing = count.get(types[0]!) === 0;
+  const extra = missing || open < world.initialIndustryCount ? I.newIndustryExtraWhenFewer : 0;
   if (world.eventRng.next() >= I.newIndustryChancePerMonth + extra) return;
-  const types: IndustryType[] = ['coal_mine', 'power_station', 'farm', 'food_factory', 'forest', 'sawmill', 'refinery', 'oil_field'];
-  // Prefer types that are rare on the map right now.
-  types.sort(
-    (a, b) =>
-      world.map.industries.filter((x, id) => x.type === a && !world.industryStats[id]!.closed).length -
-      world.map.industries.filter((x, id) => x.type === b && !world.industryStats[id]!.closed).length,
-  );
-  const type = world.eventRng.chance(0.6) ? types[0]! : world.eventRng.pick(types);
-  // Oil goes where it can be used: a field near a refinery, a refinery near a town and any field.
-  const near = (x: number, y: number, places: Array<{ x: number; y: number }>): boolean => places.length === 0 || places.some((p) => Math.hypot(p.x - x, p.y - y) <= OIL_REACH);
+  const type = missing || world.eventRng.chance(0.6) ? types[0]! : world.eventRng.pick(types);
+  // Oil and steel go where they can be used, close to the rest of their chain.
+  const near = (x: number, y: number, places: Array<{ x: number; y: number }>): boolean => places.length === 0 || places.some((p) => Math.hypot(p.x - x, p.y - y) <= REACH);
   const others = (t: IndustryType): Array<{ x: number; y: number }> => world.map.industries.filter((x, id) => x.type === t && !world.industryStats[id]!.closed);
   const suits =
     type === 'oil_field' ? (x: number, y: number) => near(x, y, others('refinery'))
     : type === 'refinery' ? (x: number, y: number) => near(x, y, others('oil_field')) && near(x, y, world.map.towns)
+    : type === 'steel_mill' ? (x: number, y: number) => near(x, y, others('coal_mine')) && near(x, y, others('iron_mine')) && near(x, y, others('car_factory'))
+    : type === 'iron_mine' ? (x: number, y: number) => near(x, y, others('steel_mill'))
+    : type === 'car_factory' ? (x: number, y: number) => near(x, y, others('steel_mill')) && near(x, y, world.map.towns)
     : undefined;
   const spot = findIndustrySpot(world, suits);
   if (spot < 0) return;
@@ -308,7 +315,7 @@ function tickModifiers(world: World): void {
   }
 }
 
-const BOOMS: Partial<Record<IndustryType, string>> = { farm: 'A record harvest', coal_mine: 'A rich new coal seam', forest: 'A stand of fine timber', oil_field: 'A gushing new oil well' };
+const BOOMS: Partial<Record<IndustryType, string>> = { farm: 'A record harvest', coal_mine: 'A rich new coal seam', forest: 'A stand of fine timber', oil_field: 'A gushing new oil well', iron_mine: 'A rich new vein of iron ore' };
 
 type ShortEvent = keyof typeof E.weights;
 

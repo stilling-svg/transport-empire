@@ -5,9 +5,9 @@ import { loadGame, saveGame } from '../src/sim/save.ts';
 import { growthRate, newTownStats, recordTownCargo } from '../src/sim/towns.ts';
 import { World } from '../src/sim/world.ts';
 
-/** A map as it was before there was oil: the oil industries come last in the list. */
+/** A map as it was before there was oil: oil and later industries come last in the list. */
 function withoutOil(map: GameMap): GameMap {
-  while (['oil_field', 'refinery'].includes(map.industries.at(-1)!.type)) {
+  while (['oil_field', 'refinery', 'steel_mill', 'iron_mine', 'car_factory'].includes(map.industries.at(-1)!.type)) {
     const { id } = map.industries.pop()!;
     map.occupantId.forEach((other, i) => {
       if (map.occupant[i] !== Occupant.Industry || other !== id) return;
@@ -35,7 +35,8 @@ describe('oil', () => {
 
   it('is placed after everything else, so older seeds keep their other industries', () => {
     const map = generateMap('order', { size: 'medium' });
-    expect(map.industries.slice(-5).map((i) => i.type)).toEqual(['refinery', 'refinery', 'oil_field', 'oil_field', 'oil_field']);
+    const late = ['refinery', 'refinery', 'oil_field', 'oil_field', 'oil_field', 'steel_mill', 'steel_mill', 'iron_mine', 'iron_mine', 'iron_mine', 'car_factory', 'car_factory'];
+    expect(map.industries.slice(-late.length).map((i) => i.type)).toEqual(late);
   });
 
   it('lies in the desert when there is one', () => {

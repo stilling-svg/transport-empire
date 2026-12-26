@@ -76,5 +76,37 @@
       "oil"
     ],
     "productionPerMonth": 0
+  },
+  "iron_mine": {
+    "name": "Iron Ore Mine",
+    "color": "0x8f482f",
+    "produces": [
+      "ore"
+    ],
+    "accepts": [],
+    "productionPerMonth": 50
+  },
+  "steel_mill": {
+    "name": "Steel Mill",
+    "color": "0x4a86bd",
+    "produces": [
+      "steel"
+    ],
+    "accepts": [
+      "coal",
+      "ore"
+    ],
+    "productionPerMonth": 0
+  },
+  "car_factory": {
+    "name": "Car Factory",
+    "color": "0xd5c2a5",
+    "produces": [
+      "cars"
+    ],
+    "accepts": [
+      "steel"
+    ],
+    "productionPerMonth": 0
   }
 }

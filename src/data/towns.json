@@ -5,6 +5,7 @@
     "food": 0.0015,
     "planks": 0.0015,
     "fuel": 0.0015,
+    "cars": 0.0015,
     "power": 0.0015
   },
   "peoplePerHouse": 50,
