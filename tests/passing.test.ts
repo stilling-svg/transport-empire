@@ -3,6 +3,7 @@ import { TICKS_PER_DAY } from '../src/sim/constants.ts';
 import { loadGame, saveGame } from '../src/sim/save.ts';
 import { inDepot } from '../src/sim/trains.ts';
 import type { Vehicle } from '../src/sim/types.ts';
+import { carPlace } from '../src/render/vehiclePath.ts';
 import { World } from '../src/sim/world.ts';
 import { col, flatMap, row } from './helpers.ts';
 
@@ -115,6 +116,40 @@ describe('passing tracks', () => {
       for (const t of trains) expect(t.arrivals).toBeGreaterThan(8);
     });
   }
+
+  it('hold a waiting train on the track: before the bend, or following it if there is no room', () => {
+    for (const last of [35, 30]) {
+      const w = line([2, 60]);
+      const side = row(w.map, Y + 1, 28, last);
+      expect(w.buildRail([at(28), ...side, at(last)]).ok).toBe(true);
+      const [a, b] = ids(w);
+      train(w, 5, [b!, a!]); // 3 tiles
+      run(w, 20);
+      train(w, 5, [a!, b!]);
+      const way = { layer: w.rails, width: W, heights: w.level };
+      let waited = 0;
+      let [x, y] = [0, 0];
+      run(w, 500, () => {
+        for (const t of w.vehicles) {
+          if (!t.holding || !side.includes(t.tile)) continue;
+          const p = carPlace(t, 0, way);
+          const bend = w.rails[t.tile] !== 10;
+          if (t.state === 'lost') {
+            waited++;
+            expect(bend).toBe(last === 30);
+            // In the bend the engine has turned towards the main line and is not past the middle.
+            if (bend) expect([Math.abs(p.dx) > 0.1 && p.dy < -0.1, Math.abs(p.x - (t.tile % W) - 0.5) < 0.3]).toEqual([true, true]);
+          }
+          // It rolls to its place without a jump.
+          if (x > 0) expect(Math.hypot(p.x - x, p.y - y)).toBeLessThan(0.2);
+          [x, y] = [p.x, p.y];
+          return;
+        }
+        x = 0;
+      });
+      expect(waited).toBeGreaterThan(0);
+    }
+  });
 
   it('that are too short for a train are not used', () => {
     const w = line([2, 60]);

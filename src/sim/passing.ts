@@ -80,6 +80,7 @@ export function hasSiding(world: World, route: readonly number[], avoid: number,
 function stopIndex(world: World, tiles: readonly number[], length: number): number {
   const inTheWay = (t: number): boolean =>
     t < world.size && (world.roads[t] !== 0 || DIRS.some((d) => world.depotAt[linkedTile(world.rails, world.map.width, world.size, t, d)]! >= 0));
+  const straight = (t: number): boolean => world.rails[t] === 5 || world.rails[t] === 10;
   const fits = (front: number, anywhere: boolean): boolean => {
     let need = length - 1;
     for (let k = front; k >= 0; k--) {
@@ -89,8 +90,13 @@ function stopIndex(world: World, tiles: readonly number[], length: number): numb
     }
     return false;
   };
-  // Keep level crossings and the way to a depot clear if there is room to.
-  for (const anywhere of [false, true]) for (let e = tiles.length - 1; e >= 0; e--) if (fits(e, anywhere)) return e;
+  // Keep level crossings and the way to a depot clear if there is room to, and
+  // stop on straight track, before the bend that leads back to the main line.
+  for (const anywhere of [false, true]) {
+    for (const bend of [false, true]) {
+      for (let e = tiles.length - 1; e >= 0; e--) if ((bend || straight(tiles[e]!)) && fits(e, anywhere)) return e;
+    }
+  }
   return -1;
 }
 

@@ -305,7 +305,8 @@ man trækker langs det, med et skifte i hver ende. Det ligger på den side, fing
 glider ud til, ellers på den billigste side. Det koster det samme som almindeligt
 spor. Man kan også selv lægge det med sporværktøjet: alle steder, hvor to spor
 forbinder de samme to skifter, virker som vigespor, når hele toget kan stå mellem
-skifterne. Mindst 4 felter.
+skifterne. Mindst 4 felter. Et ventende tog holder før svinget ind mod hovedsporet; er der
+ikke plads til det, følger lokomotivet svinget.
 
 ### 5.2 Køretøjer (fiktive navne)
 

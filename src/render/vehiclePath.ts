@@ -2,7 +2,7 @@
 import { DIRS } from '../sim/constants.ts';
 import { diagonalOf, tileLength } from '../sim/diagonal.ts';
 import { sidesUp } from './slopes.ts';
-import { above } from '../sim/tunnels.ts';
+import { above, linkedTile } from '../sim/tunnels.ts';
 import type { Vehicle } from '../sim/types.ts';
 
 /** Distance between two cars of a train, in tiles (two cars per tile). */
@@ -31,21 +31,33 @@ export interface Way {
 }
 
 /** Tile centres from the tile ahead of the vehicle backwards, and where it is on that chain. */
-export function chainOf(v: Vehicle): { chain: number[]; nose: number } {
+export function chainOf(v: Vehicle, way: Way): { chain: number[]; nose: number } {
   const a = v.path[v.pathIndex] ?? v.tile;
   const behind =
     v.model === 'train'
       ? [...v.trail, ...(v.behind !== undefined && v.behind >= 0 ? [v.behind] : [])]
       : v.path.slice(Math.max(0, v.pathIndex - 2), v.pathIndex).reverse();
   const chain = [a, ...behind];
-  if (v.state !== 'driving') return { chain, nose: 0 };
+  if (v.state !== 'driving') return { chain, nose: bendAhead(v, chain, way) ? 1 : 0 };
   const b = v.path[v.pathIndex + 1];
   if (b === undefined) return { chain, nose: 0 };
   chain.unshift(b);
   const next = v.path[v.pathIndex + 2];
-  if (next === undefined) return { chain, nose: 1 - v.progress };
+  if (next === undefined) return { chain, nose: (bendAhead(v, chain, way) ? 2 : 1) - v.progress };
   chain.unshift(next);
   return { chain, nose: 2 - v.progress };
+}
+
+/**
+ * A train that waits on a passing track goes on along it, so its front follows
+ * the bend it stands in: puts the tile ahead on the chain if there is just one.
+ */
+function bendAhead(v: Vehicle, chain: number[], way: Way): boolean {
+  if (v.model !== 'train' || !v.holding) return false;
+  const ahead = DIRS.map((d) => linkedTile(way.layer, way.width, way.heights.length, chain[0]!, d)).filter((n) => n >= 0 && n !== chain[1]);
+  if (chain.length < 2 || ahead.length !== 1) return false;
+  chain.unshift(ahead[0]!);
+  return true;
 }
 
 /**
@@ -157,7 +169,7 @@ export function tiltAt(chain: readonly number[], dist: number, way: Way, p: Plac
 
 /** Where car `k` of a vehicle is (0 = the vehicle or locomotive itself). */
 export function carPlace(v: Vehicle, k: number, way: Way): Place & { tilt: '' | '.u' | '.d' } {
-  const { chain, nose } = chainOf(v);
+  const { chain, nose } = chainOf(v, way);
   // A train fills its tiles from edge to edge, so with an even number of cars
   // the locomotive is a quarter tile ahead of the tile centre.
   const lead = v.model === 'train' && v.wagons % 2 === 1 ? CAR_SPACING / 2 : 0;
