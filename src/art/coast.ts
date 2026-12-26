@@ -52,6 +52,17 @@ export const shore = {
   },
 } as const;
 
+/** Ground that spills onto a tile from one side (0-3: edges, 4-7: corners), thinning out. */
+export const spill = (top: Material, part: number): Material => {
+  const [edges, corners] = part < 4 ? [1 << part, 0] : [0, 1 << (part - 4)];
+  return (a, b, ...rest) => {
+    const d = reach(edges, corners, a, b) + wobble(a, b) * 1.1;
+    // Clumps of two sizes, fewer and fewer the further in.
+    const clump = hash(Math.floor(a / 5), Math.floor(b / 5), 41) * 0.55 + grain(a, b, 42) * 0.45;
+    return d < 2 || (d < 21 && clump > 0.12 + ((d - 2) / 19) * 0.8) ? top(a, b, ...rest) : null;
+  };
+};
+
 /** Clear, shallow water outside a beach. */
 export const shallow = (edges: number, corners: number): Material => (a, b) => {
   const d = reach(edges, corners, a, b) + wobble(a, b) + (grain(a, b, 28) - 0.5) * 3;

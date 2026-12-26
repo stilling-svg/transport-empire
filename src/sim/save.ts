@@ -12,6 +12,7 @@
 import { layFields } from '../mapgen/farmland.ts';
 import { Rng } from '../mapgen/rng.ts';
 import type { GameMap } from '../mapgen/types.ts';
+import { DIRS } from './constants.ts';
 import { newIndustryStats } from './economy.ts';
 import { Finance } from './finance.ts';
 import { newTownStats } from './towns.ts';
@@ -19,7 +20,7 @@ import type { Stop, StopKind } from './types.ts';
 import { World } from './world.ts';
 
 /** Bump when the save format changes in a way that needs a migration. */
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 const GAME_ID = 'transport-empire';
 
 /** Short facts shown in the load list without reading the whole save. */
@@ -53,6 +54,8 @@ const MIGRATIONS: Record<number, (save: SaveFile) => SaveFile> = {
   3: (save) => save,
   // Version 5 lets bridges stand above the water; loadGame fills in `level`.
   4: (save) => save,
+  // Version 6 raises depots to their road or track; loadGame does it.
+  5: (save) => save,
 };
 
 /** World fields that are not saved: derived from other state or only for this session. */
@@ -226,6 +229,12 @@ export function loadGame(input: SaveFile | string): World {
       const old = stop as Stop & { kind?: StopKind };
       stop.kinds = stop.tiles.map(() => old.kind ?? 'bus');
       delete old.kind;
+    }
+  }
+  if (from < 6) {
+    for (const { tile, kind } of world.depots.values()) {
+      const way = DIRS.find((d) => (kind === 'rail' ? world.rails : world.roads)[tile]! & d.bit);
+      if (way) world.level[tile] = Math.max(world.level[tile]!, world.level[tile + way.dx + way.dy * world.map.width]!);
     }
   }
   // What towns and industries keep count of has grown over time.

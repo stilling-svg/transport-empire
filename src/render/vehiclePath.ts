@@ -145,11 +145,23 @@ export function middleOf(v: Vehicle, way: Way): Place {
   return carPlace(v, v.model === 'train' ? v.wagons / 2 : 0, way);
 }
 
+/** How far in front of and behind its middle a car's height is measured to see how it tilts, in tiles. */
+const REACH = 0.2;
+/** The ending of the picture of something at `p`, `dist` back along a chain: going up or down a ramp, or level. */
+export function tiltAt(chain: readonly number[], dist: number, way: Way, p: Place): '' | '.u' | '.d' {
+  // Only on ramps is anything above the level of its tile.
+  if (p.tile >= way.heights.length || p.h === way.heights[p.tile]) return '';
+  const rise = (pointOnChain(chain, dist - REACH, way).h - pointOnChain(chain, dist + REACH, way).h) / (2 * REACH);
+  return rise > 0.35 ? '.u' : rise < -0.35 ? '.d' : '';
+}
+
 /** Where car `k` of a vehicle is (0 = the vehicle or locomotive itself). */
-export function carPlace(v: Vehicle, k: number, way: Way): Place {
+export function carPlace(v: Vehicle, k: number, way: Way): Place & { tilt: '' | '.u' | '.d' } {
   const { chain, nose } = chainOf(v);
   // A train fills its tiles from edge to edge, so with an even number of cars
   // the locomotive is a quarter tile ahead of the tile centre.
   const lead = v.model === 'train' && v.wagons % 2 === 1 ? CAR_SPACING / 2 : 0;
-  return pointOnChain(chain, walk(chain, nose, k * CAR_SPACING - lead, way), way);
+  const dist = walk(chain, nose, k * CAR_SPACING - lead, way);
+  const p = pointOnChain(chain, dist, way);
+  return { ...p, tilt: tiltAt(chain, dist, way, p) };
 }

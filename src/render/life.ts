@@ -289,7 +289,7 @@ export class Life {
         const { du, dv } = map.view.stepToView(p.dx, p.dy);
         // People bob a little as they walk.
         const step = w.car ? 0 : Math.abs(Math.sin(w.progress * 40)) * 0.6;
-        out.push({ picture: w.car ? `${w.picture}.${headingOf(du, dv)}` : w.picture, x: sx, y: sy - step, u: at.u, v: at.v, h: p.h });
+        out.push({ picture: w.car ? `${w.picture}.${headingOf(du, dv)}${w.tilt}` : w.picture, x: sx, y: sy - step, u: at.u, v: at.v, h: p.h });
       }
     }
   }

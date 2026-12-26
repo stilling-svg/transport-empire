@@ -2,6 +2,11 @@
 export type Kind = 'grass' | 'rough' | 'field' | 'rock' | 'snow' | 'desert' | 'jungle' | 'paving' | 'yard' | 'boards' | 'water';
 /** The texture repeats after this many tiles in each direction. */
 export const PERIOD: Record<Kind, number> = { grass: 8, rough: 4, field: 4, rock: 4, snow: 4, desert: 6, jungle: 4, paving: 2, yard: 4, boards: 2, water: 6 };
+/**
+ * Kinds of ground that run into each other, lowest first: each one spills over
+ * the edge onto the ones before it, so there is no hard line between them.
+ */
+export const BLENDS = ['yard', 'field', 'rough', 'grass', 'jungle', 'desert', 'rock', 'snow'] as const satisfies readonly Kind[];
 export type Soil = 'earth' | 'stone' | 'sand' | 'sea' | 'quay' | 'piles';
 /** How many different pictures there are of each. */
 export const HOUSES = { cottage: 10, town2: 6, town3: 6, town4: 3 } as const;

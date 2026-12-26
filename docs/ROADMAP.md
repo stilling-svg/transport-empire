@@ -185,6 +185,8 @@ Indhold:
 - ✅ Industrikort med mærker og filter, så industrierne hurtigt kan findes (ønsket af ejeren).
 - ✅ Olieindustri: oliefelt, raffinaderi og brændstof til byerne (ønsket af ejeren).
 - ✅ Stålkæde: jernmine, stålværk (kul + malm) og bilfabrik med biler til byerne (ønsket af ejeren).
+- ✅ Glidende terrænovergange, hævede depoter, køretøjer der hælder på bakker og mindst
+  10 felter fra råvare til aftager (ønsket af ejeren).
 - ✅ Sværhedsgrader testet med computerspillere: lavere passagertakst og højere mål (godkendt af ejeren).
 - Balancering ud fra rigtige spiltests og ydelsesoptimering.
 

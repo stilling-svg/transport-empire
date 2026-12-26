@@ -8,6 +8,7 @@
  * All randomness comes from the world's seeded event RNG.
  */
 import { layFields } from '../mapgen/farmland.ts';
+import { farFromSupply } from '../mapgen/supply.ts';
 import mapRules from '../data/mapgen.json' with { type: 'json' };
 import events from '../data/events.json' with { type: 'json' };
 import { Occupant, Terrain, WaterKind, type IndustryType } from '../mapgen/types.ts';
@@ -227,19 +228,21 @@ function maybeOpenIndustry(world: World): void {
     : type === 'iron_mine' ? (x: number, y: number) => near(x, y, others('steel_mill'))
     : type === 'car_factory' ? (x: number, y: number) => near(x, y, others('steel_mill')) && near(x, y, world.map.towns)
     : undefined;
-  const spot = findIndustrySpot(world, suits);
+  const spot = findIndustrySpot(world, type, suits);
   if (spot < 0) return;
   addIndustry(world, type, spot);
 }
 
 /** A free, flat 2x2 spot away from towns and roads, preferably one that `suits`, or -1. */
-function findIndustrySpot(world: World, suits?: (x: number, y: number) => boolean): number {
+function findIndustrySpot(world: World, type: IndustryType, suits?: (x: number, y: number) => boolean): number {
   const { map } = world;
   const { width, height } = map;
+  const standing = map.industries.filter((_, id) => !world.industryStats[id]!.closed);
   for (let attempt = 0; attempt < 400; attempt++) {
     const x = world.eventRng.int(2, width - 4);
     const y = world.eventRng.int(2, height - 4);
     if (suits && attempt < 350 && !suits(x, y)) continue;
+    if (!farFromSupply(type, x, y, standing)) continue;
     let ok = true;
     let lo = 99;
     let hi = 0;

@@ -8,13 +8,13 @@
 import * as S from './coast.ts';
 import * as C from './colors.ts';
 import { STEP, cliff, land, rail, road, waves } from './ground.ts';
-import { BOATS, CLUMPS, GATE_FRAMES, HEADINGS, HOUSES, ITEMS, PEOPLE, PERIOD, PROMENADES, PUFFS, PUMP_FRAMES, FLAMES, GLOW_FRAMES, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, SHORES, SHOVEL_FRAMES, MASTS, TOWN_CARS, WATER_FRAMES, type Kind, type Soil } from './kinds.ts';
+import { BLENDS, BOATS, CLUMPS, GATE_FRAMES, HEADINGS, HOUSES, ITEMS, PEOPLE, PERIOD, PROMENADES, PUFFS, PUMP_FRAMES, FLAMES, GLOW_FRAMES, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, SHORES, SHOVEL_FRAMES, MASTS, TOWN_CARS, WATER_FRAMES, type Kind, type Soil } from './kinds.ts';
 import * as M from './models.ts';
 import { ramps } from './ramps.ts';
 import * as P from './mining.ts';
 import * as O from './oil.ts';
 import * as T from './steel.ts';
-import { face, place, type Material, type Solid } from './raster.ts';
+import { face, pitched, place, type Material, type Solid } from './raster.ts';
 
 export interface Entry {
   name: string;
@@ -32,6 +32,8 @@ export interface Entry {
   shadow?: 'separate' | 'baked';
 }
 
+/** Ramps climb 8 units over the 32 of a tile; a little more shows better. */
+const PITCH = 0.3;
 const LOADS = ['coal', 'grain', 'wood', 'food', 'planks', 'ore', 'steel', 'none'] as const;
 
 const floor = (mat: Material): Solid[] => [face([[0, 0, 0], [32, 0, 0], [32, 32, 0], [0, 32, 0]], mat, [0, 0, 1])];
@@ -84,6 +86,7 @@ export function catalog(): Entry[] {
     const n = PERIOD[kind];
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) out.push({ name: `land.${kind}.${i}.${j}`, solids: floor(land(kind, i, j)), ground: true });
   }
+  for (const kind of BLENDS.slice(1)) for (let part = 0; part < 8; part++) out.push({ name: `blend.${kind}.${part}`, solids: floor(S.spill(land(kind, 0, 0), part)), ground: true });
   // The first moment of the moving water is the still picture above.
   for (let k = 1; k < WATER_FRAMES; k++) {
     for (let j = 0; j < PERIOD.water; j++) for (let i = 0; i < PERIOD.water; i++) out.push({ name: `water.${k}.${i}.${j}`, solids: floor(waves(i, j, k)), ground: true });
@@ -217,10 +220,12 @@ export function catalog(): Entry[] {
   for (const [name, load] of [['shovel', C.COAL], ['ore_shovel', C.ORE]] as const) {
     for (let r = 0; r < 4; r++) for (let k = 0; k < SHOVEL_FRAMES; k++) small(`${name}.${r}.${k}`, place(P.steamShovel(k / (SHOVEL_FRAMES - 1), load), 0, 0, 0, r));
   }
-  // Vehicles in eight headings; the origin is the point on the ground below the middle.
+  // Vehicles in eight headings, level and going up (`.u`) or down (`.d`) a ramp; the origin is the point on the ground below the middle.
   const moving = (name: string, solids: Solid[]): void => {
     for (let k = 0; k < HEADINGS; k++) {
-      out.push({ name: `${name}.${k}`, solids: place(place(solids, 0, 0, 0, (k * 4) / HEADINGS), -16, -16), shadow: 'baked' });
+      for (const [tilt, angle] of [['', 0], ['.u', PITCH], ['.d', -PITCH]] as const) {
+        out.push({ name: `${name}.${k}${tilt}`, solids: place(place(angle ? pitched(solids, angle) : solids, 0, 0, 0, (k * 4) / HEADINGS), -16, -16), shadow: 'baked' });
+      }
     }
   };
   for (let k = 0; k < TOWN_CARS; k++) moving(`town_car.${k}`, M.townCar(k));

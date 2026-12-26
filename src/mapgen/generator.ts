@@ -5,6 +5,7 @@
  * -> towns -> industries -> farmland -> validation. If validation fails the map
  * is regenerated from a derived seed ("<seed>#<attempt>").
  */
+import { farFromSupply } from './supply.ts';
 import cfg from '../data/mapgen.json' with { type: 'json' };
 import { layFields } from './farmland.ts';
 import { fbm, createNoise2D } from './noise.ts';
@@ -575,7 +576,7 @@ function placeIndustries(map: GameMap, rng: Rng, labels: Int32Array, mainLand: n
           const p = { x: x + 0.5, y: y + 0.5 };
           if (!canPlaceIndustry(map, labels, mainLand, x, y)) continue;
           if (same.some((o) => dist(o, p) < 12)) continue;
-          if (!required(p)) continue;
+          if (!required(p) || !farFromSupply(type, x, y, map.industries)) continue;
           if (pass < 2 && avoid(x, y)) continue;
           if (pass === 0 && !preferred(p, x, y)) continue;
           spot = i;

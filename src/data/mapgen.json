@@ -69,6 +69,7 @@
     }
   },
   "chainMaxDistance": 40,
+  "chainMinGap": 10,
   "minLakeSize": 6,
   "minRiverLength": 8,
   "farmlandRadius": 3,

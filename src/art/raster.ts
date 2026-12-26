@@ -242,6 +242,28 @@ export function place(solids: readonly Solid[], du: number, dv: number, dz = 0, 
   });
 }
 
+/** Tilts solids that point along +u nose up by `angle` (radians), about the ground below their middle. */
+export function pitched(solids: readonly Solid[], angle: number, centre = UNIT / 2): Solid[] {
+  const [c, n] = [Math.cos(angle), Math.sin(angle)];
+  const fwd = (u: number, z: number): [number, number] => [u * c - z * n, u * n + z * c];
+  const back = (u: number, z: number): [number, number] => [u * c + z * n, -u * n + z * c];
+  return solids.map((s) => {
+    const [u0, v0, z0, u1, v1, z1] = s.box;
+    const cs = [fwd(u0 - centre, z0), fwd(u1 - centre, z0), fwd(u0 - centre, z1), fwd(u1 - centre, z1)];
+    return {
+      box: [Math.min(...cs.map((p) => p[0])) + centre, v0, Math.min(...cs.map((p) => p[1])), Math.max(...cs.map((p) => p[0])) + centre, v1, Math.max(...cs.map((p) => p[1]))],
+      hit(o, d) {
+        const p = back(o[0] - centre, o[2]);
+        const q = back(d[0], d[2]);
+        const h = s.hit([p[0] + centre, o[1], p[1]], [q[0], d[1], q[1]]);
+        if (!h) return null;
+        const m = fwd(h.n[0], h.n[2]);
+        return { ...h, n: [m[0], h.n[1], m[1]] };
+      },
+    };
+  });
+}
+
 /** Something drawn with its own outline. Ground has no outline and casts no shadow. */
 export interface Item {
   solids: Solid[];

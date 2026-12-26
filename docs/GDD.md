@@ -64,8 +64,9 @@ kan være lidt højere. Seed, korttype og terræn gemmes i linket.
 5. **Byer:** placeres på fladt land nær vand og med god afstand til hinanden.
 6. **Industrier:** placeres efter terræn (miner i bakker, skov i skovområder,
    gårde på sletter, olie i ørken eller på lavt, åbent land) og nær relevante
-   aftagere. Olie og derefter stålkæden placeres sidst, så ældre seeds beholder deres
-   andre industrier (målt: 2.399 af 2.400 kort).
+   aftagere. Olie og derefter stålkæden placeres sidst.
+   **Afstand:** kul- og jernminer, oliefelter, gårde og skove har mindst 10 frie felter til
+   alle industrier, der kan modtage deres vare. Det gælder også industrier, der åbner senere.
 7. **Landbrugsjord:** lægges rundt om gårde i en afstand af 3 felter. Skov og jungle
    vokser hverken på markerne eller på felterne lige op ad dem. Det gælder også
    gårde, der åbner senere i spillet.
@@ -249,6 +250,10 @@ fjernes vejen, er jorden som før. En ny tunnel kan ikke begynde på et hævet f
 Forskelle på ét trin tegnes som en rampe på det laveste felt, også på byernes gader,
 og køretøjerne følger den. Stop, depoter og overkørsler ligger altid vandret. To
 trin på én gang er for stejlt.
+
+**Depoter** hæves op i niveau med vejen eller sporet ved siden af (højst 3 trin) til samme
+pris pr. trin. Kan indkørslen vende mod flere sider, vælges den, der kræver mindst
+hævning. Depoter i ældre gemte spil er hævet gratis.
 
 **Tunneler:** vej eller spor kan gå lige igennem en bakke eller et bjerg. Man
 trækker fra bakkens fod mod den anden side, og tunnelen kommer selv ud, hvor
@@ -531,6 +536,10 @@ eller starte et rigtigt spil. Det tager omkring 5 minutter.
   kullag, minespor og en gravemaskine, der arbejder, når minen er i drift. Den ligger
   på frit, fladt land. Bygger spilleren der, flytter eller forsvinder den. Priser er
   uændrede. Enkelte miner har ikke plads til en.
+- **Overgange (kun udseende):** ørken, græs, jungle, marker, klipper og sne løber ujævnt
+  ind i hinanden. Ryddet jord under veje, spor og stop ligner landet omkring, så en vej
+  gennem ørkenen ligger på sand.
+- **Bakker:** busser, lastbiler, tog og byens biler hælder op eller ned på ramper.
 - **Olie:** oliefeltet har et boretårn af træ, en tank og to nikkende pumper, der kun
   bevæger sig, når feltet er i drift. Raffinaderiets flamme brænder også kun i drift.
   Olie køres i sorte tankbiler og tankvogne, brændstof i creme og røde.

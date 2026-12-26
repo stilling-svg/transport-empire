@@ -794,6 +794,8 @@ export class World {
     }
     const x = i % width;
     const y = (i - x) / width;
+    // The way in is where the ground needs the least raising.
+    let best: { d: (typeof DIRS)[number]; n: number; up: number } | null = null;
     for (const d of DIRS) {
       const nx = x + d.dx;
       const ny = y + d.dy;
@@ -801,12 +803,17 @@ export class World {
       const n = ny * width + nx;
       if (layer[n] === 0 || this.depotAt[n]! >= 0) continue;
       if (map.water[n] !== WaterKind.None) continue;
-      if (Math.abs(this.level[n]! - map.heights[i]!) > costs.maxRoadClimb) continue;
+      const up = this.level[n]! - map.heights[i]!;
+      if (up > costs.maxRaise || -up > costs.maxRoadClimb) continue;
       // Track into a crossing, bridge or platform must stay straight.
       if (kind === 'rail' && (this.roads[n] !== 0 || this.stopAt[n]! >= 0)) continue;
       if (kind === 'road' && this.rails[n] !== 0) continue;
       if (this.portal[n] !== 0) continue;
-      const price = kind === 'rail' ? costs.trainDepot : costs.depot;
+      if (!best || Math.abs(up) < Math.abs(best.up)) best = { d, n, up };
+    }
+    if (best) {
+      const { d, n, up } = best;
+      const price = (kind === 'rail' ? costs.trainDepot : costs.depot) + Math.max(0, up) * costs.raisePerStep;
       if (!this.finance.canAfford(price)) {
         return { ok: false, cost: price, reason: NOT_ENOUGH_MONEY };
       }
@@ -818,6 +825,8 @@ export class World {
       this.depots.set(id, { id, tile: i, kind });
       this.depotAt[i] = id;
       this.clearForBuilding(i);
+      // Level with the road or track it stands beside.
+      if (up > 0) this.setLevel(i, this.level[n]!);
       this.dirty.add(i);
       this.dirty.add(n);
       this.finance.spend('construction', price);

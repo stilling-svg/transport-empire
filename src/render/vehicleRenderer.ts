@@ -115,7 +115,7 @@ export class VehicleRenderer {
         if (k === 0) this.positions.set(vehicle.id, { x, y: y - 4 });
         if (x < view.x - 20 || x > view.x + view.width + 20 || y < view.y - 20 || y > view.y + view.height + 20) continue;
         if (k === 0 && vehicle.brokenTicks > 0) this.drawWarning(x, y);
-        cars.push({ picture: `${carPicture(vehicle, k, filled)}.${headingOf(du, dv)}`, u, v, h: p.h, x, y, clip: part ?? undefined });
+        cars.push({ picture: `${carPicture(vehicle, k, filled)}.${headingOf(du, dv)}${p.tilt}`, u, v, h: p.h, x, y, clip: part ?? undefined });
         if (vehicle.loco === 'kestrel' && train && k === 0 && !part && (vehicle.state === 'driving' && vehicle.brokenTicks === 0)) {
           this.funnels.push({ x: x + (du - dv) * 3.5, y: y + (du + dv) * 1.75 - 8 });
         }

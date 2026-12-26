@@ -4,7 +4,7 @@ import { rampShape } from '../src/art/ramps.ts';
 import { World } from '../src/sim/world.ts';
 import { canTilt, groundHeight, rampAt } from '../src/render/slopes.ts';
 import { groundPieces } from '../src/render/tilePictures.ts';
-import { pointOnChain } from '../src/render/vehiclePath.ts';
+import { pointOnChain, tiltAt } from '../src/render/vehiclePath.ts';
 import { MapView } from '../src/render/view.ts';
 import { col, flatMap, row } from './helpers.ts';
 
@@ -36,7 +36,7 @@ describe('ramps', () => {
       for (let high = 1; high < 16; high++) {
         if (high & ~bits) continue;
         const shape = rampShape(bits, high);
-        for (const name of [`ramp.grass.${shape}`, `ramp.paving.${shape}`, `road.${bits}.${shape}`, `street.${bits}.${shape}`, `rail.${bits}.${shape}`]) expect(names.has(name), name).toBe(true);
+        for (const name of [`ramp.grass.${shape}`, `ramp.paving.${shape}`, `ramp.desert.${shape}`, `ramp.rock.${shape}`, `road.${bits}.${shape}`, `street.${bits}.${shape}`, `rail.${bits}.${shape}`]) expect(names.has(name), name).toBe(true);
       }
     }
     const w = hill([1, 1, 2, 2]);
@@ -76,5 +76,17 @@ describe('ramps', () => {
       }
       expect(top).toBeLessThanOrEqual(3);
     }
+  });
+
+  it('tilt what drives over them, nose up on the way up and down on the way down', () => {
+    const w = hill([1, 1, 2, 2]);
+    const road = row(w.map, 5, 2, 5);
+    w.buildRoad(road);
+    const way = { layer: w.roads, width: W, heights: w.level };
+    const tilt = (chain: number[], d: number): string => tiltAt(chain, d, way, pointOnChain(chain, d, way));
+    // Chains run from the front backwards; the ramp is on the second tile.
+    const up = [...road].reverse();
+    expect([0, 1, 2, 3].map((d) => tilt(up, d))).toEqual(['', '', '.u', '']);
+    expect([0, 1, 2, 3].map((d) => tilt(road, d))).toEqual(['', '.d', '', '']);
   });
 });

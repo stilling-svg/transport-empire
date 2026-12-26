@@ -8,7 +8,7 @@ import { tileLength } from '../sim/diagonal.ts';
 import { canTilt } from './slopes.ts';
 import type { World } from '../sim/world.ts';
 import { harboursOf } from './coast.ts';
-import { pointOnChain, type Place, type Way } from './vehiclePath.ts';
+import { pointOnChain, tiltAt, type Place, type Way } from './vehiclePath.ts';
 
 export interface Walker {
   picture: string;
@@ -29,6 +29,8 @@ export interface Walker {
   /** Seconds it has been held up. */
   held: number;
   place: Place;
+  /** Which picture shows it on a ramp. */
+  tilt: '' | '.u' | '.d';
 }
 
 /** Where a real vehicle is, so cars can keep out of its way. */
@@ -125,6 +127,7 @@ export class TownLife {
       side: quay ? this.random() * 0.24 - 0.12 : car ? CAR_LANE : this.random() < 0.5 ? PAVEMENT : -PAVEMENT,
       held: 0,
       place: { x: 0, y: 0, h: 0, dx: 1, dy: 0, tile: cur },
+      tilt: '',
     };
     // Coming from the opposite side if possible, so it does not start by turning round.
     w.prev = this.choose(cur, next, quay);
@@ -171,7 +174,9 @@ export class TownLife {
         w.next = w.after;
         w.after = this.choose(w.next, w.cur, w.quay);
       }
-      w.place = pointOnChain([w.after, w.next, w.cur, w.prev], 2 - w.progress, way);
+      const chain = [w.after, w.next, w.cur, w.prev];
+      w.place = pointOnChain(chain, 2 - w.progress, way);
+      if (w.car) w.tilt = tiltAt(chain, 2 - w.progress, way, w.place);
     }
   }
 

@@ -156,3 +156,52 @@ describe('platforms', () => {
     expect(w.placeStation([at(5)])).toMatchObject({ ok: false, reason: 'The platform must be level with the station' });
   });
 });
+
+describe('depots', () => {
+  it('are raised to the road or track beside them, at the price of a road', () => {
+    for (const kind of ['road', 'rail'] as const) {
+      // The line lies on 3, the ground beside it on 2.
+      const w = ground([3, 3, 3, 3]);
+      if (kind === 'road') w.buildRoad(line(w, 4));
+      else w.buildRail(line(w, 4));
+      w.map.heights[at(3, 6)] = 1;
+      w.level[at(3, 6)] = 1;
+      const money = w.finance.money;
+      const r = w.placeDepot(at(3, 6), kind);
+      expect(r).toMatchObject({ ok: true, cost: 1000 + 2 * 150 });
+      expect(money - w.finance.money).toBe(r.cost);
+      expect(w.level[at(3, 6)]).toBe(3);
+      w.undo();
+      expect(w.level[at(3, 6)]).toBe(1);
+      expect(w.finance.money).toBe(money);
+      // The ground is back to normal when it is removed.
+      w.placeDepot(at(3, 6), kind);
+      expect(w.demolish([at(3, 6)]).ok).toBe(true);
+      expect(w.level[at(3, 6)]).toBe(1);
+    }
+  });
+
+  it('choose the way in that needs no raising, and refuse a cliff', () => {
+    const w = ground([3, 3, 3, 3]);
+    w.buildRoad(line(w, 4));
+    w.buildRoad(row(w.map, 7, 2, 5));
+    expect(w.placeDepot(at(3, 6))).toMatchObject({ ok: true, cost: 1000 });
+    expect(w.level[at(3, 6)]).toBe(2);
+    const deep = ground([7, 7, 7, 7]);
+    deep.buildRoad(line(deep, 4));
+    expect(deep.placeDepot(at(3, 6)).ok).toBe(false);
+  });
+
+  it('from older saves are raised for free', () => {
+    const w = ground([3, 3, 3, 3]);
+    w.buildRoad(line(w, 4));
+    w.placeDepot(at(3, 6));
+    w.level[at(3, 6)] = 2;
+    const old = saveGame(w);
+    old.version = 5;
+    const money = w.finance.money;
+    const now = loadGame(JSON.parse(JSON.stringify(old)));
+    expect(now.level[at(3, 6)]).toBe(3);
+    expect(now.finance.money).toBe(money);
+  });
+});

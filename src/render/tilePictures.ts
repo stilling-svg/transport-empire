@@ -2,7 +2,7 @@
  * Decides which pictures from the atlas show a tile, in the current view.
  * Plain logic without PixiJS, so it can be tested.
  */
-import { BOATS, CLUMPS, HOUSES, PERIOD, PROMENADES, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, type Kind, type RailBridge, type RoadBridge, type Soil } from '../art/kinds.ts';
+import { BLENDS, BOATS, CLUMPS, HOUSES, PERIOD, PROMENADES, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, type Kind, type RailBridge, type RoadBridge, type Soil } from '../art/kinds.ts';
 import { Occupant, Terrain, WaterKind, type IndustryType } from '../mapgen/types.ts';
 import { bridgeAt } from '../sim/bridges.ts';
 import { RoadOwner } from '../sim/constants.ts';
@@ -63,6 +63,53 @@ export function tileAt(view: MapView, u: number, v: number): number {
   return y * view.width + x;
 }
 
+/** Grass on a tile that was cleared in the desert, jungle or mountains: it looks like the land around it. */
+function around(world: World, i: number): Kind {
+  const { map } = world;
+  const built = world.roads[i] !== 0 || world.rails[i] !== 0;
+  const x = i % map.width;
+  const y = (i - x) / map.width;
+  const count = { desert: 0, jungle: 0, rock: 0 };
+  let green = 0;
+  // Along a road most neighbours were cleared too, so look a little further.
+  const r = built ? 2 : 1;
+  for (let b = Math.max(0, y - r); b <= Math.min(map.height - 1, y + r); b++) {
+    for (let a = Math.max(0, x - r); a <= Math.min(map.width - 1, x + r); a++) {
+      const j = b * map.width + a;
+      if (j === i || map.water[j] !== WaterKind.None || map.occupant[j] !== Occupant.None || world.roads[j] !== 0 || world.rails[j] !== 0) continue;
+      const t = map.terrain[j];
+      if (t === Terrain.Desert) count.desert++;
+      else if (t === Terrain.Jungle) count.jungle++;
+      else if (t === Terrain.Rock) count.rock++;
+      else green++;
+    }
+  }
+  const most = (['desert', 'jungle', 'rock'] as const).reduce((p, q) => (count[q] > count[p] ? q : p));
+  return count[most] >= (built ? Math.max(1, green) : 6) ? most : 'grass';
+}
+
+/** Which side pieces of other ground run onto a tile, lowest first (see BLENDS). */
+function spills(world: World, view: MapView, u: number, v: number, kind: Kind): string[] {
+  const rank = (BLENDS as readonly Kind[]).indexOf(kind);
+  if (rank < 0) return [];
+  const parts: Array<[number, number]> = [];
+  const beside = [-1, -1, -1, -1];
+  const rankAt = (du: number, dv: number): number => {
+    const j = tileAt(view, u + du, v + dv);
+    return j < 0 ? -1 : (BLENDS as readonly Kind[]).indexOf(landKind(world, j));
+  };
+  EDGES.forEach(([, du, dv], k) => {
+    beside[k] = rankAt(du, dv);
+    if (beside[k]! > rank) parts.push([beside[k]!, k]);
+  });
+  CORNERS.forEach(([, du, dv, sides], k) => {
+    const r = rankAt(du, dv);
+    // A corner between two sides of the same ground is covered by them.
+    if (r > rank && !beside.some((b, e) => (sides & (1 << e)) !== 0 && b === r)) parts.push([r, 4 + k]);
+  });
+  return parts.sort((a, b) => a[0] - b[0]).map(([r, part]) => `blend.${BLENDS[r]}.${part}`);
+}
+
 function landKind(world: World, i: number): Kind {
   const { map } = world;
   if (map.water[i] !== WaterKind.None) return 'water';
@@ -83,6 +130,8 @@ function landKind(world: World, i: number): Kind {
       return 'desert';
     case Terrain.Jungle:
       return 'jungle';
+    case Terrain.Grass:
+      return around(world, i);
     default:
       return 'grass';
   }
@@ -208,6 +257,7 @@ export function groundPieces(world: World, view: MapView, u: number, v: number):
   const ramp = rampAt(world, i, (mask) => view.maskToView(mask));
   const n = PERIOD[kind];
   out.push([`land.${kind}.${u % n}.${v % n}`, sink]);
+  if (!wet && !ramp) for (const name of spills(world, view, u, v, kind)) out.push([name, sink]);
   if (wet) waterEdge(world, view, u, v, i, sink, out);
   else if (shore && !ramp) {
     const [e, c] = touching(view, u, v, (j) => map.water[j] !== WaterKind.None);
@@ -222,7 +272,7 @@ export function groundPieces(world: World, view: MapView, u: number, v: number):
     for (let k = 0; k < up; k++) out.push([`pier.${look}`, 0.5 - k - 1]);
     out.push([`bridge.${look}`, -up]);
   }
-  if (ramp) out.push([`ramp.${kind === 'paving' ? 'paving' : 'grass'}.${ramp}`, 0]);
+  if (ramp) out.push([`ramp.${kind === 'paving' || kind === 'desert' || kind === 'rock' ? kind : 'grass'}.${ramp}`, 0]);
   const slope = ramp ? `.${ramp}` : '';
   /** The sides a road or track leads to, and between which two it runs diagonally. */
   const wayName = (layer: Uint8Array): string => {

@@ -88,7 +88,7 @@ export function ramps(): Array<{ name: string; solids: Solid[] }> {
     }
   }
   for (const shape of shapes) {
-    for (const kind of ['grass', 'paving'] as const) out.push({ name: `ramp.${kind}.${shape}`, solids: [surface(shape, land(kind, 0, 0), bank)] });
+    for (const kind of ['grass', 'paving', 'desert', 'rock'] as const) out.push({ name: `ramp.${kind}.${shape}`, solids: [surface(shape, land(kind, 0, 0), bank)] });
   }
   return out;
 }

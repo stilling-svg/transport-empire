@@ -193,8 +193,8 @@ export class MapRenderer {
       const y = (i - x) / width;
       const { u, v } = this.mapView.toView(x, y);
       // The neighbours too: whether a bend is part of a diagonal depends on the tiles next to it, and so does the shore.
-      // A mast turns with the wires two tiles away.
-      const wide = world.power[i] !== 0 ? 2 : 1;
+      // A mast turns with the wires two tiles away, and cleared ground takes after the land up to three tiles away.
+      const wide = 3;
       for (const [eu, ev] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]] as const) {
         const [a, b] = [u + eu * wide, v + ev * wide];
         if (a < 0 || b < 0 || a >= this.mapView.viewWidth || b >= this.mapView.viewHeight) continue;
