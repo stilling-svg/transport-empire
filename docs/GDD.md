@@ -300,6 +300,13 @@ tiles* i banegårdens panel, som viser de mulige felter. En perron må højst v�
 6 felter lang. Spor kan bygges videre
 ud fra enden af en perron.
 
+**Vigespor:** værktøjet *Passing track* lægger et spor parallelt med et lige spor, når
+man trækker langs det, med et skifte i hver ende. Det ligger på den side, fingeren
+glider ud til, ellers på den billigste side. Det koster det samme som almindeligt
+spor. Man kan også selv lægge det med sporværktøjet: alle steder, hvor to spor
+forbinder de samme to skifter, virker som vigespor, når hele toget kan stå mellem
+skifterne. Mindst 4 felter.
+
 ### 5.2 Køretøjer (fiktive navne)
 
 | Køretøj | Type | Fra år | Kapacitet | Fart | Pris | Drift/år |
@@ -344,8 +351,12 @@ Køretøjer har en levetid på 25 år. Derefter går de oftere i stykker (afsnit
 - Hver ordre kan sættes til **"Vent på fuld last"**.
 - Køretøjer finder vej med A* på vej- og sporgrafen.
 - **Tog i MVP:** et tog reserverer hele vejen til næste ledige perron, før det
-  kører. Er sporet optaget, venter toget. To tog kan dele et enkeltspor, hvis der
-  er en banegård med to perroner, hvor de kan mødes. Sidder et tog fast i 30
+  kører. Er sporet optaget, kører toget frem til det fjerneste ledige vigespor og
+  venter dér, til det modkørende tog er forbi; ellers venter det, hvor det er. Tog i
+  samme retning fylder aldrig alle spor i et vigespor. Før et tog kører, ser spillet
+  frem, om de andre tog på strækningen stadig kan komme videre. Låser de alligevel
+  hinanden, bakker et af dem efter 20 dage, hvis det kan løse knuden. Helt overfyldte
+  strækninger kan stadig gå i stå. Tog kan også mødes på en banegård med to perroner. Sidder et tog fast i 30
   dage, kommer der en nyhed. Ved endestationer vender toget. Der er ingen
   signaler, som spilleren placerer selv; rigtige signaler kommer efter v1.0.
 - Vejkøretøjer kan overhale og møde hinanden. De kører ikke gennem hinanden.
@@ -418,7 +429,7 @@ Målene er kalibreret med computerspillere på medium kort (december 2026):
 
 | Computerspiller | Easy | Normal | Hard |
 | --- | --- | --- | --- |
-| Kun få godsbaner | næsten altid | 36 af 50 kort | aldrig |
+| Kun få godsbaner | næsten altid | 42 af 50 kort | aldrig |
 | Kun lastbiler | altid, ca. 1943 | altid, ca. 1949 | aldrig |
 | Kun busser | altid, ca. 1943 | 9 af 10 kort, ca. 1951 | sjældent |
 | Kun passagertog | – | altid, ca. 1946 | 6 af 10 kort, ca. 1954 |

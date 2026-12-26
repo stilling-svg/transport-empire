@@ -87,6 +87,8 @@ export interface Vehicle {
   pendingWagons: number;
   /** Trains: cargo to switch to at the next depot visit (missing when nothing is pending). */
   pendingCargo?: CargoId;
+  /** Trains: the path ends on a passing track, where the train waits for the rest of the line. */
+  holding?: boolean;
   /** Trains: tiles behind the head, nearest first (the rest of the train). */
   trail: number[];
   /** Trains: the tile the last car just left (-1 or missing after turning around). Only used for drawing. */

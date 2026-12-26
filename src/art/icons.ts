@@ -82,6 +82,14 @@ export const ICONS: Record<string, Draw> = {
     for (let k = 0; k < 4; k++) p.box(4 - k, 2 + k * 3 + (k > 2 ? 1 : 0), 8 + k * 2, 2, 'e');
     p.line(6, 1, 3, 14, 's').line(9, 1, 12, 14, 's').line(5, 1, 2, 14, 'w').line(10, 1, 13, 14, 'w');
   },
+  siding: (p) => {
+    // Seen from above: a straight track with a second one that leaves it and comes back.
+    for (let y = 1; y < 15; y += 3) p.box(1, y, 6, 1, 'e');
+    for (let y = 4; y < 12; y += 3) p.box(8, y, 6, 1, 'e');
+    p.box(2, 0, 1, 16, 'w').box(5, 0, 1, 16, 'w');
+    p.line(5, 1, 9, 4, 's').line(9, 4, 9, 11, 's').line(9, 11, 5, 14, 's');
+    p.line(6, 0, 12, 4, 's').line(12, 4, 12, 11, 's').line(12, 11, 6, 15, 's');
+  },
   tunnel: (p) => { p.disc(7.5, 8, 7, 's').box(1, 8, 14, 6, 's').disc(7.5, 8.5, 4.6, 'd').box(3, 9, 10, 5, 'd').disc(7.5, 9, 3.6, 'k').box(4, 9, 8, 5, 'k').box(7, 9, 2, 2, 'w').box(7, 12, 2, 2, 'w').box(7, 1, 2, 3, 'w').box(1, 6, 2, 1, 'g').box(12, 6, 2, 1, 'g').box(1, 10, 2, 1, 'g').box(13, 10, 2, 1, 'g'); },
   station: (p) => p.box(1, 3, 14, 2, 'r').box(2, 5, 12, 1, 'R').box(3, 6, 1, 6, 'w').box(12, 6, 1, 6, 'w').box(5, 7, 6, 5, 'c').box(7, 8, 2, 4, 'E').box(1, 12, 14, 2, 's').box(1, 13, 14, 1, 'g').disc(7.5, 2, 1.6, 'w'),
   shed: (p) => {

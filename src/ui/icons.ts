@@ -6,7 +6,7 @@ import { ICON_NAMES } from '../art/icons.ts';
 import sheet from '../assets/icons.png';
 
 export const EMOJI: Record<string, string> = {
-  '✋': 'hand', '🛣': 'road', '🚏': 'bus_stop', '📦': 'crate', '🏠': 'garage', '🛤': 'track', '🚉': 'station', '🏭': 'shed', '✖': 'demolish',
+  '✋': 'hand', '🛣': 'road', '🚏': 'bus_stop', '📦': 'crate', '🏠': 'garage', '🛤': 'track', '🔀': 'siding', '🚉': 'station', '🏭': 'shed', '✖': 'demolish',
   '↶': 'undo', '🚗': 'truck', '🚂': 'loco', '🚌': 'bus', '☰': 'menu', '⏸': 'pause', '▶': 'play', '⟲': 'left', '⟳': 'right', '🏆': 'trophy',
   '📰': 'news', '🎯': 'goal', '✕': 'close', '🔗': 'link', '＋': 'plus', '📂': 'folder', '🎓': 'cap', '💾': 'ledger', '🏘': 'town', '💰': 'money',
   '✨': 'sparkle', '⚠': 'warning', '🔧': 'wrench', '⏳': 'hourglass', '✓': 'check', '✅': 'check', '⬜': 'todo', '🟢': 'good', '🔴': 'bad',

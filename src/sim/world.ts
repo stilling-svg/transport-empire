@@ -39,6 +39,7 @@ import {
   wagonTypeFor,
 } from './trains.ts';
 import { MAX_STATION_TILES, fitting, hasKind, joinable, mergeStops, priceOf, stopCatchment, tilesOf, touching } from './stations.ts';
+import { planSiding, type SidingPlan } from './passing.ts';
 import { roadSpeedFactor } from './weather.ts';
 import { above, planTunnel, tunnelAt, type TunnelKind, type TunnelPlan } from './tunnels.ts';
 import type { Depot, IndustryStats, LocoId, Modifiers, ModelId, NewsItem, NewsKind, Order, Stop, Vehicle } from './types.ts';
@@ -437,6 +438,16 @@ export class World {
     this.raise(plan.raised);
     this.finance.spend('construction', plan.cost);
     return { ok: true, cost: plan.cost };
+  }
+
+  planSiding(drag: readonly number[]): SidingPlan {
+    return planSiding(this, drag);
+  }
+
+  /** Builds a second track beside a straight one, with a switch at each end. */
+  buildSiding(drag: readonly number[]): ActionResult {
+    const plan = this.planSiding(drag);
+    return plan.ok ? this.buildRail(plan.path) : { ok: false, cost: 0, reason: plan.reason };
   }
 
   planPower(path: readonly number[]): PowerPlan {

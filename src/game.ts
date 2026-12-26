@@ -89,7 +89,7 @@ function vehicleStatus(world: World, v: Vehicle): string {
     const stop = world.stops.get(v.orders[v.orderIndex]?.stopId ?? -1);
     return stop ? `driving to ${stop.name}` : 'driving';
   }
-  if (v.model === 'train' && v.state === 'lost') return 'waiting for free track';
+  if (v.model === 'train' && v.state === 'lost') return v.holding ? 'waiting on a passing track' : 'waiting for free track';
   return VEHICLE_STATE[v.state] ?? v.state;
 }
 const cargoName = (c: CargoId): string => cargoInfo(c).name;
@@ -620,7 +620,7 @@ export class Game {
           }
         }
         const t = this.pick(x, y);
-        if (tool === 'road' || tool === 'rail' || tool === 'station' || tool === 'power' || tool === 'demolish') {
+        if (tool === 'road' || tool === 'rail' || tool === 'station' || tool === 'siding' || tool === 'power' || tool === 'demolish') {
           extendPath(this.dragPath, t, this.world.map.width);
           this.previewDrag();
         } else if (tool === 'tunnel') {
@@ -648,6 +648,7 @@ export class Game {
           return;
         }
         if (tool === 'station') result = this.world.placeStation(this.dragPath);
+        else if (tool === 'siding' && this.dragPath.length > 0) result = this.world.buildSiding(this.dragPath);
         else if (tool === 'tunnel' && this.dragPath.length > 0 && this.tapTile >= 0) {
           result = this.world.buildTunnel(this.toolbar.currentMode === 'rail' ? 'rail' : 'road', this.dragPath[0]!, this.tapTile);
         } else if (tool === 'raildepot' && this.tapTile >= 0) result = this.world.placeDepot(this.tapTile, 'rail');
@@ -901,6 +902,12 @@ export class Game {
       } else if (this.dragPath.length < 2 && plan.reason?.startsWith('A new station')) {
         this.toolbar.showHint('Keep dragging – a new station needs 2–6 tiles');
       } else this.toolbar.showHint(plan.reason ?? 'Cannot build a platform here', 'error');
+    } else if (tool === 'siding') {
+      const plan = this.world.planSiding(this.dragPath);
+      if (plan.plan) this.overlay.showPlan(this.world, plan.plan);
+      else this.overlay.showTiles(this.world, plan.path.length > 0 ? plan.path : this.dragPath, PREVIEW_BAD);
+      if (plan.ok) this.toolbar.showHint(`Passing track · trains up to ${plan.wagons} wagon${plan.wagons > 1 ? 's' : ''} · ${formatMoney(plan.cost)}`, 'ok');
+      else this.toolbar.showHint(plan.reason ?? 'Cannot build here', plan.path.length > 0 ? 'error' : 'info');
     } else if (tool === 'tunnel') {
       if (this.dragPath.length === 0 || this.tapTile < 0) return;
       const mode = this.toolbar.currentMode === 'rail' ? 'rail' : 'road';
@@ -994,6 +1001,7 @@ export class Game {
         rail: 'Track built',
         station: 'Station built',
         raildepot: 'Train depot built',
+        siding: 'Passing track built',
         tunnel: 'Tunnel built',
         power: 'Power line built',
         transformer: 'Transformer station built',
