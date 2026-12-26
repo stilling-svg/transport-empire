@@ -85,6 +85,8 @@ export interface Vehicle {
   loco: LocoId;
   /** Trains: wagon count to switch to at the next depot visit (= wagons when nothing is pending). */
   pendingWagons: number;
+  /** Trains: cargo to switch to at the next depot visit (missing when nothing is pending). */
+  pendingCargo?: CargoId;
   /** Trains: tiles behind the head, nearest first (the rest of the train). */
   trail: number[];
   /** Trains: the tile the last car just left (-1 or missing after turning around). Only used for drawing. */

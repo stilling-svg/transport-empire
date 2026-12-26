@@ -295,7 +295,9 @@ lige ved siden af (eller i forlængelse af) en banegård bliver en del af den, s
 en banegård med to parallelle perroner også fungerer som vigespor. En ny banegård
 kræver mindst 2 felter, men en eksisterende kan udvides med ét felt ad gangen:
 i forlængelse af perronen (sporet lægges med) eller ved siden af på et felt, der
-allerede har spor. En perron må højst være 6 felter lang. Spor kan bygges videre
+allerede har spor. Man trækker videre fra perronen eller trykker *Add platform
+tiles* i banegårdens panel, som viser de mulige felter. En perron må højst være
+6 felter lang. Spor kan bygges videre
 ud fra enden af en perron.
 
 ### 5.2 Køretøjer (fiktive navne)
@@ -326,10 +328,12 @@ samme vare. Toget fylder 1 felt pr. 2 vogne (lokomotivet medregnet) og skal
 kunne holde ved den længste perron på hver station i ruten. Falcon og Swift
 låses op med årstallet (se ovenfor). Tog kører 30 % langsommere op ad bakke.
 
-**Flere eller færre vogne:** i togets panel vælges et nyt antal vogne. Toget
-kører selv til sit depot (som ved service), får vognene skiftet og fortsætter sin
-rute. Nye vogne betales fuldt; fjernede vogne sælges for 75 %. Toget skal stadig
-passe til perronerne på ruten, og overskydende last forsvinder.
+**Andre vogne:** i togets panel vælges både antal vogne og hvad de skal køre med.
+Toget kører selv til sit depot (som ved service), får vognene skiftet og
+fortsætter sin rute. Nye vogne betales fuldt; de gamle sælges for 75 %. Passer den
+nye vare til de samme vogne, er skiftet gratis. Toget skal stadig passe til
+perronerne på ruten. Lasten ombord forsvinder, når varen skiftes, og spilleren
+advares før valget, hvis ruten ikke både leverer og køber den nye vare.
 
 Køretøjer har en levetid på 25 år. Derefter går de oftere i stykker (afsnit 12).
 

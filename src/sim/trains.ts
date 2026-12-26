@@ -12,11 +12,11 @@ import vehicleData from '../data/vehicles.json' with { type: 'json' };
 import type { CargoId } from './cargo.ts';
 import { TICKS_PER_DAY, dirBetween } from './constants.ts';
 import { tileLength } from './diagonal.ts';
-import { loadMore, unloadAndLoad } from './economy.ts';
+import { loadMore, stopAccepts, stopSupplies, unloadAndLoad } from './economy.ts';
 import { SERVICE_TICKS, needsService, servicedReliability } from './events.ts';
 import { findPathToAny } from './pathfinding.ts';
 import { tilesOf } from './stations.ts';
-import type { LocoId, Vehicle } from './types.ts';
+import type { LocoId, Order, Vehicle } from './types.ts';
 import type { World } from './world.ts';
 
 const T = vehicleData.trains;
@@ -239,30 +239,40 @@ function roadVehicleOn(world: World, tile: number): boolean {
 // Changing wagons
 
 /**
- * Adds or removes wagons while a train stands in its depot. New wagons are
- * paid in full; removed wagons are sold like vehicles (75 %).
+ * What other wagons cost: new ones in full, less 75 % of the price of those
+ * that go. Wagons of the same type stay on the train (negative = money back).
  */
+export function wagonChangeCost(v: Vehicle, wagons: number, cargo: CargoId): number {
+  const [from, to] = [WAGONS[wagonTypeFor(v.cargo)], WAGONS[wagonTypeFor(cargo)]];
+  const stay = from === to ? Math.min(v.wagons, wagons) : 0;
+  return (wagons - stay) * to.price - Math.round((v.wagons - stay) * from.price * economy.sellValueFraction);
+}
+
+/** Whether a train carrying `cargo` would find both something to load and a buyer on its route. */
+export function routeCarries(world: World, orders: readonly Order[], cargo: CargoId): boolean {
+  const stops = orders.map((o) => world.stops.get(o.stopId)).filter((s) => s !== undefined);
+  return stops.some((a) => stopSupplies(world, a).includes(cargo) && stops.some((b) => b !== a && stopAccepts(world, b, cargo)));
+}
+
+/** Gives a train standing in its depot the wagons that were asked for. */
 export function applyWagonChange(world: World, v: Vehicle): void {
   const target = v.pendingWagons;
-  if (v.model !== 'train' || target === v.wagons) return;
-  const wagon = WAGONS[wagonTypeFor(v.cargo)];
-  const diff = target - v.wagons;
-  if (diff > 0) {
-    const cost = diff * wagon.price;
-    if (!world.finance.canAfford(cost)) {
-      v.pendingWagons = v.wagons;
-      world.addNews(`Not enough money to add wagons to ${v.name}`, 'bad', v.tile);
-      return;
-    }
-    world.finance.spend('purchases', cost);
-    v.price += cost;
-  } else {
-    const value = -diff * wagon.price;
-    world.finance.spend('purchases', -Math.round(value * economy.sellValueFraction));
-    v.price -= value;
+  const cargo = v.pendingCargo ?? v.cargo;
+  delete v.pendingCargo;
+  if (v.model !== 'train' || (target === v.wagons && cargo === v.cargo)) return;
+  const cost = wagonChangeCost(v, target, cargo);
+  if (cost > 0 && !world.finance.canAfford(cost)) {
+    v.pendingWagons = v.wagons;
+    world.addNews(`Not enough money for the new wagons of ${v.name}`, 'bad', v.tile);
+    return;
   }
+  world.finance.spend('purchases', cost);
+  v.price += target * WAGONS[wagonTypeFor(cargo)].price - v.wagons * WAGONS[wagonTypeFor(v.cargo)].price;
+  // What was on board does not belong in the new wagons.
+  if (cargo !== v.cargo) v.load = 0;
+  v.cargo = cargo;
   v.wagons = target;
-  v.capacity = trainCapacity(v.cargo, target);
+  v.capacity = trainCapacity(cargo, target);
   v.load = Math.min(v.load, v.capacity);
   if (v.load === 0) v.loadFrom = -1;
 }

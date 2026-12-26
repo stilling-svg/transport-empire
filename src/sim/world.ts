@@ -35,6 +35,7 @@ import {
   trainPrice,
   trainRunningCost,
   updateTrain,
+  wagonChangeCost,
   wagonTypeFor,
 } from './trains.ts';
 import { MAX_STATION_TILES, fitting, hasKind, joinable, mergeStops, priceOf, stopCatchment, tilesOf, touching } from './stations.ts';
@@ -539,10 +540,40 @@ export class World {
    * Turns 2–6 tiles of straight track into a platform. A platform right next
    * to (or in line with) an existing station joins that station.
    */
-  planStation(tiles: readonly number[]): StationPlan {
+  planStation(drag: readonly number[]): StationPlan {
+    const tiles = this.newPlatform(drag);
+    if (tiles.length === 0 && drag.length > 0) return { ...planStation(this, drag), reason: 'Drag on past the end of the platform to make it longer' };
     const plan = planStation(this, tiles);
     const full = plan.ok ? this.stationFull(tiles) : null;
     return full ? { ...plan, ok: false, reason: full } : plan;
+  }
+
+  /** The tiles of a drag that would become new platform: it may begin or end on a platform that is made longer. */
+  newPlatform(drag: readonly number[]): number[] {
+    const has = (i: number): boolean => this.stopAt[i]! >= 0 && this.rails[i] !== 0;
+    let [a, b] = [0, drag.length];
+    while (a < b && has(drag[a]!)) a++;
+    while (b > a && has(drag[b - 1]!)) b--;
+    return drag.slice(a, b);
+  }
+
+  /** Tiles where one more platform tile can be added to a station, or why there are none. */
+  extensions(stopId: number): { tiles: number[]; reason: string } {
+    const stop = this.stops.get(stopId);
+    const { width } = this.map;
+    const tiles = new Set<number>();
+    let reason = '';
+    for (const t of stop ? tilesOf(stop, 'rail') : []) {
+      const axis = this.rails[t]! & 10 ? 10 : 5;
+      for (const d of DIRS) {
+        const n = t + d.dx + d.dy * width;
+        if (n < 0 || n >= this.size || dirBetween(width, t, n) === 0 || (this.stopAt[n]! >= 0 && this.rails[n] !== 0)) continue;
+        const plan = this.planStation([n]);
+        if (plan.ok) tiles.add(n);
+        else if (axis & d.bit) reason ||= plan.reason ?? '';
+      }
+    }
+    return { tiles: [...tiles], reason };
   }
 
   /** Names of the stations that new stop tiles here would become part of. */
@@ -600,8 +631,9 @@ export class World {
     for (const v of this.vehicles) if (v.orders.length === 1 && v.model !== 'train' && v.state !== 'servicing') planToTarget(this, v);
   }
 
-  placeStation(tiles: readonly number[]): ActionResult {
-    const plan = this.planStation(tiles);
+  placeStation(drag: readonly number[]): ActionResult {
+    const plan = this.planStation(drag);
+    const tiles = this.newPlatform(drag);
     if (!plan.ok) return { ok: false, cost: 0, reason: plan.reason };
     const cost = plan.cost;
     const refused = this.refusingTown(tiles, 'rail');
@@ -961,17 +993,24 @@ export class World {
   }
 
   /**
-   * Asks for a train to get `wagons` wagons. A train on its route drives to
-   * its depot and is changed there; a train standing in its depot is changed
-   * at once. Asking for the current number cancels a pending change.
+   * Asks for a train to get `wagons` wagons, and other cargo if given. A train
+   * on its route drives to its depot and is changed there; a train standing in
+   * its depot is changed at once. Asking for what it has now cancels a pending
+   * change.
    */
-  changeWagons(vehicleId: number, wagons: number): ActionResult {
+  changeWagons(vehicleId: number, wagons: number, cargo?: CargoId): ActionResult {
     const v = this.vehicles.find((x) => x.id === vehicleId);
     if (!v || v.model !== 'train') return { ok: false, cost: 0, reason: 'Only trains have wagons' };
     const n = Math.round(wagons);
+    const carry = cargo ?? v.pendingCargo ?? v.cargo;
     if (n < 1 || n > MAX_WAGONS) return { ok: false, cost: 0, reason: `A train has 1–${MAX_WAGONS} wagons` };
-    if (n === v.wagons) {
+    const ask = (): void => {
       v.pendingWagons = n;
+      if (carry === v.cargo) delete v.pendingCargo;
+      else v.pendingCargo = carry;
+    };
+    if (n === v.wagons && carry === v.cargo) {
+      ask();
       return { ok: true, cost: 0 };
     }
     const need = trainLength(n);
@@ -981,11 +1020,10 @@ export class World {
         return { ok: false, cost: 0, reason: `${n} wagons need ${need}-tile platforms – ${stop.name} is too short` };
       }
     }
-    const price = WAGONS[wagonTypeFor(v.cargo)].price;
-    const cost = Math.max(0, n - v.wagons) * price;
-    if (!this.finance.canAfford(cost)) return { ok: false, cost, reason: NOT_ENOUGH_MONEY };
+    const cost = wagonChangeCost(v, n, carry);
+    if (cost > 0 && !this.finance.canAfford(cost)) return { ok: false, cost, reason: NOT_ENOUGH_MONEY };
     if (!this.depots.has(v.depotId)) return { ok: false, cost: 0, reason: 'This train has no depot' };
-    v.pendingWagons = n;
+    ask();
     if (inDepot(this, v) && (v.state === 'idle' || v.state === 'servicing' || v.state === 'lost')) {
       if (v.state !== 'servicing') applyWagonChange(this, v);
       return { ok: true, cost };

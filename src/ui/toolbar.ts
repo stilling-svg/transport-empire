@@ -34,7 +34,7 @@ const HINTS: Record<Tool, string> = {
   truckstop: 'Loading bay for freight · tap a straight road or a road end near an industry or town',
   depot: 'Tap an empty tile next to a road to build a depot',
   rail: 'Drag to lay track, or tap a tile for arrows · cross roads straight over',
-  station: 'Drag 2–6 tiles in a line (empty land or track) for a station · tap 1 tile next to a station to extend it',
+  station: 'Drag 2–6 tiles in a line (empty land or track) for a station · drag on from a platform, or tap the tile after it, to make it longer',
   raildepot: 'Tap an empty tile at the end of a track to build a train depot',
   tunnel: 'Drag from the foot of a hill towards the other side · the exit is found for you',
   power: 'Drag from a power station to a town · goes over roads, track, woods and water',

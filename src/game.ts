@@ -35,7 +35,7 @@ import { farmFactor, seasonOf, weatherAt, type Season, type WeatherKind } from '
 import { hasKind, tilesOf } from './sim/stations.ts';
 import type { LocoId, Order, Stop, StopKind, Vehicle } from './sim/types.ts';
 import { MODELS, stopKindFor, type RoadModelId } from './sim/vehicles.ts';
-import { LOCOS, LOCO_IDS, MAX_WAGONS, WAGONS, trainCapacity, trainLength, trainPrice, wagonTypeFor } from './sim/trains.ts';
+import { LOCOS, LOCO_IDS, MAX_WAGONS, WAGONS, trainCapacity, trainLength, trainPrice, routeCarries, wagonChangeCost, wagonTypeFor } from './sim/trains.ts';
 import type { ActionResult } from './sim/world.ts';
 import { World } from './sim/world.ts';
 import { Life } from './render/life.ts';
@@ -160,6 +160,8 @@ export class Game {
   /** Vehicle the camera follows, or -1. */
   private following = -1;
   private readonly followBar: FollowBar;
+  /** The station that is being made longer, or -1. */
+  private extending = -1;
   /** Marks on all industries, opened with the map button. */
   private readonly industries = new IndustryLayer();
   private readonly layerBar: LayerBar;
@@ -558,6 +560,7 @@ export class Game {
   private selectTool(tool: Tool): void {
     if (tool !== 'view') this.cancelRouteEdit();
     this.toolbar.setTool(tool);
+    this.extending = -1;
     this.hideArrows();
     this.arrowTrail = [];
     this.overlay.clear();
@@ -658,6 +661,7 @@ export class Game {
         this.dragPath = [];
         this.tapTile = -1;
         this.overlay.clear();
+        if (tool === 'station') this.showExtensions();
         this.needsRender = true;
       },
       cancel: () => {
@@ -884,13 +888,16 @@ export class Game {
       } else this.toolbar.showHint(plan.reason ?? 'Cannot build here', 'error');
     } else if (tool === 'station') {
       const plan = this.world.planStation(this.dragPath);
-      this.overlay.showTiles(this.world, this.dragPath, plan.ok ? PREVIEW_OK : PREVIEW_BAD);
+      const fresh = this.world.newPlatform(this.dragPath);
+      this.overlay.showTiles(this.world, fresh, plan.ok ? PREVIEW_OK : PREVIEW_BAD);
       if (plan.ok) {
         const track = plan.trackCost > 0 ? ` + track ${formatMoney(plan.trackCost)}` : '';
         this.toolbar.showHint(
-          `Platform · ${this.dragPath.length} tiles · ${formatMoney(plan.stationCost)}${track}${this.joinNote(this.dragPath)}`,
+          `Platform · ${fresh.length} tile${fresh.length > 1 ? 's' : ''} · ${formatMoney(plan.stationCost)}${track}${this.joinNote(fresh)}`,
           'ok',
         );
+      } else if (fresh.length === 0) {
+        this.toolbar.showHint(plan.reason ?? '');
       } else if (this.dragPath.length < 2 && plan.reason?.startsWith('A new station')) {
         this.toolbar.showHint('Keep dragging – a new station needs 2–6 tiles');
       } else this.toolbar.showHint(plan.reason ?? 'Cannot build a platform here', 'error');
@@ -1157,9 +1164,10 @@ export class Game {
             `Vehicles calling here: ${calling}`,
             others.length ? `Next to ${others.map((s) => s.name).join(' and ')}. As one station they share the waiting cargo and reach everything both reach.` : '',
           ].filter(Boolean),
-          actions: others.length
-            ? [{ label: 'Join into one station', primary: true, onClick: () => this.joinStations(stopId) }]
-            : [],
+          actions: [
+            ...(others.length ? [{ label: 'Join into one station', primary: true, onClick: () => this.joinStations(stopId) }] : []),
+            ...(hasKind(stop, 'rail') ? [{ label: '🚉 Add platform tiles', onClick: () => this.extendStation(stopId) }] : []),
+          ],
         },
         render,
       );
@@ -1174,6 +1182,32 @@ export class Game {
       .filter(([, n]) => n > 0)
       .map(([k, n]) => `${n} ${PART_NAMES[k]}${n > 1 ? 's' : ''}`)
       .join(' · ');
+  }
+
+  /** Shows where one more platform tile fits; each tap on such a tile builds it. */
+  private extendStation(stopId: number): void {
+    const { tiles, reason } = this.world.extensions(stopId);
+    if (tiles.length === 0) {
+      this.toolbar.showHint(`This station cannot get longer: ${reason || 'something is in the way'}`, 'error', true);
+      return;
+    }
+    this.toolbar.setMode('rail');
+    this.selectTool('station');
+    this.extending = stopId;
+    this.showExtensions();
+  }
+
+  private showExtensions(): void {
+    if (this.extending < 0) return;
+    const { tiles } = this.world.extensions(this.extending);
+    if (tiles.length === 0) {
+      this.extending = -1;
+      return;
+    }
+    this.overlay.showTiles(this.world, tiles, PREVIEW_OK, 0.55);
+    this.overlay.outline(this.world, tiles);
+    this.toolbar.showHint(`Tap a green tile to add one platform tile · ${formatMoney(this.world.planStation([tiles[0]!]).cost)}`, 'ok');
+    this.needsRender = true;
   }
 
   private joinStations(stopId: number): void {
@@ -1373,7 +1407,7 @@ export class Game {
     for (let n = 1; n <= MAX_WAGONS; n++) {
       const price = trainPrice(cargo, n, loco);
       actions.push({
-        label: `${n} wagon${n > 1 ? 's' : ''} · ${trainLength(n)} tiles · ${amount(cargo, trainCapacity(cargo, n))} · ${formatMoney(price)}`,
+        label: `${n} wagon${n > 1 ? 's' : ''} · ${trainLength(n)} tile${trainLength(n) > 1 ? 's' : ''} · ${amount(cargo, trainCapacity(cargo, n))} · ${formatMoney(price)}`,
         primary: n === 3,
         disabled: this.world.buyProblem(depotId, 'train', price) !== null,
         onClick: () => this.buyTrain(depotId, cargo, n, loco),
@@ -1429,8 +1463,8 @@ export class Game {
           title: v.name,
           lines: [
             ...(v.model === 'train' ? [this.world.trainDescription(v)] : []),
-            ...(v.model === 'train' && v.pendingWagons !== v.wagons
-              ? [`🔧 Gets ${v.pendingWagons} wagons at its next depot visit`]
+            ...(v.model === 'train' && (v.pendingWagons !== v.wagons || v.pendingCargo)
+              ? [`🔧 Gets ${v.pendingWagons} × ${WAGONS[wagonTypeFor(v.pendingCargo ?? v.cargo)].name.toLowerCase()} for ${cargoName(v.pendingCargo ?? v.cargo).toLowerCase()} at its next depot visit`]
               : []),
             `${cargoName(v.cargo)} · ${amount(v.cargo, v.load)} of ${amount(v.cargo, v.capacity)} · ${vehicleStatus(this.world, v)}`,
             ...(v.model !== 'train' && this.world.roadSpeed < 1 ? [`${WEATHER_ICONS[weatherAt(this.world.map, this.world.day).kind]} The weather slows it by ${Math.round((1 - this.world.roadSpeed) * 100)} %`] : []),
@@ -1552,53 +1586,69 @@ export class Game {
     });
   }
 
-  /** Wagon count for a train that already runs: changed at its depot. */
-  private chooseNewWagons(vehicleId: number): void {
+  /** Other cargo or another number of wagons for a train that already runs: changed at its depot. */
+  private chooseNewWagons(vehicleId: number, cargo?: CargoId): void {
     const v = this.world.vehicles.find((x) => x.id === vehicleId);
     if (!v || v.model !== 'train') return;
-    const wagon = WAGONS[wagonTypeFor(v.cargo)];
+    const carry = cargo ?? v.pendingCargo ?? v.cargo;
+    const wagon = WAGONS[wagonTypeFor(carry)];
+    const asked = carry === (v.pendingCargo ?? v.cargo) ? v.pendingWagons : -1;
     const shortest = Math.min(
       ...v.orders.map((o) => {
         const st = this.world.stops.get(o.stopId);
         return st ? this.world.longestPlatform(st) : Infinity;
       }),
     );
-    const actions = [];
+    const actions: NonNullable<Parameters<Panel['show']>[0]['actions']> = [
+      { label: `🔧 Carry something other than ${cargoName(carry).toLowerCase()}`, primary: true, onClick: () => this.chooseNewCargo(v.id) },
+    ];
     for (let n = 1; n <= MAX_WAGONS; n++) {
-      const diff = n - v.wagons;
-      const money =
-        diff > 0
-          ? `pay ${formatMoney(diff * wagon.price)}`
-          : diff < 0
-            ? `get ${formatMoney(Math.round(-diff * wagon.price * 0.75))}`
-            : 'now';
-      const fits = trainLength(n) <= shortest;
+      const same = n === v.wagons && carry === v.cargo;
+      const cost = same ? 0 : wagonChangeCost(v, n, carry);
+      const money = same ? 'now' : cost > 0 ? `pay ${formatMoney(cost)}` : cost < 0 ? `get ${formatMoney(-cost)}` : 'free';
       actions.push({
-        label: `${n === v.pendingWagons ? '✓ ' : ''}${n} wagon${n > 1 ? 's' : ''} · ${trainLength(n)} tiles · ${money}`,
-        primary: n === v.pendingWagons,
-        disabled: !fits || (diff > 0 && !this.world.finance.canAfford(diff * wagon.price)),
+        label: `${n === asked ? '✓ ' : ''}${n} wagon${n > 1 ? 's' : ''} · ${amount(carry, trainCapacity(carry, n))} · ${trainLength(n)} tile${trainLength(n) > 1 ? 's' : ''} · ${money}`,
+        primary: n === asked,
+        disabled: trainLength(n) > shortest || (cost > 0 && !this.world.finance.canAfford(cost)),
         onClick: () => {
-          const res = this.world.changeWagons(v.id, n);
-          const text = !res.ok
-            ? (res.reason ?? 'Not possible')
-            : diff === 0
-              ? `${v.name} keeps ${n} wagons`
-              : v.wagons === n
-                ? `${v.name} now has ${n} wagons`
-                : `${v.name} drives to its depot to get ${n} wagons`;
+          const res = this.world.changeWagons(v.id, n, carry);
+          const what = `${n} ${wagon.name.toLowerCase()}${n > 1 ? 's' : ''} for ${cargoName(carry).toLowerCase()}`;
+          const text = !res.ok ? (res.reason ?? 'Not possible') : same ? `${v.name} stays as it is` : v.wagons === n && v.cargo === carry ? `${v.name} now has ${what}` : `${v.name} drives to its depot to get ${what}`;
           this.toolbar.showHint(text, res.ok ? 'ok' : 'error', true);
           this.showVehicle(v.id);
         },
       });
     }
-    actions.push({ label: 'Back', primary: false, disabled: false, onClick: () => this.showVehicle(v.id) });
+    actions.push({ label: 'Back', onClick: () => this.showVehicle(v.id) });
     this.showPanel({
       title: `Wagons for ${v.name}`,
       lines: [
-        `Now ${v.wagons} × ${wagon.name.toLowerCase()}. The train drives to its depot to change them, then carries on with its route.`,
-        `New wagons cost ${formatMoney(wagon.price)} each; removed wagons are sold for 75 %. Greyed out: too long for the platforms on the route.`,
+        `Now ${v.wagons} × ${WAGONS[wagonTypeFor(v.cargo)].name.toLowerCase()} for ${cargoName(v.cargo).toLowerCase()}. The train drives to its depot to change, then carries on with its route.`,
+        ...(carry !== v.cargo ? [`New: ${wagon.name.toLowerCase()}s for ${cargoName(carry).toLowerCase()}. What is on board when it changes is lost.`] : []),
+        ...(v.orders.length > 1 && !routeCarries(this.world, v.orders, carry) ? [`⚠ Nothing on its route both supplies and buys ${cargoName(carry).toLowerCase()}. Change the route as well.`] : []),
+        `New wagons cost ${formatMoney(wagon.price)} each; old ones are sold for 75 %. Greyed out: too long for the platforms on the route.`,
       ],
       actions,
+    });
+  }
+
+  /** The cargo a running train should change to; what fits its route comes first. */
+  private chooseNewCargo(vehicleId: number): void {
+    const v = this.world.vehicles.find((x) => x.id === vehicleId);
+    if (!v || v.model !== 'train') return;
+    const fits = (c: CargoId): boolean => v.orders.length > 1 && routeCarries(this.world, v.orders, c);
+    const list = [...ALL_CARGO].sort((a, b) => Number(fits(b)) - Number(fits(a)));
+    this.showPanel({
+      title: `What should ${v.name} carry?`,
+      lines: v.orders.length > 1 ? ['✅ can be loaded and sold on its route'] : ['All wagons carry the same cargo.'],
+      actions: [
+        ...list.map((c) => ({
+          label: `${fits(c) ? '✅ ' : ''}${cargoName(c)} · ${WAGONS[wagonTypeFor(c)].name.toLowerCase()}${c === v.cargo ? ' (now)' : ''}`,
+          primary: fits(c) && c !== v.cargo,
+          onClick: () => this.chooseNewWagons(v.id, c),
+        })),
+        { label: 'Back', onClick: () => this.chooseNewWagons(v.id) },
+      ],
     });
   }
 

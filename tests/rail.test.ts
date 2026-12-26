@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { generateMap } from '../src/mapgen/generator.ts';
 import { RoadOwner, TICKS_PER_DAY } from '../src/sim/constants.ts';
-import { MAX_WAGONS, inDepot, trainLength } from '../src/sim/trains.ts';
+import { loadGame, saveGame } from '../src/sim/save.ts';
+import { MAX_WAGONS, WAGONS, inDepot, routeCarries, trainCapacity, trainLength, wagonChangeCost, wagonTypeFor } from '../src/sim/trains.ts';
 import { World } from '../src/sim/world.ts';
 import { buildCoalRailway } from './bot.ts';
 import { addIndustry, col, flatMap, row } from './helpers.ts';
@@ -68,7 +69,28 @@ describe('stations', () => {
     expect(w.placeStation(row(w.map, 6, 2, 2)).ok).toBe(false);
     expect(w.placeStation(row(w.map, 6, 2, 8)).ok).toBe(false);
     expect(w.placeStation(row(w.map, 6, 2, 4)).ok).toBe(true);
-    expect(w.placeStation(row(w.map, 6, 3, 5)).ok).toBe(false); // already a platform
+    expect(w.placeStation(row(w.map, 6, 3, 4)).ok).toBe(false); // already a platform
+  });
+
+  it('get one tile longer by dragging on from the platform, or by the marked tiles', () => {
+    const w = new World(flatMap(W, 16));
+    w.buildRail(row(w.map, 6, 1, 20));
+    expect(w.placeStation(row(w.map, 6, 5, 7)).ok).toBe(true);
+    const [stop] = [...w.stops.values()];
+    // The drag starts on the platform itself: only the new tile is built and paid for.
+    expect(w.placeStation(row(w.map, 6, 7, 8))).toMatchObject({ ok: true, cost: 1500 });
+    expect(w.longestPlatform(stop!)).toBe(4);
+    // The same the other way, over the whole platform.
+    expect(w.placeStation(row(w.map, 6, 4, 8))).toMatchObject({ ok: true, cost: 1500 });
+    expect(w.longestPlatform(stop!)).toBe(5);
+    expect(w.stops.size).toBe(1);
+    // The station itself knows where the next tile fits.
+    const at = (x: number) => 6 * W + x;
+    expect(w.extensions(stop!.id).tiles.sort((a, b) => a - b)).toEqual([at(3), at(9)]);
+    expect(w.placeStation([at(9)]).ok).toBe(true);
+    expect(w.longestPlatform(stop!)).toBe(6);
+    // Full length: no more, and it says why.
+    expect(w.extensions(stop!.id)).toMatchObject({ tiles: [], reason: 'Platforms can be at most 6 tiles long' });
   });
 
   it('can sit on the last tiles of a line', () => {
@@ -375,6 +397,56 @@ describe('changing wagons', () => {
     expect(t.wagons).toBe(1);
     expect(t.capacity).toBe(30);
     expect(w.finance.money - money).toBe(3 * 5000 * 0.75);
+  });
+
+  it('swaps the wagon type at the depot: new ones in full, old ones at 75 %, and drives on', () => {
+    const w = coalLine();
+    const [mine, plant] = stationIds(w);
+    const t = w.buyTrain(0, 'coal', 2)!;
+    w.setRoute(t.id, [mine, plant]);
+    runDays(w, 10);
+    expect(w.changeWagons(t.id, 3, 'oil').ok).toBe(true);
+    expect(t.cargo).toBe('coal'); // not yet
+    expect(t.pendingCargo).toBe('oil');
+    // The wish survives saving.
+    expect(loadGame(saveGame(w)).vehicles[0]!.pendingCargo).toBe('oil');
+    const [coal, oil] = [WAGONS[wagonTypeFor('coal')], WAGONS[wagonTypeFor('oil')]];
+    expect(wagonChangeCost(t, 3, 'oil')).toBe(3 * oil.price - Math.round(2 * coal.price * 0.75));
+    const price = t.price;
+    for (let d = 0; t.cargo === 'coal' && d < 120; d++) runDays(w, 1);
+    expect([t.cargo, t.wagons, t.pendingWagons, t.pendingCargo]).toEqual(['oil', 3, 3, undefined]);
+    expect(t.capacity).toBe(trainCapacity('oil', 3));
+    expect(t.load).toBe(0);
+    expect(t.price).toBe(price + 3 * oil.price - 2 * coal.price);
+    expect(t.orders.length).toBe(2);
+    // Its line has nothing for tank wagons, and says so; coal fits.
+    expect(routeCarries(w, t.orders, 'oil')).toBe(false);
+    expect(routeCarries(w, t.orders, 'coal')).toBe(true);
+    // Back to coal: it earns again.
+    expect(w.changeWagons(t.id, 3, 'coal').ok).toBe(true);
+    for (let d = 0; t.cargo === 'oil' && d < 120; d++) runDays(w, 1);
+    expect(t.cargo).toBe('coal');
+    const delivered = t.arrivals;
+    runDays(w, 80);
+    expect(t.arrivals).toBeGreaterThan(delivered);
+  });
+
+  it('a new cargo for the same wagons costs nothing, and a wish can be taken back', () => {
+    const w = coalLine();
+    const [mine, plant] = stationIds(w);
+    const t = w.buyTrain(0, 'coal', 2)!;
+    const same = WAGONS[wagonTypeFor('coal')].cargo.find((c) => c !== 'coal')!;
+    expect(wagonChangeCost(t, 2, same)).toBe(0);
+    const money = w.finance.money;
+    expect(w.changeWagons(t.id, 2, same).ok).toBe(true); // in the depot: at once
+    expect(t.cargo).toBe(same);
+    expect(w.finance.money).toBe(money);
+    w.changeWagons(t.id, 2, 'coal');
+    w.setRoute(t.id, [mine, plant]);
+    runDays(w, 5);
+    w.changeWagons(t.id, 2, 'oil');
+    expect(w.changeWagons(t.id, 2, 'coal').ok).toBe(true);
+    expect(t.pendingCargo).toBeUndefined();
   });
 
   it('refuses a length the platforms cannot take, and can be cancelled', () => {
