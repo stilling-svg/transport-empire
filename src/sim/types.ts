@@ -37,6 +37,23 @@ export interface Order {
 
 export type VehicleState = 'idle' | 'driving' | 'loading' | 'lost' | 'servicing';
 
+/** Counts for finding out why a vehicle earns too little. */
+export interface VehicleLog {
+  days: number;
+  /** Days spent waiting for a full load, waiting for a way, and broken down. */
+  full: number;
+  blocked: number;
+  broken: number;
+  /** Departures, how many of them empty, and the sum of how full the others were. */
+  legs: number;
+  empty: number;
+  filled: number;
+  /** Deliveries, and the sums of the share of the full price and of the distance. */
+  deliveries: number;
+  pace: number;
+  distance: number;
+}
+
 export interface Vehicle {
   id: number;
   name: string;
@@ -85,6 +102,11 @@ export interface Vehicle {
   loco: LocoId;
   /** Trains: wagon count to switch to at the next depot visit (= wagons when nothing is pending). */
   pendingWagons: number;
+  /** Model or locomotive it is replaced with at the next depot visit (missing when nothing is ordered). */
+  replaceWith?: Exclude<ModelId, 'train'> | LocoId;
+  /** How its days went this year and last year (see advice.ts). */
+  log?: VehicleLog;
+  lastLog?: VehicleLog;
   /** Trains: cargo to switch to at the next depot visit (missing when nothing is pending). */
   pendingCargo?: CargoId;
   /** Trains: the path ends on a passing track, where the train waits for the rest of the line. */

@@ -8,7 +8,7 @@
 import economy from '../data/economy.json' with { type: 'json' };
 import industries from '../data/industries.json' with { type: 'json' };
 import { Occupant, type GameMap, type IndustryType } from '../mapgen/types.ts';
-import { TOWN_ACCEPTS, deliveryPayment, type CargoId } from './cargo.ts';
+import { TOWN_ACCEPTS, deliveryPayment, timeFactor, type CargoId } from './cargo.ts';
 import { TICKS_PER_DAY } from './constants.ts';
 import { callTile, handles } from './stations.ts';
 import { POWER } from './power.ts';
@@ -16,6 +16,7 @@ import { farmFactor } from './weather.ts';
 import { subsidyMultiplier } from './subsidies.ts';
 import { recordTownCargo } from './towns.ts';
 import type { IndustryStats, Stop, Vehicle } from './types.ts';
+import { logDelivery } from './advice.ts';
 import type { World } from './world.ts';
 
 interface IndustryInfo {
@@ -260,6 +261,7 @@ export function unloadAndLoad(world: World, v: Vehicle, stop: Stop): number {
     paid = Math.round(deliveryPayment(v.cargo, v.load, distance, days) * world.modifiers.payment * world.rules.payment * bonus);
     world.finance.earn(paid);
     v.profitThisYear += paid;
+    logDelivery(v, timeFactor(v.cargo, days), distance);
     world.deliveries.push({ tile: v.tile, amount: paid, tick: world.tick });
     if (world.deliveries.length > 50) world.deliveries.shift();
     // Processing industries in the catchment receive the delivered input.

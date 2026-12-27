@@ -481,6 +481,75 @@ select {
   border-top: 1px dashed var(--paper-lo);
 }
 
+.panel-chart {
+  margin: 6px 12px 8px;
+}
+
+.panel-chart svg {
+  display: block;
+  width: 100%;
+  max-width: 460px;
+}
+
+.panel-chart text {
+  font: 9px system-ui, sans-serif;
+  fill: var(--paper-soft);
+}
+
+.panel-chart .grid {
+  stroke: var(--paper-lo);
+  stroke-dasharray: 2 2;
+}
+
+.panel-chart .zero {
+  stroke: var(--paper-ink);
+}
+
+.panel-chart rect,
+.panel-chart line {
+  shape-rendering: crispEdges;
+}
+
+.panel-chart .in {
+  fill: #3f7a4f;
+  background: #3f7a4f;
+}
+
+.panel-chart .out {
+  fill: #c8604a;
+  background: #c8604a;
+}
+
+/* The running year is not over yet. */
+.panel-chart .now {
+  opacity: 0.6;
+}
+
+.panel-chart .profit {
+  fill: none;
+  stroke: var(--paper-ink);
+  stroke-width: 1.5;
+}
+
+.panel-chart .dot {
+  fill: var(--paper-ink);
+  background: var(--paper-ink);
+}
+
+.chart-key {
+  display: flex;
+  gap: 14px;
+  margin-top: 2px;
+  font-size: 12px;
+}
+
+.chart-key i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+}
+
 .panel-table {
   width: calc(100% - 24px);
   margin: 4px 12px 0;

@@ -203,6 +203,20 @@ Færdig når:
 - [ ] 60 fps på iPhone 12 i et sent spil
 - [ ] Mindst 5 testspillere har spillet et helt spil igennem
 
+## Udvidelser valgt af ejeren (28. december 2026) 🟨
+**Mål:** Alle 13 forslag bygges i syv etaper. Hver etape udgives for sig, og ejeren godkender
+en plan før hver af dem.
+
+1. ✅ Lettere at styre: kopiér køretøjer, fælles ruter, udskiftning, grafer og rutehjælp
+2. ⬜ Lettere at lære: tutorial for tog og overhaling på veje
+3. ⬜ Mål undervejs: kontrakter og selskabets niveau
+4. ⬜ Flere måder at spille på: scenarier og daglig udfordring (uden fælles rangliste)
+5. ⬜ Dybere jernbane: passagerer med rejsemål og el-drift, med ny balancering
+6. ⬜ Skibe og havne
+7. ⬜ AI-rivaler
+
+Milepæl 8 venter, til ejeren beder om den.
+
 ## Milepæl 8 – iOS-app og beta ⬜
 **Mål:** Spillet ligger i TestFlight og er klar til App Store.
 
@@ -220,5 +234,4 @@ Kræver ejeren: Apple Developer-konto og arbejde i App Store Connect.
 ---
 
 ## Efter v1.0 (ikke startet – byg ikke før ejeren beder om det)
-AI-rivaler · skibe og havne · fly og lufthavne · flere klimaer · avancerede togsignaler ·
-daglig udfordring · flere sprog · Android
+Fly og lufthavne · flere klimaer · avancerede togsignaler · flere sprog · Android

@@ -43,6 +43,8 @@ import { planSiding, type SidingPlan } from './passing.ts';
 import { roadSpeedFactor } from './weather.ts';
 import { allSides, twinOf } from './diagonal.ts';
 import { deckAt, deckOf, ontoDeck, planFlyover, type FlyoverPlan } from './flyover.ts';
+import { dailyLogs, rollLogs } from './advice.ts';
+import { COPY_GAP_TICKS, applyReplacement, copyPrice, onSameRoute, replacementCost, replacements, roomForCopies, type Replacement } from './fleet.ts';
 import { SIGNAL_PRICE, nextSetting, signalProblem } from './signals.ts';
 import { recordStroke } from './strokes.ts';
 import { cutSide, onItsWay, separateTracks } from './parallel.ts';
@@ -233,6 +235,7 @@ export class World {
     produceDaily(this);
     powerDaily(this);
     dailyVehicleEvents(this);
+    dailyLogs(this);
     const month = monthIndex(this.day);
     if (month !== this.currentMonth) {
       this.monthly(month % 12 === 0);
@@ -251,7 +254,7 @@ export class World {
     f.spend('maintenance', Math.round((this.infrastructureValue() * economy.maintenanceRate) / 12));
     f.chargeInterest();
     powerMonthly(this);
-    f.rollMonth(newYear);
+    f.rollMonth(newYear, dateOf(this.day - 1).year);
     for (const s of this.industryStats) {
       s.producedLastMonth = s.producedThisMonth;
       s.transportedLastMonth = s.transportedThisMonth;
@@ -265,6 +268,7 @@ export class World {
         v.profitLastYear = v.profitThisYear;
         v.profitThisYear = 0;
       }
+      rollLogs(this);
     }
     monthlyEvents(this);
     if (newYear) this.announceNewVehicles();
@@ -1070,6 +1074,12 @@ export class World {
     return null;
   }
 
+  /** "Train 4": the next number no vehicle has had since the highest one still in use. */
+  freeName(kind: string): string {
+    const used = this.vehicles.filter((v) => v.name.startsWith(`${kind} `)).map((v) => Number(v.name.slice(kind.length + 1)) || 0);
+    return `${kind} ${Math.max(0, ...used) + 1}`;
+  }
+
   /** Buys a vehicle in a depot. Trucks need the cargo they will carry. */
   buyVehicle(depotId: number, model: RoadModelId = 'bus', cargo?: CargoId): Vehicle | null {
     const depot = this.depots.get(depotId);
@@ -1077,10 +1087,9 @@ export class World {
     if (!depot || !this.isAvailable(model) || this.buyProblem(depotId, model)) return null;
     const carried = cargo && info.cargo.includes(cargo) ? cargo : info.cargo[0]!;
     const id = this.nextVehicleId++;
-    const sameKind = this.vehicles.filter((v) => v.model === model).length;
     const v: Vehicle = {
       id,
-      name: `${info.name} ${sameKind + 1}`,
+      name: this.freeName(info.name),
       model,
       loco: 'kestrel',
       cargo: carried,
@@ -1128,10 +1137,9 @@ export class World {
     const price = trainPrice(cargo, n, loco);
     if (!depot || !this.isAvailable(loco) || this.buyProblem(depotId, 'train', price)) return null;
     const id = this.nextVehicleId++;
-    const sameKind = this.vehicles.filter((v) => v.model === 'train').length;
     const v: Vehicle = {
       id,
-      name: `Train ${sameKind + 1}`,
+      name: this.freeName('Train'),
       model: 'train',
       loco,
       cargo,
@@ -1232,6 +1240,67 @@ export class World {
       : { ok: false, cost: 0, reason: 'This vehicle has no depot' };
   }
 
+  /** How many copies of a vehicle can be bought now, by room in the depots and by money. */
+  maxCopies(v: Vehicle): { room: number; affordable: number } {
+    return { room: roomForCopies(this, v).length, affordable: Math.max(0, Math.floor(this.finance.money / copyPrice(v))) };
+  }
+
+  /** Buys more of the same: same kind, cargo, wagons and route. They leave the depot one after the other. */
+  copyVehicle(vehicleId: number, count: number): ActionResult & { ids: number[] } {
+    const no = (reason: string): ActionResult & { ids: number[] } => ({ ok: false, cost: 0, reason, ids: [] });
+    const v = this.vehicles.find((x) => x.id === vehicleId);
+    if (!v) return no('No such vehicle');
+    if (!this.depots.has(v.depotId)) return no('This vehicle has no depot');
+    const room = roomForCopies(this, v);
+    if (count < 1 || room.length < count) return no(room.length === 0 ? 'The depot is full – build another one' : `There is only room for ${room.length} more in the depots`);
+    const cost = copyPrice(v) * count;
+    if (!this.finance.canAfford(cost)) return { ...no(NOT_ENOUGH_MONEY), cost };
+    const ids: number[] = [];
+    for (let k = 0; k < count; k++) {
+      const copy = v.model === 'train' ? this.buyTrain(room[k]!, v.pendingCargo ?? v.cargo, v.pendingWagons, v.loco) : this.buyVehicle(room[k]!, v.model, v.cargo);
+      if (!copy) break;
+      ids.push(copy.id);
+      if (v.orders.length < 2) continue;
+      copy.orders = v.orders.map((o) => ({ ...o }));
+      copy.state = 'servicing';
+      copy.waitTicks = 1 + k * COPY_GAP_TICKS;
+    }
+    return { ok: true, cost, ids };
+  }
+
+  /** Orders a new vehicle in place of this one: it drives to its depot, is swapped and goes on with its route. */
+  replaceVehicle(vehicleId: number, to: Replacement): ActionResult {
+    const v = this.vehicles.find((x) => x.id === vehicleId);
+    if (!v) return { ok: false, cost: 0, reason: 'No such vehicle' };
+    if (!replacements(this, v).includes(to)) return { ok: false, cost: 0, reason: 'It cannot be replaced with that' };
+    if (!this.depots.has(v.depotId)) return { ok: false, cost: 0, reason: 'This vehicle has no depot' };
+    const cost = replacementCost(v, to);
+    if (!this.finance.canAfford(cost)) return { ok: false, cost, reason: NOT_ENOUGH_MONEY };
+    v.replaceWith = to;
+    if (v.state === 'servicing') return { ok: true, cost };
+    if (v.state === 'idle' && this.depotAt[v.tile] === v.depotId) applyReplacement(this, v);
+    else sendForService(this, v);
+    return { ok: true, cost };
+  }
+
+  /** The vehicle stays as it is after all. */
+  keepVehicle(vehicleId: number): void {
+    const v = this.vehicles.find((x) => x.id === vehicleId);
+    if (v) delete v.replaceWith;
+  }
+
+  /** Gives all vehicles that share this one's route new orders. Those that do not fit keep theirs; `reason` says why. */
+  setSharedRoute(vehicleId: number, route: readonly Order[]): ActionResult {
+    const v = this.vehicles.find((x) => x.id === vehicleId);
+    if (!v) return { ok: false, cost: 0, reason: 'No such vehicle' };
+    const problems = onSameRoute(this, v).map((o) => {
+      const heading = o.orders[o.orderIndex]?.stopId;
+      const res = this.setRoute(o.id, route, Math.max(0, route.findIndex((x) => x.stopId === heading)));
+      return res.ok ? null : `${o.name}: ${res.reason}`;
+    }).filter((p) => p !== null);
+    return problems.length > 0 ? { ok: false, cost: 0, reason: problems[0]! } : { ok: true, cost: 0 };
+  }
+
   /** Sells a vehicle for part of its price. */
   sellVehicle(vehicleId: number): ActionResult {
     const k = this.vehicles.findIndex((v) => v.id === vehicleId);
@@ -1246,9 +1315,9 @@ export class World {
 
   /**
    * Gives a vehicle its orders and sends it on its way. Accepts stop ids
-   * (no full load) or orders. Stops must be of the kind the vehicle uses.
+   * (no full load) or orders, and which of them comes first. Stops must be of the kind the vehicle uses.
    */
-  setRoute(vehicleId: number, route: readonly (number | Order)[]): ActionResult {
+  setRoute(vehicleId: number, route: readonly (number | Order)[], start = 0): ActionResult {
     const v = this.vehicles.find((x) => x.id === vehicleId);
     if (!v) return { ok: false, cost: 0, reason: 'No such vehicle' };
     const kind = stopKindFor(v.model);
@@ -1266,7 +1335,7 @@ export class World {
       }
     }
     v.orders = orders;
-    v.orderIndex = 0;
+    v.orderIndex = start < orders.length ? start : 0;
     v.loadingAt = -1;
     if (v.state === 'servicing') return { ok: true, cost: 0 }; // continues after the service
     if (v.model === 'train') {

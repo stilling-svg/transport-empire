@@ -23,6 +23,8 @@ import { atSignal, signalStops, trackPath, wrongWays } from './signals.ts';
 import { tilesOf } from './stations.ts';
 import { linkedTile } from './tunnels.ts';
 import type { LocoId, Order, Vehicle } from './types.ts';
+import { logDeparture } from './advice.ts';
+import { applyReplacement } from './fleet.ts';
 import type { World } from './world.ts';
 
 const T = vehicleData.trains;
@@ -373,6 +375,7 @@ function enterDepot(world: World, v: Vehicle): void {
 
 function depart(world: World, v: Vehicle): void {
   v.loadingAt = -1;
+  if (v.orders.length > 1) logDeparture(v);
   v.orderIndex = (v.orderIndex + 1) % Math.max(1, v.orders.length);
   if (needsService(world, v) && world.depots.get(v.depotId)?.kind === 'rail') v.goingToDepot = true;
   planTrain(world, v);
@@ -447,6 +450,7 @@ export function updateTrain(world: World, v: Vehicle): void {
       v.lastServiceDay = world.day;
       v.goingToDepot = false;
       v.serviceRequested = false;
+      applyReplacement(world, v);
       applyWagonChange(world, v);
       if (!planTrain(world, v)) v.state = v.orders.length >= 2 ? 'lost' : 'idle';
       return;
@@ -454,7 +458,7 @@ export function updateTrain(world: World, v: Vehicle): void {
       if (--v.waitTicks > 0) return;
       const order = v.orders[v.orderIndex];
       const stop = targetStop(world, v);
-      if (order && stop && order.fullLoad && v.load < v.capacity) {
+      if (order && stop && order.fullLoad && !v.serviceRequested && v.load < v.capacity) {
         loadMore(world, v, stop);
         if (v.load < v.capacity) {
           v.waitTicks = TICKS_PER_DAY;

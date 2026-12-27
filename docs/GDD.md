@@ -405,6 +405,17 @@ nye vare til de samme vogne, er skiftet gratis. Toget skal stadig passe til
 perronerne på ruten. Lasten ombord forsvinder, når varen skiftes, og spilleren
 advares før valget, hvis ruten ikke både leverer og køber den nye vare.
 
+**Kopiér:** knappen *Copy* i køretøjets panel køber flere af samme slags med samme vare,
+vogne og rute, til fuld pris. De forlader depotet med 3 dages mellemrum. Er depotet fuldt
+(8 køretøjer), bruges andre depoter, som køretøjet kan nå.
+
+**Udskift:** knappen *Replace* bestiller en nyere model eller en ny af samme slags, til ét
+køretøj eller alle af samme slags med samme vare. Køretøjet kører selv til depotet, bliver
+skiftet og fortsætter ruten; et togs vogne bliver. Prisen er det nye minus 25 % af det
+gamles pris (valgt af ejeren; sælger man selv, får man 75 %) og betales ved skiftet. Er
+der ikke penge nok, kommer der en nyhed, og alt bliver som før. Venter køretøjet på fuld
+last, kører det til depotet alligevel, også ved almindelig service sendt af spilleren.
+
 Køretøjer har en levetid på 25 år. Derefter går de oftere i stykker (afsnit 12).
 
 ### 5.3 Ruter og ordrer
@@ -412,6 +423,14 @@ Køretøjer har en levetid på 25 år. Derefter går de oftere i stykker (afsnit
 - Tryk på et køretøj for at se status, pålidelighed, fortjeneste og ruten tegnet på
   kortet. Ruten kan redigeres: stop kan tilføjes, fjernes og sættes til fuld last.
 - Hver ordre kan sættes til **"Vent på fuld last"**.
+- **Fælles rute:** køretøjer med samme vare og præcis samme ordrer hører sammen. Panelet
+  viser hvor mange, og *On this route* viser dem alle med samlet fortjeneste. Rettes ruten
+  for et af dem, spørger spillet hver gang, om det gælder alle eller kun det ene.
+- **Rutehjælp:** panelet siger med det samme, hvis ingen stop på ruten har eller køber varen.
+  Taber køretøjet penge efter mindst 90 dage, får man op til tre grunde: venter på fuld last
+  eller frit spor, kører halvtomt, kommer for sent, for korte ture, mange nedbrud eller
+  tomme ture. Grænserne ligger i `src/data/advice.json`. Tabsgivende køretøjer har en rød
+  prik i køretøjslisten.
 - Køretøjer finder vej med A* på vej- og sporgrafen.
 - **Tog i MVP:** et tog reserverer hele vejen til næste ledige perron, før det
   kører. Er sporet optaget, kører toget frem til det fjerneste ledige vigespor og
@@ -555,7 +574,8 @@ Passagertaksten var 4, men så vandt fire passagertog alene Normal omkring 1937.
 - **Nyheder:** et tryk på en overskrift med 🔍 Show hopper til stedet og åbner panelet for
   det, der ligger der (kraftværk, by osv.). I nyhedsarkivet (📰) kan de seneste 12
   nyheder trykkes på samme måde. Nyheder uden et sted, fx om brændstofpriser, åbner arkivet.
-- **Paneler:** køretøjsliste, stationsoversigt, økonomi (månedsregnskab),
+- **Paneler:** køretøjsliste, stationsoversigt, økonomi (månedsregnskab og graf over årenes
+  indtægter, udgifter og fortjeneste; de seneste 10 år eller alle),
   tilskud og byer.
 - **Udseende:** et jernbaneselskab fra 1930'erne. Top-bar og værktøjslinje er
   flaskegrøn lak med messing, paneler er cremefarvet køreplanspapir med et rødt

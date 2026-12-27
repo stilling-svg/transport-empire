@@ -14,6 +14,8 @@ import { SERVICE_TICKS, needsService, servicedReliability } from './events.ts';
 import { findRoadPath } from './pathfinding.ts';
 import { tilesOf } from './stations.ts';
 import type { ModelId, Stop, Vehicle } from './types.ts';
+import { logDeparture } from './advice.ts';
+import { applyReplacement } from './fleet.ts';
 import type { World } from './world.ts';
 
 export interface ModelInfo {
@@ -143,6 +145,7 @@ function arrive(world: World, v: Vehicle): void {
 
 function depart(world: World, v: Vehicle): void {
   v.loadingAt = -1;
+  if (v.orders.length > 1) logDeparture(v);
   v.orderIndex = (v.orderIndex + 1) % Math.max(1, v.orders.length);
   if (needsService(world, v)) v.goingToDepot = true;
   planToTarget(world, v);
@@ -222,7 +225,7 @@ export function updateVehicle(world: World, v: Vehicle, occ: Occupancy): void {
       if (--v.waitTicks > 0) return;
       const order = v.orders[v.orderIndex];
       const stop = targetStop(world, v);
-      if (order && stop && order.fullLoad && v.load < v.capacity) {
+      if (order && stop && order.fullLoad && !v.serviceRequested && v.load < v.capacity) {
         loadMore(world, v, stop);
         if (v.load < v.capacity) {
           v.waitTicks = TICKS_PER_DAY; // check again tomorrow
@@ -241,6 +244,7 @@ export function updateVehicle(world: World, v: Vehicle, occ: Occupancy): void {
       v.lastServiceDay = world.day;
       v.goingToDepot = false;
       v.serviceRequested = false;
+      applyReplacement(world, v);
       planToTarget(world, v);
       return;
     case 'driving': {

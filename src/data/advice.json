@@ -1,0 +1,11 @@
+{
+  "minDays": 90,
+  "waitShare": 0.3,
+  "blockedShare": 0.25,
+  "lowFill": 0.4,
+  "lowPace": 0.7,
+  "shortTrip": 12,
+  "brokenShare": 0.1,
+  "emptyShare": 0.4,
+  "most": 3
+}

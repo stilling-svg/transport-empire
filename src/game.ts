@@ -55,6 +55,9 @@ import { arrowStep, type ArrowStep } from './ui/arrowPlan.ts';
 import { ARROWS, Arrows, arrowScale } from './ui/arrows.ts';
 import { extendPath, straightened, tidyPaths } from './ui/dragPath.ts';
 import { Hud, formatDate, formatMoney } from './ui/hud.ts';
+import { yearChart } from './ui/chart.ts';
+import { copyPrice, kindOf, onSameRoute, replacementCost, replacementName, replacements, isLoco, type Replacement } from './sim/fleet.ts';
+import { losesMoney, routeAdvice } from './sim/advice.ts';
 import { Panel } from './ui/panel.ts';
 import { writeSettings } from './ui/settingsUrl.ts';
 import { Toolbar, type Tool } from './ui/toolbar.ts';
@@ -90,6 +93,7 @@ const VEHICLE_STATE: Record<string, string> = {
 };
 
 function vehicleStatus(world: World, v: Vehicle): string {
+  if (v.state === 'servicing' && v.orders.length > 1 && v.arrivals === 0) return 'about to leave the depot';
   if (v.brokenTicks > 0) return `broken down (${Math.ceil(v.brokenTicks / TICKS_PER_DAY)} days)`;
   if (v.goingToDepot && v.state === 'driving') return 'heading to the depot for service';
   if (v.state === 'driving') {
@@ -1621,6 +1625,7 @@ export class Game {
         const here = k === v.orderIndex ? '▶ ' : '';
         return `${here}${k + 1}. ${name}${o.fullLoad ? ' (full load)' : ''}`;
       });
+      const others = onSameRoute(this.world, v).length - 1;
       const nextService = Math.max(0, Math.round(v.lastServiceDay + SERVICE_INTERVAL_DAYS - this.world.day));
       this.showPanel(
         {
@@ -1635,9 +1640,15 @@ export class Game {
             `Reliability ${Math.round(v.reliability * 100)} % · ${v.breakdowns} breakdowns · service in ${nextService} days · ${Math.floor(vehicleAgeYears(this.world, v))} years old`,
             `Profit this year ${signed(v.profitThisYear)} · last year ${signed(v.profitLastYear)}`,
             route.length ? `Route: ${route.join('  ')}` : 'No route yet',
+            ...(others > 0 ? [`🔗 Shares this route with ${others} other${others > 1 ? 's' : ''}`] : []),
+            ...(v.replaceWith ? [`🔧 Becomes a new ${replacementName(v.replaceWith)} at its next depot visit`] : []),
+            ...routeAdvice(this.world, v).map((a) => `⚠ ${a}`),
           ],
           actions: [
             { label: 'Edit route', primary: true, onClick: () => this.startRouteEdit(v.id, true) },
+            { label: 'Copy', onClick: () => this.showCopies(v.id) },
+            ...(others > 0 ? [{ label: 'On this route', onClick: () => this.showVehicleList(v.id) }] : []),
+            { label: 'Replace', onClick: () => this.showReplacements(v.id) },
             ...(v.model === 'train'
               ? [{ label: 'Change wagons', onClick: () => this.chooseNewWagons(v.id) }]
               : []),
@@ -1671,6 +1682,86 @@ export class Game {
     };
     this.selectTool('view');
     render();
+  }
+
+  /** How many more of the same to buy. */
+  private showCopies(vehicleId: number): void {
+    const { world } = this;
+    const v = world.vehicles.find((x) => x.id === vehicleId);
+    if (!v) return;
+    const price = copyPrice(v);
+    const { room, affordable } = world.maxCopies(v);
+    const what = v.model === 'train' ? `${LOCOS[v.loco].name} with ${v.pendingWagons} wagon${v.pendingWagons > 1 ? 's' : ''}` : MODELS[v.model].name;
+    const counts = [...new Set([1, 2, 3, 4, 5, 8, 12, Math.min(room, affordable)])].filter((n) => n > 0 && n <= Math.max(1, room)).sort((a, b) => a - b);
+    this.showPanel({
+      title: `Copy ${v.name}`,
+      lines: [
+        `${what} for ${cargoName(v.pendingCargo ?? v.cargo).toLowerCase()} · ${formatMoney(price)} each`,
+        v.orders.length > 1 ? 'The copies get the same route and leave the depot one after the other.' : 'It has no route yet, so the copies wait in the depot.',
+        ...(v.model === 'train' ? ['More trains on one line need passing tracks, signals or more platforms.'] : []),
+        room === 0 ? '⚠ The depot is full. Build another one that this vehicle can reach.' : `Room for ${room} more in the depots it can reach`,
+      ],
+      actions: [
+        ...counts.map((n) => ({
+          label: `${n} cop${n > 1 ? 'ies' : 'y'} · ${formatMoney(price * n)}`,
+          primary: n === 1,
+          disabled: n > room || n > affordable,
+          onClick: () => {
+            const res = world.copyVehicle(v.id, n);
+            this.toolbar.showHint(res.ok ? `Bought ${n} cop${n > 1 ? 'ies' : 'y'} of ${v.name} for ${formatMoney(res.cost)}` : (res.reason ?? ''), res.ok ? 'ok' : 'error', true);
+            this.showVehicle(v.id);
+          },
+        })),
+        { label: 'Back', onClick: () => this.showVehicle(v.id) },
+      ],
+    });
+  }
+
+  /** A new vehicle in place of this one, or of all of its kind. */
+  private showReplacements(vehicleId: number): void {
+    const { world } = this;
+    const v = world.vehicles.find((x) => x.id === vehicleId);
+    if (!v) return;
+    const kind = kindOf(v);
+    const all = world.vehicles.filter((o) => kindOf(o) === kind && o.cargo === v.cargo && world.depots.has(o.depotId));
+    const about = (to: Replacement): string =>
+      isLoco(to)
+        ? `${LOCOS[to].name}: ${LOCOS[to].speedKmh} km/h · ${formatMoney(LOCOS[to].runningCost)}/year to run`
+        : `${MODELS[to].name}: ${MODELS[to].speedKmh} km/h · carries ${amount(v.cargo, MODELS[to].capacity)} · ${formatMoney(MODELS[to].runningCost)}/year to run`;
+    const order = (list: readonly Vehicle[], to: Replacement): void => {
+      const done = list.filter((o) => world.replaceVehicle(o.id, to).ok).length;
+      const name = replacementName(to);
+      this.toolbar.showHint(
+        done === 0 ? 'Not enough money' : `${done > 1 ? `${done} vehicles become` : `${v.name} becomes`} a new ${name} at the next depot visit`,
+        done === 0 ? 'error' : 'ok',
+        true,
+      );
+      this.showVehicle(v.id);
+    };
+    const choices = replacements(world, v);
+    this.showPanel({
+      title: `Replace ${v.name}`,
+      lines: [
+        ...choices.map(about),
+        `It is ${Math.floor(vehicleAgeYears(world, v))} years old. It drives to its depot, is swapped there and goes on with its route${v.model === 'train' ? '; the wagons stay' : ''}.`,
+        'You get 25 % of the old price back, and pay when it is swapped. Selling it yourself gives 75 %.',
+      ],
+      actions: [
+        ...choices.reverse().flatMap((to) => {
+          const cost = replacementCost(v, to);
+          const total = all.reduce((s, o) => s + replacementCost(o, to), 0);
+          const name = `${to === kind ? 'New ' : ''}${replacementName(to)}`;
+          return [
+            { label: `${name} · only this one · ${formatMoney(cost)}`, primary: to !== kind, disabled: !world.finance.canAfford(cost), onClick: () => order([v], to) },
+            ...(all.length > 1
+              ? [{ label: `${name} · all ${all.length} of this kind for ${cargoName(v.cargo).toLowerCase()} · ${formatMoney(total)}`, disabled: !world.finance.canAfford(cost), onClick: () => order(all, to) }]
+              : []),
+          ];
+        }),
+        ...(v.replaceWith ? [{ label: 'Keep it as it is', onClick: () => (world.keepVehicle(v.id), this.showVehicle(v.id)) }] : []),
+        { label: 'Back', onClick: () => this.showVehicle(v.id) },
+      ],
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -1907,17 +1998,7 @@ export class Game {
           label: edit.existing ? 'Save' : 'Start',
           primary: true,
           disabled: edit.orders.length < 2,
-          onClick: () => {
-            const res = this.world.setRoute(edit.vehicleId, edit.orders);
-            const id = edit.vehicleId;
-            this.cancelRouteEdit();
-            this.toolbar.showHint(
-              res.ok ? (edit.existing ? `New route saved for ${v.name}` : `${v.name} is on its way`) : (res.reason ?? 'Could not set route'),
-              res.ok ? 'ok' : 'error',
-              true,
-            );
-            if (res.ok) this.showVehicle(id);
-          },
+          onClick: () => (edit.existing && onSameRoute(this.world, v).length > 1 ? this.askWhoseRoute(v, edit.orders) : this.saveRoute(v, edit, false)),
         },
         { label: 'Cancel', onClick: () => this.cancelRouteEdit() },
       ],
@@ -1929,6 +2010,32 @@ export class Game {
     );
     this.toolbar.showHint(`Choosing ${kind}: tap them on the map`, 'info');
     this.needsRender = true;
+  }
+
+  /** Several vehicles share the route that was changed. */
+  private askWhoseRoute(v: Vehicle, orders: readonly Order[]): void {
+    const edit = this.routeEdit!;
+    const n = onSameRoute(this.world, v).length;
+    this.showPanel({
+      title: 'Whose route?',
+      onClose: () => this.cancelRouteEdit(),
+      lines: [`${n} vehicles share the old route of ${v.name}. New route: ${orders.map((o) => this.world.stops.get(o.stopId)?.name ?? '?').join(' – ')}`],
+      actions: [
+        { label: `All ${n}`, primary: true, onClick: () => this.saveRoute(v, edit, true) },
+        { label: `Only ${v.name}`, onClick: () => this.saveRoute(v, edit, false) },
+        { label: 'Back', onClick: () => this.showRouteEditor() },
+      ],
+    });
+  }
+
+  private saveRoute(v: Vehicle, edit: RouteEdit, all: boolean): void {
+    const orders = edit.orders.filter((o) => this.world.stops.has(o.stopId));
+    const n = onSameRoute(this.world, v).length;
+    const res = all ? this.world.setSharedRoute(v.id, orders) : this.world.setRoute(v.id, orders);
+    this.cancelRouteEdit();
+    const saved = all ? `New route saved for ${n} vehicles` : edit.existing ? `New route saved for ${v.name}` : `${v.name} is on its way`;
+    this.toolbar.showHint(res.ok ? saved : (res.reason ?? 'Could not set route'), res.ok ? 'ok' : 'error', true);
+    if (res.ok || all) this.showVehicle(v.id);
   }
 
   private cancelRouteEdit(): void {
@@ -2139,16 +2246,18 @@ export class Game {
     this.onMainMenuRequested?.();
   }
 
-  private showVehicleList(): void {
+  /** All vehicles, or those that share the route of one. */
+  private showVehicleList(sharing = -1): void {
     const render = (): void => {
       const w = this.world;
-      const list = [...w.vehicles].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+      const one = w.vehicles.find((v) => v.id === sharing);
+      const list = [...(one ? onSameRoute(w, one) : w.vehicles)].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
       this.showPanel(
         {
-          title: `🚌 Vehicles (${list.length})`,
-          lines: list.length ? [] : ['No vehicles yet. Buy them in a depot.'],
+          title: one ? `🔗 Same route (${list.length})` : `🚌 Vehicles (${list.length})`,
+          lines: list.length === 0 ? ['No vehicles yet. Buy them in a depot.'] : one ? [`Together ${signed(list.reduce((s, v) => s + v.profitThisYear, 0))} this year · ${signed(list.reduce((s, v) => s + v.profitLastYear, 0))} last year`] : [],
           actions: list.map((v) => ({
-            label: `${v.brokenTicks > 0 ? '⚠ ' : ''}${v.name} · ${vehicleStatus(w, v)} · ${signed(v.profitThisYear)} this year`,
+            label: `${v.brokenTicks > 0 ? '⚠ ' : losesMoney(v) ? '🔴 ' : ''}${v.name} · ${vehicleStatus(w, v)} · ${signed(v.profitThisYear)} this year`,
             onClick: () => {
               if (v.state !== 'idle' || !w.depots.get(v.depotId)) this.jumpTo(v.tile);
               this.showVehicle(v.id);
@@ -2370,6 +2479,7 @@ export class Game {
   // Finances
 
   private showFinances(): void {
+    let allYears = false;
     const render = (): void => {
       const f = this.world.finance;
       const row = (key: (typeof LEDGER_KEYS)[number], l: Ledger): string =>
@@ -2382,8 +2492,11 @@ export class Game {
         {
           title: '💰 Finances',
           lines: [`Money ${formatMoney(f.money)} · loan ${formatMoney(f.loan)} of ${formatMoney(f.maxLoan)}`],
+          // Building the first lines would dwarf everything after them, so old years are left out at first.
+          chart: yearChart(allYears ? f.results(this.world.year) : f.results(this.world.year).slice(-10)),
           table: { head: ['', 'This month', 'Last month', 'This year'], rows },
           actions: [
+            ...(f.years.length >= 10 ? [{ label: allYears ? 'Last 10 years' : 'All years', onClick: () => ((allYears = !allYears), render()) }] : []),
             {
               label: `Borrow ${formatMoney(f.loanStep)}`,
               disabled: f.loan + f.loanStep > f.maxLoan,

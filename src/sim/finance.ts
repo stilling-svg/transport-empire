@@ -40,6 +40,18 @@ export interface FinanceTerms {
   interestRate: number;
 }
 
+/** What came in and went out in one year. */
+export interface YearResult {
+  year: number;
+  earned: number;
+  spent: number;
+}
+
+const resultOf = (year: number, l: Ledger): YearResult => {
+  const earned = l.income + l.power;
+  return { year, earned, spent: earned - ledgerTotal(l) };
+};
+
 export class Finance {
   money: number;
   loan = 0;
@@ -52,6 +64,8 @@ export class Finance {
   lastMonth: Ledger = emptyLedger();
   thisYear: Ledger = emptyLedger();
   lastYear: Ledger = emptyLedger();
+  /** The years that are over, oldest first. */
+  readonly years: YearResult[] = [];
 
   constructor(terms: FinanceTerms = { startMoney: economy.startMoney, maxLoan: economy.maxLoan, interestRate: economy.interestRate }) {
     this.money = terms.startMoney;
@@ -97,11 +111,17 @@ export class Finance {
     if (this.loan > 0) this.spend('interest', Math.round((this.loan * this.interestRate) / 12));
   }
 
-  /** Starts a new month (and a new year when `newYear`). */
-  rollMonth(newYear: boolean): void {
+  /** All years with the running one last. */
+  results(year: number): YearResult[] {
+    return [...this.years, resultOf(year, this.thisYear)];
+  }
+
+  /** Starts a new month (and a new year when `newYear`; `year` is the one that is over). */
+  rollMonth(newYear: boolean, year = 0): void {
     this.lastMonth = this.thisMonth;
     this.thisMonth = emptyLedger();
     if (newYear) {
+      this.years.push(resultOf(year, this.thisYear));
       this.lastYear = this.thisYear;
       this.thisYear = emptyLedger();
     }
