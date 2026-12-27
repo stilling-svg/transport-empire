@@ -44,6 +44,10 @@ export interface RoadPlan {
   links: Array<[number, number]>;
   /** Tiles to raise: [tile index, new level]. They may lie just outside the path. */
   raised: Array<[number, number]>;
+  /** Track: tiles that get a second diagonal of their own beside the first, as [tile, the two sides it joins]. */
+  twins?: Array<[number, number]>;
+  /** Track: tiles whose two diagonals are joined, because this track runs across them. */
+  joins?: number[];
   reason?: string;
 }
 

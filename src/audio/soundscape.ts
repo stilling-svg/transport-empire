@@ -1,5 +1,6 @@
 /** What is heard from the map: only things on the screen, and more the closer the player looks. */
 import { Terrain } from '../mapgen/types.ts';
+import { twinOf } from '../sim/diagonal.ts';
 import { seasonOf, weatherAt } from '../sim/weather.ts';
 import type { World } from '../sim/world.ts';
 import type { AudioPlayer } from './player.ts';
@@ -67,11 +68,11 @@ export class Soundscape {
         loading.add(v.id);
         continue;
       }
-      if (v.state !== 'driving' || v.brokenTicks > 0 || v.tile >= world.size) continue;
+      if (v.state !== 'driving' || v.brokenTicks > 0 || (v.tile >= world.size && !twinOf(world.rails, v.tile - world.size))) continue;
       const train = v.model === 'train';
       const left = this.loading.has(v.id);
       if (!left && !(train && v.loco === 'kestrel')) continue;
-      const { gain, pan } = hear(ear, v.tile);
+      const { gain, pan } = hear(ear, world.surface(v.tile));
       if (gain === 0) continue;
       if (train && v.loco === 'kestrel') steam = Math.max(steam, gain * gain);
       if (left && train) this.audio.play(v.loco === 'kestrel' ? 'whistle' : 'airhorn', { gain, pan, rate: 0.95 + (v.id % 5) * 0.025 });

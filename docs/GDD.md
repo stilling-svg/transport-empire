@@ -317,6 +317,13 @@ dem ikke.
 kører lige over. De kan også dreje fra det ene spor til det andet dér; kurven tegnes kun,
 når et tog har den på sin rute.
 
+**Skrå spor side om side:** to skrå spor kan ligge klods op ad hinanden. De deler hvert
+andet felt, men er to adskilte spor: tog kan køre på begge samtidig og kan ikke skifte
+mellem dem dér. Hvert spor koster fuld pris. Slutter man et spor på et felt i det andet,
+bliver de koblet sammen. Et spor på tværs af dem begge krydser som normalt. Fjernes et
+delt felt, fjernes begge spor på feltet. Sammensmeltede skrå spor i ældre gemte spil
+skilles ad gratis.
+
 ### 5.2 Køretøjer (fiktive navne)
 
 | Køretøj | Type | Fra år | Kapacitet | Fart | Pris | Drift/år |

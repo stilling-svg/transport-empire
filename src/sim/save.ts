@@ -15,12 +15,13 @@ import type { GameMap } from '../mapgen/types.ts';
 import { DIRS } from './constants.ts';
 import { newIndustryStats } from './economy.ts';
 import { Finance } from './finance.ts';
+import { separateTracks } from './parallel.ts';
 import { newTownStats } from './towns.ts';
 import type { Stop, StopKind } from './types.ts';
 import { World } from './world.ts';
 
 /** Bump when the save format changes in a way that needs a migration. */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 const GAME_ID = 'transport-empire';
 
 /** Short facts shown in the load list without reading the whole save. */
@@ -56,6 +57,8 @@ const MIGRATIONS: Record<number, (save: SaveFile) => SaveFile> = {
   4: (save) => save,
   // Version 6 raises depots to their road or track; loadGame does it.
   5: (save) => save,
+  // Version 7 keeps diagonal tracks side by side apart; loadGame does it.
+  6: (save) => save,
 };
 
 /** World fields that are not saved: derived from other state or only for this session. */
@@ -237,6 +240,7 @@ export function loadGame(input: SaveFile | string): World {
       if (way) world.level[tile] = Math.max(world.level[tile]!, world.level[tile + way.dx + way.dy * world.map.width]!);
     }
   }
+  if (from < 7) separateTracks(world, Array.from({ length: world.size }, (_, i) => i));
   // What towns and industries keep count of has grown over time.
   for (const [k, s] of world.townStats.entries()) world.townStats[k] = { ...newTownStats(), ...s };
   for (const [k, s] of world.industryStats.entries()) world.industryStats[k] = { ...newIndustryStats(s.production), ...s };

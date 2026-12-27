@@ -8,7 +8,7 @@
 import * as S from './coast.ts';
 import * as C from './colors.ts';
 import { STEP, cliff, land, rail, railCrossing, road, waves } from './ground.ts';
-import { BLENDS, BOATS, CLUMPS, CORNERS, EDGE_CROSSINGS, GATE_FRAMES, HEADINGS, HOUSES, ITEMS, PEOPLE, PERIOD, PROMENADES, PUFFS, PUMP_FRAMES, FLAMES, GLOW_FRAMES, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, SHORES, SHOVEL_FRAMES, MASTS, TOWN_CARS, WATER_FRAMES, type Kind, type Soil } from './kinds.ts';
+import { BLENDS, BOATS, CLUMPS, CORNERS, EDGE_CROSSINGS, GATE_FRAMES, HEADINGS, HOUSES, ITEMS, MANY_LINES, PEOPLE, PERIOD, PROMENADES, PUFFS, PUMP_FRAMES, FLAMES, GLOW_FRAMES, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, SHORES, SHOVEL_FRAMES, MASTS, TOWN_CARS, WATER_FRAMES, type Kind, type Soil } from './kinds.ts';
 import * as M from './models.ts';
 import { ramps } from './ramps.ts';
 import * as P from './mining.ts';
@@ -127,6 +127,7 @@ export function catalog(): Entry[] {
     const turns = CORNERS.filter((_, k) => mask & (1 << k));
     out.push({ name: `rail.x5-10+${turns.join('-')}`, solids: floor(railCrossing([5, 10], turns)), ground: true });
   }
+  for (const lines of MANY_LINES) out.push({ name: `rail.x${lines.join('-')}`, solids: floor(railCrossing(lines)), ground: true });
   for (const [pairs, turn] of EDGE_CROSSINGS) {
     out.push({ name: `rail.x${pairs.join('-')}`, solids: floor(railCrossing(pairs)), ground: true });
     out.push({ name: `rail.x${pairs.join('-')}+${turn}`, solids: floor(railCrossing(pairs, [turn])), ground: true });

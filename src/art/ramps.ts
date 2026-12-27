@@ -8,7 +8,7 @@
  */
 import * as C from './colors.ts';
 import { STEP, land, rail, railCrossing, road } from './ground.ts';
-import { EDGE_CROSSINGS } from './kinds.ts';
+import { EDGE_CROSSINGS, TWINS } from './kinds.ts';
 import { hash } from './models.ts';
 import type { Material, Solid } from './raster.ts';
 
@@ -86,6 +86,7 @@ export function ramps(): Array<{ name: string; solids: Solid[] }> {
         looks.push([`road.${name}`, road(bits, false, line)], [`street.${name}`, road(bits, true, line)], [`rail.${name}`, rail(bits, false, line)]);
       }
       for (const [pairs] of EDGE_CROSSINGS) if ((pairs[0] | pairs[1]) === bits) looks.push([`rail.x${pairs.join('-')}`, railCrossing(pairs)]);
+      if (bits === 15) for (const pair of TWINS) looks.push([`rail.x${pair.join('-')}`, railCrossing(pair)]);
       for (const [name, mat] of looks) out.push({ name: `${name}.${shape}`, solids: [surface(shape, mat, null)] });
     }
   }

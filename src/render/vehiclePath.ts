@@ -1,6 +1,6 @@
 /** Where on the map each vehicle and train car is, following bends smoothly. */
 import { DIRS } from '../sim/constants.ts';
-import { DIAGONAL_LENGTH, diagonalOf, tileLength } from '../sim/diagonal.ts';
+import { DIAGONAL_LENGTH, allSides, diagonalOf, isBend, tileLength } from '../sim/diagonal.ts';
 import { sidesUp } from './slopes.ts';
 import { crossingAt } from './trackCrossings.ts';
 import { above, linkedTile } from '../sim/tunnels.ts';
@@ -72,7 +72,9 @@ export function pointOnChain(chain: readonly number[], dist: number, way: Way): 
   const { layer, width, heights } = way;
   const size = heights.length;
   const xy = (i: number): [number, number] => [(i % width) + 0.5, Math.floor(above(size, i) / width) + 0.5];
-  const heightOf = (i: number): number => (i < size ? heights[i]! : (way.tunnelHeight?.[i - size] ?? 0));
+  /** The second of two tracks on a tile counts as a tile above ground. */
+  const ground = (i: number): number => (i >= size && isBend(layer[i]!) ? i - size : i);
+  const heightOf = (i: number): number => (ground(i) < size ? heights[ground(i)]! : (way.tunnelHeight?.[i - size] ?? 0));
   const last = chain.length - 1;
   const d = Math.max(-0.49, Math.min(last + 0.49, dist));
   const k = Math.max(0, Math.min(last, Math.round(d)));
@@ -90,13 +92,14 @@ export function pointOnChain(chain: readonly number[], dist: number, way: Way): 
 
   /** How far above the level of the tile: ramps lie on the lower of two tiles. */
   function climb(): number {
-    if (here >= size || layer[here] === 0) return other === undefined ? 0 : (heightOf(other) - heightOf(here)) * Math.abs(s);
-    const up = sidesUp(layer, heights, width, here);
+    const at = ground(here);
+    if (at >= size || layer[here] === 0) return other === undefined ? 0 : (heightOf(other) - heightOf(here)) * Math.abs(s);
+    const up = sidesUp(layer, heights, width, at);
     if (up === 0) return 0;
-    const isUp = (i: number | undefined): boolean => i !== undefined && i !== here && i < size && heights[i]! > heights[here]!;
-    const bits = layer[here]!;
+    const isUp = (i: number | undefined): boolean => i !== undefined && i !== here && ground(i) < size && heights[ground(i)]! > heights[at]!;
+    const bits = allSides(layer, at);
     const sides = DIRS.filter((q) => bits & q.bit).length;
-    if (sides > 2 || (up & (up - 1)) !== 0 || way.flat?.(here)) return isUp(other) ? 2 * Math.abs(s) : 0;
+    if (sides > 2 || (up & (up - 1)) !== 0 || way.flat?.(at)) return isUp(other) ? 2 * Math.abs(s) : 0;
     // An even slope across the tile; vehicles that turn round on it come back the same way.
     if (front !== undefined && front === back) return 0.5 + (isUp(front) ? Math.abs(s) : -Math.abs(s));
     return isUp(front) ? 0.5 + s : isUp(back) ? 0.5 - s : 0;
@@ -117,7 +120,7 @@ export function pointOnChain(chain: readonly number[], dist: number, way: Way): 
       h,
       dx: (e[0] - b[0]) * Math.SQRT1_2,
       dy: (e[1] - b[1]) * Math.SQRT1_2,
-      tile: here,
+      tile: ground(here),
     };
   }
   if (e && b && e[0] * b[0] + e[1] * b[1] === 0) {
@@ -129,12 +132,12 @@ export function pointOnChain(chain: readonly number[], dist: number, way: Way): 
       h,
       dx: e[0] * n * 2 - b[0] * c * 2,
       dy: e[1] * n * 2 - b[1] * c * 2,
-      tile: here,
+      tile: ground(here),
     };
   }
   const dir = s >= 0 ? (e ?? (b && [-b[0], -b[1]])) : ((b && [-b[0], -b[1]]) ?? e);
   const [dx, dy] = dir ?? [1, 0];
-  return { x: x + dx! * s, y: y + dy! * s, h, dx: dx!, dy: dy!, tile: here };
+  return { x: x + dx! * s, y: y + dy! * s, h, dx: dx!, dy: dy!, tile: ground(here) };
 }
 
 /** The side of tile `b` that its neighbour `a` is on, as a direction bit. */

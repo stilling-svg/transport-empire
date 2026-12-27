@@ -37,6 +37,7 @@ import type { LocoId, Order, Stop, StopKind, Vehicle } from './sim/types.ts';
 import { MODELS, stopKindFor, type RoadModelId } from './sim/vehicles.ts';
 import { LOCOS, LOCO_IDS, MAX_WAGONS, WAGONS, trainCapacity, trainLength, trainPrice, routeCarries, wagonChangeCost, wagonTypeFor } from './sim/trains.ts';
 import type { ActionResult } from './sim/world.ts';
+import { twinOf } from './sim/diagonal.ts';
 import { World } from './sim/world.ts';
 import { Life } from './render/life.ts';
 import type { AudioPlayer } from './audio/player.ts';
@@ -1134,7 +1135,7 @@ export class Game {
       lines.push(hasRail ? 'Level crossing' : water !== WaterKind.None ? 'Road bridge' : 'Road');
     } else if (hasRail) lines.push(water !== WaterKind.None ? 'Railway bridge' : 'Railway track');
     if (world.roads[tile + world.size] !== 0) lines.push('A road tunnel runs below');
-    else if (world.rails[tile + world.size] !== 0) lines.push('A railway tunnel runs below');
+    else if (world.rails[tile + world.size] !== 0 && !twinOf(world.rails, tile)) lines.push('A railway tunnel runs below');
     if (world.power[tile] !== 0) lines.push(`${hasTransformer(world, tile) ? '🔌 Transformer station' : '⚡ Power line'} · ${this.powerNote(tile)}`);
     this.showPanel({
       title: water !== WaterKind.None ? WATER_NAMES[water]! : TERRAIN_NAMES[map.terrain[tile]!]!,

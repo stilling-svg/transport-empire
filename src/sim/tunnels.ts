@@ -11,6 +11,7 @@ import { hasTransformer } from './power.ts';
 import costs from '../data/costs.json' with { type: 'json' };
 import { Occupant, WaterKind } from '../mapgen/types.ts';
 import { DIRS, dirInfo } from './constants.ts';
+import { isBend, twinOf } from './diagonal.ts';
 import type { RoadState } from './roads.ts';
 
 /** The most tiles a tunnel can have, with its entrances. */
@@ -61,7 +62,7 @@ export function planTunnel(state: RoadState, kind: TunnelKind, start: number, to
     plan.tiles.push(i);
     if (heights[i] === h && map.water[i] === WaterKind.None) break;
     if (map.water[i] !== WaterKind.None) return no('Tunnels cannot go under water');
-    if (inUse(state, i)) return no('Another tunnel is in the way');
+    if (inUse(state, i)) return no(twinOf(state.rails, i) ? 'Two tracks side by side are in the way' : 'Another tunnel is in the way');
   }
   const problem = entranceProblem(state, kind, start, d.opposite) ?? entranceProblem(state, kind, plan.tiles[plan.tiles.length - 1]!, bit);
   if (problem) return no(problem);
@@ -78,7 +79,7 @@ function entranceProblem(state: RoadState, kind: TunnelKind, i: number, out: num
   if (own !== 0 && state.level[i] !== map.heights[i]) return 'The entrance cannot be on a raised road or track';
   if (map.occupant[i] === Occupant.Town && own === 0) return 'Houses are in the way of the entrance';
   if (state.portal[i] !== 0) return 'There is already a tunnel entrance here';
-  if (inUse(state, i)) return 'Another tunnel is in the way';
+  if (inUse(state, i)) return twinOf(state.rails, i) ? 'Two tracks side by side are in the way' : 'Another tunnel is in the way';
   if (state.stopAt[i]! >= 0) return 'A stop is in the way of the entrance';
   if (state.depotAt[i]! >= 0) return 'A depot is in the way of the entrance';
   if (hasTransformer(state, i)) return 'A transformer station is in the way of the entrance';
@@ -122,6 +123,8 @@ export function linkedTile(bits: Uint8Array, width: number, size: number, i: num
   const n = here + d.dx + d.dy * width;
   if (x < 0 || x >= width || n < 0 || n >= size) return -1;
   const deep = i >= size ? size : 0;
+  // The second of two tracks on a tile is above the ground (see diagonal.ts).
+  if (deep && isBend(bits[i]!)) return (bits[n]! & d.opposite) !== 0 ? n : (twinOf(bits, n) & d.opposite) !== 0 ? n + size : -1;
   if (((bits[n + deep] ?? 0) & d.opposite) !== 0) return n + deep;
   const across = n + size - deep;
   return ((bits[across] ?? 0) & d.opposite) !== 0 ? across : -1;

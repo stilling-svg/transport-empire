@@ -41,6 +41,8 @@ import {
 import { MAX_STATION_TILES, fitting, hasKind, joinable, mergeStops, priceOf, stopCatchment, tilesOf, touching } from './stations.ts';
 import { planSiding, type SidingPlan } from './passing.ts';
 import { roadSpeedFactor } from './weather.ts';
+import { allSides, twinOf } from './diagonal.ts';
+import { cutSide, onItsWay, separateTracks } from './parallel.ts';
 import { above, planTunnel, tunnelAt, type TunnelKind, type TunnelPlan } from './tunnels.ts';
 import type { Depot, IndustryStats, LocoId, Modifiers, ModelId, NewsItem, NewsKind, Order, Stop, Vehicle } from './types.ts';
 import {
@@ -335,7 +337,8 @@ export class World {
   }
 
   heightOf(i: number): number {
-    return i >= this.size ? this.tunnelHeight[i - this.size]! : this.level[i]!;
+    if (i < this.size) return this.level[i]!;
+    return twinOf(this.rails, i - this.size) ? this.level[i - this.size]! : this.tunnelHeight[i - this.size]!;
   }
 
   /** Direction bit from a tile to the next, also into and out of tunnels. */
@@ -349,7 +352,8 @@ export class World {
     for (let i = 0; i < this.size; i++) {
       if (this.power[i] !== 0) value += POWER.linePerTile;
       if (hasTransformer(this, i)) value += POWER.transformer;
-      if (this.roads[i + this.size] !== 0 || this.rails[i + this.size] !== 0) value += costs.tunnelPerTile;
+      if (twinOf(this.rails, i)) value += costs.railPerTile;
+      else if (this.roads[i + this.size] !== 0 || this.rails[i + this.size] !== 0) value += costs.tunnelPerTile;
       const bridge = this.map.water[i] !== WaterKind.None;
       if (this.roadOwner[i] === RoadOwner.Player && this.depotAt[i]! < 0) {
         value += bridge ? costs.bridgePerTile : costs.roadPerTile;
@@ -421,13 +425,21 @@ export class World {
   buildRail(path: readonly number[]): ActionResult {
     const plan = this.planRail(path);
     if (!plan.ok) return { ok: false, cost: 0, reason: plan.reason };
-    if (plan.links.length === 0 && plan.raised.length === 0) return { ok: false, cost: 0, reason: 'The track is already there' };
+    const [twins, joins] = [plan.twins ?? [], plan.joins ?? []];
+    if (plan.links.length + twins.length + joins.length + plan.raised.length === 0) return { ok: false, cost: 0, reason: 'The track is already there' };
+    if (joins.some((i) => onItsWay(this, i + this.size))) return { ok: false, cost: 0, reason: 'A train is using this track' };
     if (!this.finance.canAfford(plan.cost)) return { ok: false, cost: plan.cost, reason: NOT_ENOUGH_MONEY };
     this.saveUndo(plan.cost);
+    for (const i of joins) {
+      this.rails[i] = allSides(this.rails, i);
+      this.rails[i + this.size] = 0;
+    }
+    for (const [i, sides] of twins) this.rails[i + this.size] = sides;
     for (const [i, bit] of plan.links) {
       this.rails[i] = this.rails[i]! | bit;
       this.dirty.add(i);
     }
+    separateTracks(this, new Set(path.flatMap((i) => [i, ...this.around(i)])));
     for (const t of plan.tiles) {
       if (this.map.water[t.index] === WaterKind.None && this.roads[t.index] === 0) {
         this.clearForBuilding(t.index);
@@ -478,6 +490,12 @@ export class World {
     this.dirty.add(i);
     this.finance.spend('construction', cost);
     return { ok: true, cost };
+  }
+
+  /** The tiles beside a tile. */
+  private around(i: number): number[] {
+    const { width } = this.map;
+    return [i - width, i + width, ...(i % width > 0 ? [i - 1] : []), ...(i % width < width - 1 ? [i + 1] : [])].filter((n) => n >= 0 && n < this.size);
   }
 
   /** Raises the ground below roads and track; see earthworks.ts. */
@@ -716,7 +734,19 @@ export class World {
     }
 
     const own = (i: number): boolean => this.roadOwner[i] === RoadOwner.Player || this.rails[i] !== 0 || this.depotAt[i]! >= 0 || this.stopAt[i]! >= 0;
-    const inUse = (i: number): boolean => busy.has(i) || this.railReserved[i]! >= 0;
+    const trainOn = (i: number): boolean => {
+      const second = i + this.size;
+      if (this.railReserved[i]! >= 0) return true;
+      if (twinOf(this.rails, i) && (this.railReserved[second]! >= 0 || busy.has(second))) return true;
+      // Of two tracks side by side on the next tile, the one that leads here goes as well.
+      return DIRS.some((d) => {
+        const n = i + d.dx + d.dy * this.map.width;
+        if ((allSides(this.rails, i) & d.bit) === 0 || !twinOf(this.rails, n)) return false;
+        const on = (this.rails[n]! & d.opposite) !== 0 ? n : n + this.size;
+        return this.railReserved[on]! >= 0 || busy.has(on);
+      });
+    };
+    const inUse = (i: number): boolean => busy.has(i) || trainOn(i);
     const wanted = new Set(tiles);
     for (const i of wanted) {
       if (i < 0 || i >= this.size) continue;
@@ -742,8 +772,8 @@ export class World {
         this.dirty.add(t);
       }
       const hasStuff = this.roads[i] !== 0 || this.rails[i] !== 0 || this.depotAt[i]! >= 0;
-      if (hasStuff && (busy.has(i) || this.railReserved[i]! >= 0)) {
-        reason ??= this.railReserved[i]! >= 0 ? 'A train is using this track' : 'A vehicle is in the way';
+      if (hasStuff && inUse(i)) {
+        reason ??= trainOn(i) ? 'A train is using this track' : 'A vehicle is in the way';
         continue;
       }
       if (this.portal[i] !== 0) {
@@ -1255,18 +1285,20 @@ export class World {
     const { width, height } = this.map;
     const x = i % width;
     const y = (i - x) / width;
+    const sides = allSides(this.rails, i);
     for (const d of DIRS) {
-      if ((this.rails[i]! & d.bit) === 0) continue;
+      if ((sides & d.bit) === 0) continue;
       const nx = x + d.dx;
       const ny = y + d.dy;
       if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
       const n = ny * width + nx;
-      this.rails[n] = this.rails[n]! & ~d.opposite;
+      cutSide(this, n, d.opposite);
       if (this.rails[n] === 0 && this.stopAt[n]! >= 0 && this.roads[n] === 0) this.removeStop(n);
       this.settle(n);
       this.dirty.add(n);
     }
     this.rails[i] = 0;
+    if (twinOf(this.rails, i)) this.rails[i + this.size] = 0;
     this.settle(i);
     this.dirty.add(i);
   }

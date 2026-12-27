@@ -11,6 +11,7 @@
  * is only drawn while the route of a train uses it.
  */
 import { DIRS, TICKS_PER_DAY } from '../sim/constants.ts';
+import { seenFrom } from '../sim/diagonal.ts';
 import { above } from '../sim/tunnels.ts';
 import type { World } from '../sim/world.ts';
 
@@ -27,21 +28,39 @@ const isThree = (bits: number): boolean => bits === 7 || bits === 11 || bits ===
 /** Whether the diagonal through sides `a` and `b` of tile `i` goes on beyond side `a`. */
 const goesOn = (layer: Uint8Array, width: number, i: number, a: number, b: number): boolean => {
   const want = 15 - (a | b);
-  return (layer[beside(i, a, width)]! & want) === want;
+  return (seenFrom(layer, beside(i, a, width), opposite(a)) & want) === want;
 };
 
-/** The two lines that cross on (or at the edge of) a tile, each as the two sides it joins; null if none do. */
-export function crossingAt(layer: Uint8Array, width: number, i: number): [number, number] | null {
+/** The lines over a tile open to all sides: straight ones, and any diagonals that go on at both ends. */
+function linesOver(layer: Uint8Array, width: number, i: number): number[] {
+  const bends = [3, 6, 9, 12].filter((b) => {
+    const [p, q] = DIRS.map((d) => d.bit).filter((s) => b & s) as [number, number];
+    return goesOn(layer, width, i, p, q) && goesOn(layer, width, i, q, p);
+  });
+  const straights = [5, 10].filter((l) => DIRS.every((d) => (l & d.bit) === 0 || (seenFrom(layer, beside(i, d.bit, width), d.opposite) & l) === l));
+  const all = [...bends, ...straights];
+  return bends.length > 0 && all.length <= 3 && all.reduce((m, l) => m | l, 0) === 15 ? all : [5, 10];
+}
+
+/** The lines (mostly two) that cross on (or at the edge of) a tile, each as the two sides it joins; null if none do. */
+export function crossingAt(layer: Uint8Array, width: number, i: number): number[] | null {
   const bits = layer[i]!;
-  if (bits === 15) return [5, 10];
+  if (bits === 15) return linesOver(layer, width, i);
   if (!isThree(bits)) return null;
   for (const { bit: x } of DIRS) {
     if ((bits & x) === 0) continue;
     const j = beside(i, x, width);
     const other = layer[j]!;
     const back = opposite(x);
-    if (!isThree(other) || (other & back) === 0) continue;
     const [p, q] = DIRS.map((d) => d.bit).filter((b) => b !== x && (bits & b) !== 0) as [number, number];
+    if (other === 15) {
+      // Next to a tile with several lines: each of the two has to be one of them.
+      const lines = linesOver(layer, width, j);
+      const on = (s: number): boolean => (s === back ? lines.includes(s | x) : lines.includes(15 - (s | x)) && goesOn(layer, width, i, s, x));
+      if (on(p) && on(q)) return [p | x, q | x];
+      continue;
+    }
+    if (!isThree(other) || (other & back) === 0) continue;
     if (p === opposite(q)) {
       // Two diagonals: on the other tile both sides are open as well.
       if (other !== (p | q | back)) continue;

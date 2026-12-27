@@ -1,6 +1,7 @@
 /** Where roads and track climb: which sides of a tile lead up, and how that is drawn. */
 import { rampShape } from '../art/ramps.ts';
 import { WaterKind } from '../mapgen/types.ts';
+import { allSides } from '../sim/diagonal.ts';
 import { DIRS } from '../sim/constants.ts';
 import type { World } from '../sim/world.ts';
 
@@ -12,7 +13,8 @@ export function groundHeight(world: World, i: number): number {
 /** The sides of tile `i` where its road or track goes up to the next tile. */
 export function sidesUp(layer: Uint8Array, heights: Uint8Array, width: number, i: number): number {
   let out = 0;
-  for (const d of DIRS) if ((layer[i]! & d.bit) !== 0 && heights[i + d.dx + d.dy * width]! > heights[i]!) out |= d.bit;
+  const sides = allSides(layer, i);
+  for (const d of DIRS) if ((sides & d.bit) !== 0 && heights[i + d.dx + d.dy * width]! > heights[i]!) out |= d.bit;
   return out;
 }
 
@@ -32,5 +34,5 @@ export function rampAt(world: World, i: number, toView: (mask: number) => number
   if (!canTilt(world, i)) return null;
   const layer = world.roads[i] !== 0 ? world.roads : world.rails;
   const up = sidesUp(layer, world.level, world.map.width, i);
-  return up === 0 ? null : rampShape(toView(layer[i]!), toView(up));
+  return up === 0 ? null : rampShape(toView(allSides(layer, i)), toView(up));
 }

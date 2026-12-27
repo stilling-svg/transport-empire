@@ -4,6 +4,7 @@
  * the switch is free or set for that train, red when another train has it or
  * when the train on the track has to wait.
  */
+import { twinOf } from '../sim/diagonal.ts';
 import { sidings, type Siding } from '../sim/passing.ts';
 import type { World } from '../sim/world.ts';
 import { sidesUp } from './slopes.ts';
@@ -32,12 +33,14 @@ export function signalsOf(world: World): Signal[] {
   const add = ({ junction, tracks }: Siding): void => {
     for (const track of tracks) {
       const tile = track[0];
-      if (tile === undefined || tile >= world.size || junction >= world.size || world.portal[tile] !== 0) continue;
-      const step = junction - tile;
+      if (tile === undefined || junction >= world.size) continue;
+      const place = world.surface(tile);
+      if ((place !== tile && !twinOf(world.rails, place)) || world.portal[place] !== 0) continue;
+      const step = junction - place;
       const [ex, ey] = step === 1 ? [1, 0] : step === -1 ? [-1, 0] : step === width ? [0, 1] : [0, -1];
       // On the right of the train; on a crossing with a road a bit further back, clear of the gates.
       const [rx, ry] = [-ey, ex];
-      const at = world.roads[tile] !== 0 && track[1] !== undefined && track[1] < world.size ? track[1] : tile;
+      const at = world.roads[place] !== 0 && track[1] !== undefined && track[1] < world.size ? track[1] : place;
       out.push({
         tile,
         out: junction,

@@ -7,6 +7,7 @@ import costs from '../data/costs.json' with { type: 'json' };
 import vehicleData from '../data/vehicles.json' with { type: 'json' };
 import { Occupant, Terrain, WaterKind } from '../mapgen/types.ts';
 import { DIRS, dirBetween } from './constants.ts';
+import { allSides, isBend, twinOf } from './diagonal.ts';
 import { planDecks } from './bridges.ts';
 import { planLevels, raiseCost } from './earthworks.ts';
 import { TERRAIN_MULT, axisOf, straightAxis, type PlannedTile, type RoadPlan, type RoadState } from './roads.ts';
@@ -21,6 +22,9 @@ export function planRail(state: RoadState, path: readonly number[], platform: re
   const { width } = map;
   const tiles: PlannedTile[] = [];
   const links: Array<[number, number]> = [];
+  const twins: Array<[number, number]> = [];
+  const joins: number[] = [];
+  const size = map.heights.length;
   let ok = path.length >= 2;
   let reason: string | undefined = ok ? undefined : 'Drag across at least two tiles';
 
@@ -84,14 +88,24 @@ export function planRail(state: RoadState, path: readonly number[], platform: re
       }
     }
 
-    if (tile.ok && rails[i] === 0) {
+    if (tile.ok && prev >= 0 && next >= 0 && rails[i] !== 0) {
+      // Two diagonals beside each other lie in opposite corners of the tile and stay apart.
+      const pair = dirBetween(width, i, prev) | dirBetween(width, i, next);
+      const [own, second] = [rails[i]!, twinOf(rails, i)];
+      if (second !== 0) {
+        if (pair !== own && pair !== second) joins.push(i);
+      } else if (isBend(own) && pair === 15 - own && rails[i + size] === 0 && state.roads[i + size] === 0) twins.push([i, pair]);
+    }
+    const second = twins.some(([t]) => t === i);
+
+    if (tile.ok && (rails[i] === 0 || second)) {
       if (tile.bridge) tile.cost = costs.bridgePerTile;
       else if (state.roads[i] !== 0) tile.cost = costs.railPerTile;
       else {
         const terrain = map.terrain[i]!;
         let c = costs.railPerTile * (TERRAIN_MULT[terrain] ?? 1);
-        if (terrain === Terrain.Forest) c += costs.forestClearing;
-        if (terrain === Terrain.Jungle) c += costs.jungleClearing;
+        if (terrain === Terrain.Forest && !second) c += costs.forestClearing;
+        if (terrain === Terrain.Jungle && !second) c += costs.jungleClearing;
         const sloped = [prev, next].some((n) => n >= 0 && levelOf(n) !== levelOf(i));
         if (sloped) c *= costs.slopeMultiplier;
         tile.cost = Math.round(c);
@@ -112,8 +126,9 @@ export function planRail(state: RoadState, path: readonly number[], platform: re
       const b = path[k + 1]!;
       const d = dirBetween(width, a, b);
       const back = dirBetween(width, b, a);
-      if ((rails[a]! & d) === 0) links.push([a, d]);
-      if ((rails[b]! & back) === 0) links.push([b, back]);
+      const own = (i: number, bit: number): boolean => (allSides(rails, i) & bit) !== 0 || twins.some(([t]) => t === i);
+      if (!own(a, d)) links.push([a, d]);
+      if (!own(b, back)) links.push([b, back]);
     }
     // A crossing or bridge tile must stay a straight line after building.
     for (const t of tiles) {
@@ -128,7 +143,7 @@ export function planRail(state: RoadState, path: readonly number[], platform: re
   const raised = [...levels.raised];
   const behind = raised.filter(([i]) => !path.includes(i)).reduce((s, [i, to]) => s + raiseCost(state, i, to), 0);
   const cost = tiles.reduce((s, t) => s + t.cost, 0) + behind;
-  return { ok, tiles, cost, links: ok ? links : [], raised: ok ? raised : [], reason };
+  return { ok, tiles, cost, links: ok ? links : [], raised: ok ? raised : [], twins: ok ? twins : [], joins: ok ? joins : [], reason };
 }
 
 /** What building a platform along `tiles` involves. */

@@ -7,7 +7,7 @@ import { Occupant, Terrain, WaterKind, type IndustryType } from '../mapgen/types
 import { bridgeAt } from '../sim/bridges.ts';
 import { RoadOwner } from '../sim/constants.ts';
 import { hasTransformer } from '../sim/power.ts';
-import { diagonalOf } from '../sim/diagonal.ts';
+import { diagonalOf, twinOf } from '../sim/diagonal.ts';
 import { crossingAt, turnsAt } from './trackCrossings.ts';
 import { kindAt, tilesOf } from '../sim/stations.ts';
 import type { Stop } from '../sim/types.ts';
@@ -284,10 +284,12 @@ export function groundPieces(world: World, view: MapView, u: number, v: number):
   if (road) out.push([`${map.occupant[i] === Occupant.Town ? 'street' : 'road'}.${wayName(world.roads)}${slope}`, -up]);
   /** Tracks across each other, and on level ground the curves that trains use between them. */
   const crossName = (): string | null => {
-    const lines = crossingAt(world.rails, map.width, i);
+    const second = twinOf(world.rails, i);
+    const lines = second ? [world.rails[i]!, second] : crossingAt(world.rails, map.width, i);
     const sorted = (pairs: readonly number[]): string => pairs.map((p) => view.maskToView(p)).sort((a, b) => a - b).join('-');
-    const turns = lines && !slope ? turnsAt(world, i) : [];
-    if (!lines || (world.rails[i] === 15 && turns.length === 0)) return null;
+    const turns = lines && !second && !slope && lines.length === 2 ? turnsAt(world, i) : [];
+    if (!lines || (slope && lines.length > 2)) return null;
+    if (lines.length === 2 && lines.every((p) => p === 5 || p === 10) && turns.length === 0) return null;
     return `x${sorted(lines)}${turns.length ? `+${sorted(turns)}` : ''}`;
   };
   if (rail) out.push([road ? `cross.${rail & 10 ? 10 : 5}` : `rail.${crossName() ?? wayName(world.rails)}${slope}`, -up]);

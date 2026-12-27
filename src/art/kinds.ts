@@ -38,6 +38,12 @@ export const EDGE_CROSSINGS: ReadonlyArray<readonly [readonly [number, number], 
     return [pairs, p | q] as const;
   });
 });
+/** Two diagonals side by side on one tile. */
+export const TWINS = [[3, 12], [6, 9]] as const;
+/** Lines over a tile open to all sides where a diagonal is one of them. */
+export const MANY_LINES: ReadonlyArray<readonly number[]> = Array.from({ length: 64 }, (_, k) => [3, 5, 6, 9, 10, 12].filter((_, b) => k & (1 << b))).filter(
+  (l) => (l.length === 2 || l.length === 3) && l.reduce((m, p) => m | p, 0) === 15 && l.some((p) => p !== 5 && p !== 10),
+);
 /** The four curves on a crossing open to all sides. */
 export const CORNERS = [3, 6, 9, 12] as const;
 /** Positions of a steam shovel between the coal and the wagon. */
