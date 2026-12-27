@@ -192,6 +192,7 @@ Indhold:
 - ✅ Automatiske signaler ved vigespor, og spor der krydser hinanden tegnes som kryds (ønsket af ejeren).
 - ✅ Skrå spor kan ligge side om side uden at smelte sammen (ønsket af ejeren).
 - ✅ Korte skrå spor over hinanden bliver til kryds, også når to spor bytter plads (ønsket af ejeren).
+- ✅ Gul grænse viser, hvilke byer og industrier et stop eller en station når (ønsket af ejeren).
 - ✅ Sværhedsgrader testet med computerspillere: lavere passagertakst og højere mål (godkendt af ejeren).
 - Balancering ud fra rigtige spiltests og ydelsesoptimering.
 

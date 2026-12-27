@@ -223,6 +223,13 @@ kommer oven i den almindelige betaling for kullet. Tal ligger i `src/data/power.
 **Opland:** En station kan kun hente fra og levere til industrier og huse
 inden for sit opland.
 
+**Gul grænse om oplandet:** trykker man på et stop eller en station, viser en gul linje
+oplandet, og de huse og industrier, det når, lyser gult. Med værktøjerne *Bus stop*,
+*Freight* og *Station* ses grænsen om alle stationer af samme slags. Holdes fingeren på
+kortet, ses grænsen for det nye stop, og teksten nederst nævner de byer og industrier, det
+når. Slippes fingeren, bygges det; glider den væk først, bygges intet (gælder busstop og
+læsseplads). Busstop viser kun byer. Ellers er grænserne skjult, så kortet er roligt.
+
 **Skrå veje og spor:** trækkes fingeren skråt, bliver vejen eller sporet en lige,
 skrå linje. Prisen pr. felt er den samme som ellers, men linjen er kortere end at
 køre rundt om hjørnerne (0,71 felt pr. felt), så køretøjerne kommer hurtigere

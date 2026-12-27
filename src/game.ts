@@ -10,6 +10,7 @@ import { pickTile, tileCenter } from './render/iso.ts';
 import { MapRenderer } from './render/mapRenderer.ts';
 import { Overlay } from './render/overlay.ts';
 import { HIGHLIGHT, PREVIEW_BAD, PREVIEW_OK } from './render/palette.ts';
+import { ReachLayer, type Reach } from './render/reachLayer.ts';
 import { VehicleRenderer } from './render/vehicleRenderer.ts';
 import type { Rotation } from './render/view.ts';
 import { cargoInfo, type CargoId } from './sim/cargo.ts';
@@ -33,6 +34,7 @@ import { Sky } from './render/sky.ts';
 import type { SeasonPainter } from './render/seasons.ts';
 import { farmFactor, seasonOf, weatherAt, type Season, type WeatherKind } from './sim/weather.ts';
 import { hasKind, tilesOf } from './sim/stations.ts';
+import { reachArea, reached } from './sim/reach.ts';
 import type { LocoId, Order, Stop, StopKind, Vehicle } from './sim/types.ts';
 import { MODELS, stopKindFor, type RoadModelId } from './sim/vehicles.ts';
 import { LOCOS, LOCO_IDS, MAX_WAGONS, WAGONS, trainCapacity, trainLength, trainPrice, routeCarries, wagonChangeCost, wagonTypeFor } from './sim/trains.ts';
@@ -127,9 +129,14 @@ const WOBBLE = 9;
 const HOLD_AFTER = 380;
 const HOLD_EVERY = 150;
 
+/** The tools that build stops, and what they build. */
+const REACH_TOOLS: Partial<Record<Tool, StopKind>> = { busstop: 'bus', truckstop: 'truck', station: 'rail' };
+
 export class Game {
   private readonly renderer = new MapRenderer();
   private readonly overlay = new Overlay();
+  /** Yellow borders around what stops and stations reach. */
+  private readonly reach = new ReachLayer();
   private readonly vehicles = new VehicleRenderer();
   private readonly camera: Camera;
   private readonly hud: Hud;
@@ -158,6 +165,8 @@ export class Game {
   private panelRefresh: (() => void) | null = null;
   /** Vehicle whose route is shown on the map, or -1. */
   private shownVehicle = -1;
+  /** Station whose panel is open, or -1. */
+  private shownStop = -1;
   /** Vehicle the camera follows, or -1. */
   private following = -1;
   private readonly followBar: FollowBar;
@@ -192,7 +201,7 @@ export class Game {
       this.seasons?.forget();
       this.needsRender = true;
     });
-    this.renderer.overlayLayer.addChild(this.vehicles.layer, this.life.layer, this.overlay.gfx);
+    this.renderer.overlayLayer.addChild(this.vehicles.layer, this.life.layer, this.reach.gfx, this.overlay.gfx);
 
     this.arrows = new Arrows(app.canvas.parentElement ?? document.body);
     this.camera = new Camera(this.renderer.root, app.canvas, () => (this.needsRender = true));
@@ -408,6 +417,7 @@ export class Game {
       this.overlay.clear();
       this.routeEdit = null;
       this.shownVehicle = -1;
+      this.shownStop = -1;
       this.stopFollowing();
       this.closeIndustryMap();
       this.seenNews = 0;
@@ -463,6 +473,7 @@ export class Game {
       const sky = this.sky.update(this.world, view, zoom, { width: this.app.screen.width, height: this.app.screen.height, x, y }, skyTime, building);
       if (sky && (this.speed > 0 || building)) this.needsRender = true;
       this.placeIndustryMarks(building);
+      if (this.updateReach()) this.needsRender = true;
       this.soundscape.update(this.world, this.ear(), this.world.status === 'bankrupt' ? 0 : this.speed, dt / 1000, this.sky.enabled);
       this.hud.setStatus(this.world.day, this.world.money, WEATHER_ICONS[weatherAt(this.world.map, this.world.day).kind]);
       this.hud.setGoal(this.goalBadge());
@@ -569,6 +580,7 @@ export class Game {
     this.tapTile = -1;
     if (tool !== 'view') {
       this.panel.hide();
+      this.shownStop = -1;
       this.stopFollowing();
     }
     this.needsRender = true;
@@ -895,7 +907,7 @@ export class Game {
       if (plan.ok) {
         const track = plan.trackCost > 0 ? ` + track ${formatMoney(plan.trackCost)}` : '';
         this.toolbar.showHint(
-          `Platform · ${fresh.length} tile${fresh.length > 1 ? 's' : ''} · ${formatMoney(plan.stationCost)}${track}${this.joinNote(fresh)}`,
+          `Platform · ${fresh.length} tile${fresh.length > 1 ? 's' : ''} · ${formatMoney(plan.stationCost)}${track}${this.joinNote(fresh)} · ${this.reachNote(fresh, 'rail')}`,
           'ok',
         );
       } else if (fresh.length === 0) {
@@ -934,8 +946,10 @@ export class Game {
       this.toolbar.showHint(problem ?? `Transformer station · ${formatMoney(POWER.transformer)}`, problem ? 'error' : 'ok');
     } else if (this.tapTile >= 0) {
       this.overlay.showTiles(this.world, [this.tapTile], PREVIEW_OK, 0.35);
-      const note = tool === 'busstop' || tool === 'truckstop' ? this.joinNote([this.tapTile]) : '';
-      if (note && this.world.stopAt[this.tapTile]! < 0) this.toolbar.showHint(`${tool === 'busstop' ? 'Bus stop' : 'Loading bay'}${note}`, 'ok');
+      const kind = REACH_TOOLS[tool];
+      if (kind && this.world.stopAt[this.tapTile]! < 0) {
+        this.toolbar.showHint(`${tool === 'busstop' ? 'Bus stop' : 'Loading bay'}${this.joinNote([this.tapTile])} · ${this.reachNote([this.tapTile], kind)}`);
+      }
     }
     this.needsRender = true;
   }
@@ -987,6 +1001,58 @@ export class Game {
   private joinNote(tiles: readonly number[]): string {
     const names = this.world.joins(tiles);
     return names.length ? ` · joins ${names.join(' and ')}` : '';
+  }
+
+  /** "reaches Ashby and Ashby Coal Mine", for a stop about to be built. */
+  private reachNote(tiles: readonly number[], kind: StopKind): string {
+    const { world } = this;
+    const kinds = tiles.map(() => kind);
+    const { towns, industries } = reached(world, reachArea(world.map, tiles, kinds), kinds);
+    const names = [...towns.map((id) => world.map.towns[id]!.name), ...industries.map((id) => industryName(world, id))];
+    return names.length ? `reaches ${names.join(' and ')}` : `reaches no town${kind === 'bus' ? '' : ' or industry'}`;
+  }
+
+  /** The stop tiles under the finger, before it is lifted. */
+  private stopBeingBuilt(): number[] {
+    const tool = this.toolbar.current;
+    if (tool === 'station') return this.world.newPlatform(this.dragPath);
+    return this.tapTile >= 0 && this.world.stopAt[this.tapTile]! < 0 ? [this.tapTile] : [];
+  }
+
+  /**
+   * Yellow borders: around the station whose panel is open, or with a stop tool
+   * around all stations of that kind and the one being built.
+   */
+  private updateReach(): boolean {
+    const { world } = this;
+    const { view } = this.renderer;
+    const tool = this.toolbar.current;
+    const kind = REACH_TOOLS[tool];
+    let key = '';
+    if (kind) {
+      let tiles = 0;
+      for (const s of world.stops.values()) tiles += s.tiles.length;
+      key = [tool, this.extending, this.tapTile, this.dragPath.join(), world.stops.size, tiles].join('|');
+    } else if (this.shownStop >= 0) key = `stop|${this.shownStop}|${world.stops.get(this.shownStop)?.tiles.length}`;
+    // Towns grow and industries come and go.
+    if (key) key += `|${view.rotation}|${Math.floor(world.day / 5)}`;
+    return this.reach.update(key, this.camera.currentZoom, view, (i) => world.heightOf(i), () => this.reaches(kind));
+  }
+
+  private reaches(kind: StopKind | undefined): Reach[] {
+    const { world } = this;
+    const reach = (tiles: readonly number[], kinds: readonly StopKind[], strong: boolean): Reach => {
+      const area = reachArea(world.map, tiles, kinds);
+      return { area, strong, tiles: strong ? reached(world, area, kinds).tiles : [] };
+    };
+    if (!kind) {
+      const stop = world.stops.get(this.shownStop);
+      return stop ? [reach(stop.tiles, stop.kinds, true)] : [];
+    }
+    const fresh = this.stopBeingBuilt();
+    const out = [...world.stops.values()].filter((s) => hasKind(s, kind)).map((s) => reach(s.tiles, s.kinds, s.id === this.extending && fresh.length === 0));
+    if (fresh.length > 0) out.push(reach(fresh, fresh.map(() => kind), true));
+    return out;
   }
 
   private report(result: ActionResult, tool: Tool): void {
@@ -1063,6 +1129,7 @@ export class Game {
 
   private showPanel(content: Parameters<Panel['show']>[0], refresh: (() => void) | null = null): void {
     this.panelRefresh = refresh;
+    this.shownStop = -1;
     if (this.shownVehicle >= 0 && !this.routeEdit) {
       // Another panel replaces the vehicle panel: stop drawing its route.
       this.shownVehicle = -1;
@@ -1074,6 +1141,7 @@ export class Game {
       ...content,
       onClose: () => {
         this.panelRefresh = null;
+        this.shownStop = -1;
         if (this.shownVehicle >= 0) {
           this.shownVehicle = -1;
           this.overlay.clear();
@@ -1086,6 +1154,7 @@ export class Game {
 
   private closePanel(): void {
     this.panelRefresh = null;
+    this.shownStop = -1;
     if (this.shownVehicle >= 0) {
       this.shownVehicle = -1;
       this.overlay.clear();
@@ -1180,6 +1249,7 @@ export class Game {
         },
         render,
       );
+      this.shownStop = stopId;
     };
     render();
   }
