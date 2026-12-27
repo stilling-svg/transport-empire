@@ -4,6 +4,7 @@ import { ITEMS } from '../art/kinds.ts';
 import vehicleData from '../data/vehicles.json' with { type: 'json' };
 import { TICKS_PER_DAY } from '../sim/constants.ts';
 import type { Vehicle } from '../sim/types.ts';
+import { ontoDeck } from '../sim/flyover.ts';
 import { canTilt } from './slopes.ts';
 import type { World } from '../sim/world.ts';
 import { frame } from './atlas.ts';
@@ -115,7 +116,7 @@ export class VehicleRenderer {
         if (k === 0) this.positions.set(vehicle.id, { x, y: y - 4 });
         if (x < view.x - 20 || x > view.x + view.width + 20 || y < view.y - 20 || y > view.y + view.height + 20) continue;
         if (k === 0 && vehicle.brokenTicks > 0) this.drawWarning(x, y);
-        cars.push({ picture: `${carPicture(vehicle, k, filled)}.${headingOf(du, dv)}${p.tilt}`, u, v, h: p.h, x, y, clip: part ?? undefined });
+        cars.push({ picture: `${carPicture(vehicle, k, filled)}.${headingOf(du, dv)}${p.tilt}`, u, v, h: p.h, x, y, clip: part ?? undefined, high: train && (p.tile >= world.size || ontoDeck(world, p.tile) !== 0) });
         if (vehicle.loco === 'kestrel' && train && k === 0 && !part && (vehicle.state === 'driving' && vehicle.brokenTicks === 0)) {
           this.funnels.push({ x: x + (du - dv) * 3.5, y: y + (du + dv) * 1.75 - 8 });
         }
@@ -124,7 +125,8 @@ export class VehicleRenderer {
     }
     const any = cars.length > 0;
     cars.push(...extras);
-    cars.sort((a, b) => a.u + a.v - b.u - b.v);
+    // What is on a railway bridge comes after what is below it.
+    cars.sort((a, b) => a.u + a.v + (a.high ? 1.2 : 0) - b.u - b.v - (b.high ? 1.2 : 0));
     this.quads.clear();
     for (const c of cars) {
       const f = frame(c.picture)!;

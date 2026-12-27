@@ -19,7 +19,7 @@ import { wireLines } from './powerLines.ts';
 import { groundHeight, rampAt } from './slopes.ts';
 import { CHUNK, HEIGHT_STEP, TILE_H, TILE_W, tileCenter, tileTop } from './iso.ts';
 import { QuadList, meshFrom, repaint } from './quads.ts';
-import { groundPieces, tileAt, tileObject, type TileObject } from './tilePictures.ts';
+import { deckView, groundPieces, tileAt, tileObject, type DeckView, type TileObject } from './tilePictures.ts';
 import { MapView, type Rotation } from './view.ts';
 
 interface Chunk {
@@ -113,6 +113,8 @@ export class MapRenderer {
   private mapView = new MapView(1, 1);
   /** What stands on each view tile, for hiding vehicles behind it. */
   private objects: Array<TileObject | null> = [];
+  /** The railway bridges above view tiles. */
+  private readonly decks = new Map<number, DeckView>();
 
   private crossingTiles: number[] | null = null;
   private signalList: Signal[] | null = null;
@@ -277,6 +279,7 @@ export class MapRenderer {
   private clear(): void {
     for (const c of this.chunks) destroyMesh(c.gfx);
     this.chunks = [];
+    this.decks.clear();
     for (const t of [...this.townLabels, ...this.industryLabels]) t.destroy();
     this.townLabels = [];
     this.industryLabels = [];
@@ -327,6 +330,11 @@ export class MapRenderer {
         maxX = Math.max(maxX, px + TILE_W / 2);
         minY = Math.min(minY, py - 50 - (level(u, v) - height(u, v)) * HEIGHT_STEP);
         maxY = Math.max(maxY, py + TILE_H + map.maxHeight * HEIGHT_STEP + 8);
+        const deck = deckView(world, view, u, v);
+        if (deck) {
+          this.decks.set(v * view.viewWidth + u, deck);
+          minY = Math.min(minY, tileTop(u, v, deck.height).py - 20);
+        } else this.decks.delete(v * view.viewWidth + u);
         const o = tileObject(world, view, u, v);
         this.objects[v * view.viewWidth + u] = o;
         if (!o) return;
@@ -342,6 +350,13 @@ export class MapRenderer {
         const i = tileAt(view, u, v);
         const industry = map.occupant[i] === Occupant.Industry ? map.occupantId[i]! : -1;
         chimneys.push(...chimneysOf(o, px, py - TILE_H * -o.back - o.lift * HEIGHT_STEP, u, v, industry));
+      });
+      // The ramp in front of a bridge, drawn next, hides its end.
+      diagonal(s, (u, v) => {
+        const deck = this.decks.get(v * view.viewWidth + u);
+        if (!deck) return;
+        const { px, py } = tileTop(u, v, height(u, v));
+        for (const [name, down] of [...deck.pieces, deck.front]) q.add(frame(name)!, px, py + down * HEIGHT_STEP);
       });
       diagonal(s + 1, hill);
     }
@@ -371,6 +386,7 @@ export class MapRenderer {
     const u0 = Math.floor(cu);
     const v0 = Math.floor(cv);
     const roofs: Array<[string, number, number, number]> = [];
+    const decks: Array<[Frame, number, number]> = [];
     for (let s = 0; s <= 10; s++) {
       for (let du = Math.max(0, (s - 3) >> 1); du <= Math.min(s, (s + 3) >> 1); du++) {
         const u = u0 + du;
@@ -379,6 +395,17 @@ export class MapRenderer {
         const i = tileAt(view, u, v);
         const own = groundHeight(world, i);
         if (s > 0 && world.level[i]! >= h + 1.5) this.addGround(q, world, u, v, clip);
+        const deck = this.decks.get(v * view.viewWidth + u);
+        if (deck) {
+          // What is on the bridge or its ramp only has the near railing in front of it.
+          const onIt = h > deck.height - 1.5;
+          const railing = cu < u + (deck.alongU ? 1 : 0.75) && cv < v + (deck.alongU ? 0.75 : 1);
+          const below = cu < u + (deck.alongU ? 1 : 0.8) && cv < v + (deck.alongU ? 0.8 : 1);
+          if (onIt ? railing : below) {
+            const { px, py } = tileTop(u, v, own);
+            for (const [name, down] of onIt ? [deck.front] : [...deck.pieces, deck.front]) decks.push([frame(name)!, px, py + down * HEIGHT_STEP]);
+          }
+        }
         const o = this.objects[v * view.viewWidth + u];
         if (!o || o.strip === 'flat') continue;
         if (o.over && cu < u + 1 && cv < v + 1) for (const name of o.over) roofs.push([name, u, v, own]);
@@ -394,6 +421,7 @@ export class MapRenderer {
         const { px, py } = tileTop(u, v, own);
         q.add(f, px, py - TILE_H * -o.back - o.lift * HEIGHT_STEP, clip);
       }
+      for (const [f, x, y] of decks.splice(0)) q.add(f, x, y, clip);
       for (const [name, u, v, h0] of roofs.splice(0)) {
         const { px, py } = tileTop(u, v, h0);
         q.add(frame(name)!, px, py, clip);

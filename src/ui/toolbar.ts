@@ -2,7 +2,7 @@
 
 import { iconize, rich } from './icons.ts';
 
-export type Tool = 'view' | 'road' | 'busstop' | 'truckstop' | 'depot' | 'tunnel' | 'rail' | 'station' | 'raildepot' | 'siding' | 'signal' | 'power' | 'transformer' | 'demolish';
+export type Tool = 'view' | 'road' | 'busstop' | 'truckstop' | 'depot' | 'tunnel' | 'rail' | 'station' | 'raildepot' | 'siding' | 'bridge' | 'signal' | 'power' | 'transformer' | 'demolish';
 export type Mode = 'road' | 'rail' | 'power';
 
 const TOOLS: Array<{ id: Tool; label: string; icon: string; modes?: Mode[] }> = [
@@ -14,6 +14,7 @@ const TOOLS: Array<{ id: Tool; label: string; icon: string; modes?: Mode[] }> = 
   { id: 'rail', label: 'Track', icon: '🛤', modes: ['rail'] },
   { id: 'station', label: 'Station', icon: '🚉', modes: ['rail'] },
   { id: 'siding', label: 'Passing track', icon: '🔀', modes: ['rail'] },
+  { id: 'bridge', label: 'Bridge', icon: '🌉', modes: ['rail'] },
   { id: 'signal', label: 'Signal', icon: '🚦', modes: ['rail'] },
   { id: 'raildepot', label: 'Train depot', icon: '🏭', modes: ['rail'] },
   { id: 'tunnel', label: 'Tunnel', icon: '🕳', modes: ['road', 'rail'] },
@@ -38,6 +39,7 @@ const HINTS: Record<Tool, string> = {
   rail: 'Drag to lay track, or tap a tile for arrows · cross roads straight over',
   station: 'Drag 2–6 tiles in a line (empty land or track) for a station · drag on from a platform, or tap the tile after it, to make it longer',
   siding: 'Drag along a straight track to lay a second one beside it, where trains can pass each other',
+  bridge: 'Drag straight across a track or road · the ramps are added for you, so trains pass above and below',
   signal: 'Tap straight track before a switch or crossing · tap again to turn the signal round, once more for both ways',
   raildepot: 'Tap an empty tile at the end of a track to build a train depot',
   tunnel: 'Drag from the foot of a hill towards the other side · the exit is found for you',
@@ -57,14 +59,16 @@ export class Toolbar {
 
   constructor(root: HTMLElement, onTool: (tool: Tool) => void, onUndo: () => void) {
     root.innerHTML = `
-      <div class="hint" id="hint"></div>
+      <div class="hintrow">
+        <div class="hint" id="hint"></div>
+        <button type="button" class="undo" id="undo" aria-label="Undo" title="Undo" disabled><span class="icon">↶</span></button>
+      </div>
       <div class="tools">
         <button type="button" class="tool mode" id="mode"><span class="icon">🚗</span><span>Road</span></button>
         ${TOOLS.map(
           (t) =>
             `<button type="button" class="tool" data-tool="${t.id}"><span class="icon">${t.icon}</span><span>${t.label}</span></button>`,
         ).join('')}
-        <button type="button" class="tool" id="undo"><span class="icon">↶</span><span>Undo</span></button>
       </div>
     `;
     iconize(root);

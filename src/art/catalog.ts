@@ -213,6 +213,10 @@ export function catalog(): Entry[] {
       }
     }
   }
+  for (const r of [0, 3]) for (const kind of RAIL_BRIDGES) {
+    out.push({ name: `legs.${kind}.${r}`, solids: place(M.legs(kind), 0, 0, 0, r) });
+    out.push({ name: `flyover.${kind}.${r}`, solids: place(M.bridge(kind, true, false, true), 0, 0, 0, r) });
+  }
   turned('portal.road', M.portal(false));
   turned('portal.rail', M.portal(true));
   turned('crossing', M.crossing());

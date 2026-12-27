@@ -5,6 +5,7 @@
 import { BLENDS, BOATS, CLUMPS, HOUSES, PERIOD, PROMENADES, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, type Kind, type RailBridge, type RoadBridge, type Soil } from '../art/kinds.ts';
 import { Occupant, Terrain, WaterKind, type IndustryType } from '../mapgen/types.ts';
 import { bridgeAt } from '../sim/bridges.ts';
+import { deckAt, deckOf } from '../sim/flyover.ts';
 import { RoadOwner } from '../sim/constants.ts';
 import { hasTransformer } from '../sim/power.ts';
 import { diagonalOf, twinOf } from '../sim/diagonal.ts';
@@ -208,11 +209,11 @@ function waterEdge(world: World, view: MapView, u: number, v: number, i: number,
  * What a bridge looks like: masonry near towns, steel in the hills, timber in
  * the woods and otherwise by chance; long bridges are steel or stone. All tiles of one bridge look the same.
  */
-export function bridgeKind(world: World, i: number): RoadBridge | RailBridge {
+export function bridgeKind(world: World, i: number, over?: readonly number[]): RoadBridge | RailBridge {
   const { map } = world;
   const { width } = map;
-  const rail = world.rails[i] !== 0;
-  const span = bridgeAt(world, i);
+  const rail = over !== undefined || world.rails[i] !== 0;
+  const span = over ?? bridgeAt(world, i);
   const first = span[0] ?? i;
   const x = first % width;
   const y = (first - x) / width;
@@ -319,6 +320,30 @@ export function hallAt(world: World, stop: Stop, i: number): { row: number[]; be
   const row: number[] = [];
   for (let t = first; t >= 0; t = next(t, step)) row.push(t);
   return row.some((t) => next(t, side) >= 0 || next(t, -side) >= 0) ? { row, beside: same } : null;
+}
+
+/** A railway bridge above a tile, as pictures from the ground up; `front` is the railing on the near side. */
+export interface DeckView {
+  pieces: Piece[];
+  front: Piece;
+  alongU: boolean;
+  /** The height of its track. */
+  height: number;
+}
+
+export function deckView(world: World, view: MapView, u: number, v: number): DeckView | null {
+  const i = tileAt(view, u, v);
+  const bits = i < 0 ? 0 : deckOf(world, i);
+  if (bits === 0) return null;
+  const alongU = (view.maskToView(bits) & 10) !== 0;
+  const turn = alongU ? 0 : 3;
+  const kind = bridgeKind(world, i, deckAt(world, i));
+  const height = world.tunnelHeight[i]!;
+  const up = height - groundHeight(world, i);
+  const pieces: Piece[] = [];
+  for (let k = 0; k < up; k++) pieces.push([`legs.${kind}.${turn}`, -k]);
+  pieces.push([`flyover.${kind}.${turn}`, -up], [`rail.${view.maskToView(bits)}`, -up]);
+  return { pieces, front: [`bridge_front.rail.${kind}.${turn}`, -up], alongU, height };
 }
 
 /** What stands on a tile, or null. Things on 2x2 tiles belong to their front tile. */

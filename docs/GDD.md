@@ -213,6 +213,7 @@ kommer oven i den almindelige betaling for kullet. Tal ligger i `src/data/power.
 | Vej | $100 | Byernes egne veje må bruges gratis |
 | Jernbane | $200 | Lige stykker, sving og skrå stykker |
 | Bro (vej/bane) | $1.000 pr. vandfelt | Over floder, søer og hav, højst 10 vandfelter |
+| Jernbanebro over spor og veje | $2.000 pr. brofelt | Plus spor og ramper; højst 10 brofelter |
 | Tunnel (vej/bane) | $2.000 | Lige, højst 20 felter med åbningerne |
 | Busstoppested / læsseplads | $800 | Opland 3 felter; på lige vej eller for enden af en vej |
 | Elledning | $500 | Ens overalt; går over alt andet (afsnit 4.4) |
@@ -343,6 +344,24 @@ når et tog har den på sin rute. Spillet husker, hvordan linjerne er
 trukket, så også korte, skrå linjer over hinanden bliver til kryds og ikke skifter, for
 eksempel når to spor bytter plads. Slutter en linje på et andet spor, kobles de sammen med
 et skifte. Spor fra ældre gemte spil bedømmes stadig på formen.
+
+**Jernbanebroer over spor og veje:** værktøjet *Bridge* bygger en bro, når man trækker lige
+hen over spor eller veje. Broen ligger 3 trin højere end det, den går over, så tog og
+vejkøretøjer kører under den uden at vente, og sporene er ikke forbundet.
+- Ramperne laves automatisk: to hævede felter på hver side på fladt land. Trækkes der
+  længere, lægges der spor hele vejen, og spor i samme linje kobles på.
+- Prisen er $2.000 pr. brofelt plus almindeligt spor og $150 pr. trin for ramperne. Over ét
+  spor på græs er det $3.700.
+- Broen er lige, højst 10 felter og kun over land. Den kan gå over flere spor og veje på én
+  gang, også byernes gader. Ligger der et spor eller en vej, hvor rampen skulle være, bliver
+  broen længere.
+- Det, der er under broen, skal krydse lige. Perroner, stop, signaler, depoter, huse, skifter,
+  skrå spor og andre broer kan ikke ligge under den, og der kan ikke bygges skifte på toppen
+  af rampen.
+- Trækkes *Bridge* hen over et gammelt kryds eller en overkørsel, løftes sporet i
+  trækkets retning op på broen (ikke mens et tog bruger det).
+- *Remove* på broen eller toppen af rampen fjerner bro og ramper; det nedenunder bliver.
+- Tog kører 30 % langsommere op ad rampen, som på andre bakker.
 
 **Skrå spor side om side:** to skrå spor kan ligge klods op ad hinanden. De deler hvert
 andet felt, men er to adskilte spor: tog kan køre på begge samtidig og kan ikke skifte
@@ -496,7 +515,7 @@ Passagertaksten var 4, men så vandt fire passagertog alene Normal omkring 1937.
 - **Tilstande:** Se · Vej · Jernbane · Station · Depot · Tunnel · Elledning · Nedrivning. Tilstanden
   vælges i en værktøjslinje nederst, hvor tommelfingeren når. En knap 🚗/🚂/⚡
   skifter mellem vejværktøjer (vej, busstop, læsseplads, depot),
-  jernbaneværktøjer (spor, banegård, vigespor, signal, togdepot) og strøm (elledning, transformator). Tunnel findes ved
+  jernbaneværktøjer (spor, banegård, vigespor, bro, signal, togdepot) og strøm (elledning, transformator). Tunnel findes ved
   både vej og jernbane. Kraftværkets panel har også knappen "Build power line".
 - **Se-tilstand:** træk med én finger for at panorere, knib for at zoome, tryk
   for at se info om et felt, et køretøj eller en by.
@@ -519,7 +538,7 @@ Passagertaksten var 4, men så vandt fire passagertog alene Normal omkring 1937.
   tunneler og i depotet. Man kan stadig zoome og dreje kortet. En linje nederst
   viser navn og status; et tryk på den åbner panelet. Det stopper med ✕, når man
   trækker i kortet, bygger, redigerer en rute eller sælger køretøjet.
-- **Fortryd** (Undo) af de seneste 10 byggehandlinger. Fortryd refunderer hele
+- **Fortryd** (Undo, knappen ↶ ved siden af teksten over værktøjslinjen) af de seneste 10 byggehandlinger. Fortryd refunderer hele
   prisen.
 - **Top-bar:** ☰-menu, dato, hastighed (pause/1x/2x/4x), rotation, penge,
   fremskridt mod målet (🎯), tilskud (🏆) og nyheder (📰).

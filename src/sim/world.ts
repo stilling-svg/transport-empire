@@ -42,6 +42,7 @@ import { MAX_STATION_TILES, fitting, hasKind, joinable, mergeStops, priceOf, sto
 import { planSiding, type SidingPlan } from './passing.ts';
 import { roadSpeedFactor } from './weather.ts';
 import { allSides, twinOf } from './diagonal.ts';
+import { deckAt, deckOf, ontoDeck, planFlyover, type FlyoverPlan } from './flyover.ts';
 import { SIGNAL_PRICE, nextSetting, signalProblem } from './signals.ts';
 import { recordStroke } from './strokes.ts';
 import { cutSide, onItsWay, separateTracks } from './parallel.ts';
@@ -366,6 +367,7 @@ export class World {
       if (this.signals[i] !== 0) value += SIGNAL_PRICE;
       if (hasTransformer(this, i)) value += POWER.transformer;
       if (twinOf(this.rails, i)) value += costs.railPerTile;
+      else if (deckOf(this, i)) value += costs.flyoverPerTile;
       else if (this.roads[i + this.size] !== 0 || this.rails[i + this.size] !== 0) value += costs.tunnelPerTile;
       const bridge = this.map.water[i] !== WaterKind.None;
       if (this.roadOwner[i] === RoadOwner.Player && this.depotAt[i]! < 0) {
@@ -443,6 +445,15 @@ export class World {
     if (joins.some((i) => onItsWay(this, i + this.size))) return { ok: false, cost: 0, reason: 'A train is using this track' };
     if (!this.finance.canAfford(plan.cost)) return { ok: false, cost: plan.cost, reason: NOT_ENOUGH_MONEY };
     this.saveUndo(plan.cost);
+    this.layTrack(plan);
+    this.finance.spend('construction', plan.cost);
+    return { ok: true, cost: plan.cost };
+  }
+
+  /** Lays the track of a plan that is allowed and paid for. */
+  private layTrack(plan: RoadPlan): void {
+    const path = plan.tiles.map((t) => t.index);
+    const [twins, joins] = [plan.twins ?? [], plan.joins ?? []];
     recordStroke(this, path);
     for (const i of joins) {
       this.rails[i] = allSides(this.rails, i);
@@ -462,8 +473,73 @@ export class World {
       this.dirty.add(t.index);
     }
     this.raise(plan.raised);
+  }
+
+  planFlyover(drag: readonly number[]): FlyoverPlan {
+    return planFlyover(this, drag);
+  }
+
+  /** Builds a railway bridge with its ramps over track and roads. Track in line is lifted onto it. */
+  buildFlyover(drag: readonly number[]): ActionResult {
+    const plan = this.planFlyover(drag);
+    if (!plan.ok) return { ok: false, cost: 0, reason: plan.reason };
+    if (!this.finance.canAfford(plan.cost)) return { ok: false, cost: plan.cost, reason: NOT_ENOUGH_MONEY };
+    this.saveUndo(plan.cost);
+    for (const side of plan.sides) this.layTrack(side);
+    const { dir, deck } = plan;
+    const along = dir | dirInfo(dir).opposite;
+    // Each ramp leads up to the deck.
+    const tops = plan.sides.map((s) => s.tiles[s.tiles.length - 1]!.index);
+    this.rails[tops[0]!] = this.rails[tops[0]!]! | dir;
+    this.rails[tops[1]!] = this.rails[tops[1]!]! | dirInfo(dir).opposite;
+    for (const i of deck) {
+      if (this.roads[i] === 0) this.clearForBuilding(i);
+      if ((this.rails[i]! & along) !== 0) {
+        this.rails[i] = this.rails[i]! & ~along;
+        this.strokes[i] = 0;
+      }
+      this.rails[i + this.size] = along;
+      this.tunnelHeight[i] = plan.height;
+      this.settle(i);
+      this.dirty.add(i);
+    }
     this.finance.spend('construction', plan.cost);
     return { ok: true, cost: plan.cost };
+  }
+
+  /** The tiles of a railway bridge with the ramps that were raised for it, or why it has to stay. */
+  private bridgeParts(deck: readonly number[]): { tops: number[]; ramps: number[] } {
+    const { width } = this.map;
+    const along = deckOf(this, deck[0]!);
+    const step = along === 10 ? 1 : width;
+    const tops = [deck[0]! - step, deck[deck.length - 1]! + step];
+    const ramps: number[] = [];
+    for (const [k, way] of [-step, step].entries()) {
+      for (let i = tops[k]!, n = 0; n < costs.flyoverClearance; i += way, n++) {
+        const plain = i >= 0 && i < this.size && this.rails[i] !== 0 && (this.rails[i]! & ~along) === 0 && this.roads[i] === 0 && this.stopAt[i]! < 0;
+        if (!plain || this.level[i]! <= this.map.heights[i]! || deckOf(this, i) !== 0) break;
+        // The next bridge keeps its ramp.
+        if (n > 0 && ontoDeck(this, i) !== 0) break;
+        ramps.push(i);
+      }
+    }
+    return { tops, ramps };
+  }
+
+  private removeFlyover(deck: readonly number[], parts: { tops: number[]; ramps: number[] }): void {
+    const way = deck.length > 1 ? dirBetween(this.map.width, deck[0]!, deck[1]!) : deckOf(this, deck[0]!) === 10 ? 2 : 4;
+    for (const i of deck) {
+      this.rails[i + this.size] = 0;
+      this.tunnelHeight[i] = 0;
+      this.dirty.add(i);
+    }
+    for (const [k, bit] of [way, dirInfo(way).opposite].entries()) {
+      const i = parts.tops[k]!;
+      this.rails[i] = this.rails[i]! & ~bit;
+      this.settle(i);
+      this.dirty.add(i);
+    }
+    for (const i of parts.ramps) this.clearRailTile(i);
   }
 
   planSiding(drag: readonly number[]): SidingPlan {
@@ -520,6 +596,11 @@ export class World {
     this.dirty.add(i);
     this.finance.spend('construction', cost);
     return { ok: true, cost };
+  }
+
+  /** The tile next to `i` in a direction, or -1 without one. */
+  private stepFrom(i: number, bit: number): number {
+    return bit === 0 ? -1 : i + dirInfo(bit).dx + dirInfo(bit).dy * this.map.width;
   }
 
   /** The tiles beside a tile. */
@@ -779,6 +860,8 @@ export class World {
     };
     const inUse = (i: number): boolean => busy.has(i) || trainOn(i);
     const wanted = new Set(tiles);
+    /** Tiles where a bridge was taken away just now. */
+    const gone = new Set<number>();
     for (const i of wanted) {
       if (i < 0 || i >= this.size) continue;
       // A tap takes the signal and leaves the track, also with trains on it.
@@ -788,6 +871,20 @@ export class World {
         removed++;
         continue;
       }
+      // A railway bridge goes as a whole with its ramps; what runs below it stays.
+      const deck = deckAt(this, deckOf(this, i) ? i : this.stepFrom(i, ontoDeck(this, i)));
+      if (deck.length > 0) {
+        const parts = this.bridgeParts(deck);
+        if ([...deck.map((t) => t + this.size), ...parts.ramps, ...parts.tops].some((t) => onItsWay(this, t))) {
+          reason ??= 'A train is using this bridge';
+          continue;
+        }
+        this.removeFlyover(deck, parts);
+        for (const t of [...deck, ...parts.ramps]) gone.add(t);
+        removed++;
+        continue;
+      }
+      if (gone.has(i)) continue;
       // A power line over the player's road stays until the road is gone.
       if (this.power[i] !== 0 && !own(i)) {
         // A transformer station goes first and leaves the line.
@@ -878,6 +975,7 @@ export class World {
       return { ok: false, cost: 0, reason: 'Stops must be placed on a road' };
     }
     if (this.rails[i] !== 0) return { ok: false, cost: 0, reason: 'Not on a level crossing' };
+    if (deckOf(this, i) !== 0) return { ok: false, cost: 0, reason: 'Not below a bridge' };
     if (this.map.water[i] !== WaterKind.None) return { ok: false, cost: 0, reason: 'Not on a bridge' };
     if (this.portal[i] !== 0) return { ok: false, cost: 0, reason: 'Not in a tunnel entrance' };
     const bits = this.roads[i]!;
@@ -902,7 +1000,7 @@ export class World {
     const { width, height } = map;
     if (i < 0 || i >= this.size) return { ok: false, cost: 0, reason: 'Outside the map' };
     if (map.water[i] !== WaterKind.None) return { ok: false, cost: 0, reason: 'Cannot build on water' };
-    if (map.occupant[i] !== Occupant.None || this.roads[i] !== 0 || this.rails[i] !== 0 || this.depotAt[i]! >= 0 || hasTransformer(this, i)) {
+    if (map.occupant[i] !== Occupant.None || this.roads[i] !== 0 || this.rails[i] !== 0 || this.depotAt[i]! >= 0 || hasTransformer(this, i) || deckOf(this, i) !== 0) {
       return { ok: false, cost: 0, reason: 'Something is in the way' };
     }
     const x = i % width;
@@ -921,7 +1019,7 @@ export class World {
       // Track into a crossing, bridge or platform must stay straight.
       if (kind === 'rail' && (this.roads[n] !== 0 || this.stopAt[n]! >= 0 || this.signals[n] !== 0)) continue;
       if (kind === 'road' && this.rails[n] !== 0) continue;
-      if (this.portal[n] !== 0) continue;
+      if (this.portal[n] !== 0 || deckOf(this, n) !== 0 || ontoDeck(this, n) !== 0) continue;
       if (!best || Math.abs(up) < Math.abs(best.up)) best = { d, n, up };
     }
     if (best) {

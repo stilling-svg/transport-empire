@@ -507,10 +507,16 @@ const trestle: Material = (a, b) => {
 /**
  * A bridge along u: the deck with the railing on its far side or, as the
  * `front`, only the railing on the near side, which goes in front of traffic.
+ * Over `land` it is dark below instead of blue.
  */
-export function bridge(kind: RoadBridge | RailBridge, rail: boolean, front: boolean): Solid[] {
+export function bridge(kind: RoadBridge | RailBridge, rail: boolean, front: boolean, land = false): Solid[] {
   const out: Solid[] = [];
-  const deck = (top: Material, side: Material): void => {
+  const deck = (top: Material, wet: Material): void => {
+    const dry: Material = (a, b) => {
+      const c = wet(a, b);
+      return c && c[0] === C.WATER ? [C.COAL, 0.4] : c;
+    };
+    const side = land ? dry : wet;
     if (!front) out.push(...box(0, 7, -5.5, 32, 25, 0, { top, v: side, u: side }));
   };
   const v = front ? 24.8 : 6.4;
@@ -563,6 +569,18 @@ export function pier(kind: RoadBridge | RailBridge, rail: boolean): Solid[] {
       return box(11, 9, -8, 21, 23, 0, { top: plain(C.STEEL), v: lattice(rail ? C.STEEL : C.GREEN, 8, 10, rail ? 0 : 1.3), u: lattice(rail ? C.STEEL : C.GREEN, 8, 7, rail ? 0 : 1.3) });
     case 'wood':
       return [6, 25].flatMap((u) => box(u - 1, 8, -8, u + 1, 24, 0, { top: plain(C.WOOD), v: plain(C.WOOD, 0.4), u: lattice(C.WOOD, 8, 8, 0.4) }));
+  }
+}
+/** The legs of a bridge over track or a road, one height step tall: at both ends of the tile, so there is room between them. */
+export function legs(kind: RailBridge): Solid[] {
+  const pair = (half: number, m: { top: Material; v: Material; u: Material } | Material): Solid[] => [0, 32 - half].flatMap((u) => box(u, 9, 0, u + half, 23, 8, m));
+  switch (kind) {
+    case 'stone':
+      return pair(3, bricks(C.ROCK));
+    case 'steel':
+      return pair(2.4, { top: plain(C.STEEL), v: plain(C.STEEL, 0.3), u: lattice(C.STEEL, 8, 7, 0) });
+    case 'wood':
+      return pair(2, { top: plain(C.WOOD), v: plain(C.WOOD, 0.4), u: lattice(C.WOOD, 8, 8, 0.4) });
   }
 }
 /** A tunnel mouth facing +v, at the back of the tile: a stone (or for trains brick) arch in the hillside. */

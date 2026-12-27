@@ -1,4 +1,5 @@
 /** What can be seen of a vehicle at a tunnel entrance. */
+import { deckOf } from '../sim/flyover.ts';
 import type { World } from '../sim/world.ts';
 import { TILE_W } from './iso.ts';
 import type { Clip } from './mapRenderer.ts';
@@ -18,6 +19,7 @@ export function visiblePart(world: World, view: MapView, p: Place, u: number, v:
   const { width } = world.map;
   const at = world.surface(p.tile);
   const under = at !== p.tile;
+  if (under && deckOf(world, at) !== 0) return null;
   // The entrance is this tile, or the one before or after it underground.
   let entrance = -1;
   if (!under) {

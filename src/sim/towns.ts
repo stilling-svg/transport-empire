@@ -13,6 +13,7 @@ import data from '../data/towns.json' with { type: 'json' };
 import { Occupant, Terrain, WaterKind } from '../mapgen/types.ts';
 import type { CargoId } from './cargo.ts';
 import { DIRS, RoadOwner, dirBetween } from './constants.ts';
+import { deckOf } from './flyover.ts';
 import { stopCatchment } from './stations.ts';
 import type { World } from './world.ts';
 
@@ -194,6 +195,7 @@ function freeLand(world: World, i: number, centreHeight: number): boolean {
     map.terrain[i] !== Terrain.Farmland &&
     world.roads[i] === 0 &&
     world.rails[i] === 0 &&
+    deckOf(world, i) === 0 &&
     world.stopAt[i]! < 0 &&
     world.depotAt[i]! < 0 &&
     !hasTransformer(world, i) &&
@@ -257,7 +259,7 @@ function extendStreet(world: World, townId: number): boolean {
   let best = null as [number, number] | null;
   let bestScore = Infinity;
   forArea(world, town.x, town.y, data.maxRadius - 1, (i, x, y) => {
-    if (!isTownStreet(world, i) || world.rails[i] !== 0 || world.stopAt[i]! >= 0 || world.portal[i] !== 0) return;
+    if (!isTownStreet(world, i) || world.rails[i] !== 0 || world.stopAt[i]! >= 0 || world.portal[i] !== 0 || deckOf(world, i) !== 0) return;
     // Only streets that belong to this town (nearest town centre).
     if (nearestTown(world, x, y) !== townId) return;
     for (const d of DIRS) {
@@ -350,7 +352,7 @@ function joinStreets(world: World, a: number, b: number): void {
     const [nx, ny] = [x + d.dx, y + d.dy];
     if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
     const n = ny * width + nx;
-    if (n === a || !isTownStreet(world, n) || world.rails[n] !== 0 || world.stopAt[n]! >= 0 || world.portal[n] !== 0) continue;
+    if (n === a || !isTownStreet(world, n) || world.rails[n] !== 0 || world.stopAt[n]! >= 0 || world.portal[n] !== 0 || deckOf(world, n) !== 0) continue;
     if (Math.abs(heights[n]! - heights[b]!) > costs.maxRoadClimb) continue;
     if (roadAlongside(world, x, y, d.dx !== 0) || roadAlongside(world, nx, ny, d.dx !== 0)) continue;
     world.roads[b] = world.roads[b]! | d.bit;

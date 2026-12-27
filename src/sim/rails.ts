@@ -2,6 +2,7 @@
  * Railway rules: where track can go, what it costs, level crossings and
  * stations (GDD 5.1).
  */
+import { deckOf, ontoDeck, underDeck } from './flyover.ts';
 import { hasTransformer } from './power.ts';
 import costs from '../data/costs.json' with { type: 'json' };
 import vehicleData from '../data/vehicles.json' with { type: 'json' };
@@ -17,8 +18,8 @@ import { portalProblem } from './tunnels.ts';
 export const MIN_STATION = vehicleData.trains.minStationLength;
 export const MAX_STATION = vehicleData.trains.maxStationLength;
 
-/** Checks a path of 4-adjacent tiles for track and works out the price; `platform` tiles get level (with `join`). */
-export function planRail(state: RoadState, path: readonly number[], platform: readonly number[] = [], join = -1): RoadPlan {
+/** Checks a path of 4-adjacent tiles for track and works out the price; `platform` tiles get level (with `join`), those in `fixed` that height. */
+export function planRail(state: RoadState, path: readonly number[], platform: readonly number[] = [], join = -1, fixed?: ReadonlyMap<number, number>): RoadPlan {
   const { map, rails } = state;
   const { width } = map;
   const tiles: PlannedTile[] = [];
@@ -30,7 +31,7 @@ export function planRail(state: RoadState, path: readonly number[], platform: re
   let reason: string | undefined = ok ? undefined : 'Drag across at least two tiles';
 
   const decks = planDecks(state, 'rail', path);
-  const levels = planLevels(state, 'rail', path, decks, platform, join);
+  const levels = planLevels(state, 'rail', path, decks, platform, join, fixed);
   const levelOf = levels.of;
   /** Water without a possible bridge has its own explanation. */
   const noBridge = (i: number): boolean => 'reason' in (decks.get(i) ?? {});
@@ -56,6 +57,8 @@ export function planRail(state: RoadState, path: readonly number[], platform: re
 
       const entrance = portalProblem(state, 'rail', i, [prev, next].filter((n) => n >= 0).map((n) => dirBetween(width, i, n)));
       if (entrance) fail(entrance);
+      const under = underDeck(state, i, [prev, next].filter((n) => n >= 0).reduce((m, n) => m | dirBetween(width, i, n), 0));
+      if (under) fail(under);
 
       const deck = decks.get(i);
       if (deck) {
@@ -109,7 +112,8 @@ export function planRail(state: RoadState, path: readonly number[], platform: re
         let c = costs.railPerTile * (TERRAIN_MULT[terrain] ?? 1);
         if (terrain === Terrain.Forest && !second) c += costs.forestClearing;
         if (terrain === Terrain.Jungle && !second) c += costs.jungleClearing;
-        const sloped = [prev, next].some((n) => n >= 0 && levelOf(n) !== levelOf(i));
+        // The ramps of a bridge pay for their height only.
+        const sloped = !fixed && [prev, next].some((n) => n >= 0 && levelOf(n) !== levelOf(i));
         if (sloped) c *= costs.slopeMultiplier;
         tile.cost = Math.round(c);
       }
@@ -132,6 +136,15 @@ export function planRail(state: RoadState, path: readonly number[], platform: re
       const own = (i: number, bit: number): boolean => (allSides(rails, i) & bit) !== 0 || twins.some(([t]) => t === i);
       if (!own(a, d)) links.push([a, d]);
       if (!own(b, back)) links.push([b, back]);
+    }
+    // The top of a ramp leads onto its bridge and nowhere else.
+    for (const t of tiles) {
+      const bits = links.filter(([i]) => i === t.index).reduce((m, [, b]) => m | b, rails[t.index]!);
+      if (ontoDeck(state, t.index) !== 0 && bits !== 5 && bits !== 10) {
+        ok = false;
+        t.ok = false;
+        reason ??= 'No switches at the top of a ramp';
+      }
     }
     // A tile with a signal, and a crossing or bridge, must stay a straight line after building.
     for (const t of tiles) {
@@ -265,6 +278,8 @@ export function checkPlatform(
     }
     if ((rails[i]! & ~bits) !== 0) return { reason: 'Platforms need straight track without junctions' };
     if (state.roads[i] !== 0) return { reason: 'Not on a level crossing' };
+    if (deckOf(state, i) !== 0) return { reason: 'Not below a bridge' };
+    if (ontoDeck(state, i) !== 0) return { reason: 'Not on the ramp of a bridge' };
     if (state.signals[i] !== 0) return { reason: 'A signal is in the way – remove it first' };
     if (state.portal[i] !== 0) return { reason: 'Not in a tunnel entrance' };
     if (map.water[i] !== WaterKind.None) return { reason: 'Not on a bridge' };

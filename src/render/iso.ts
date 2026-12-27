@@ -35,6 +35,8 @@ export function pickTile(
   view: { viewWidth: number; viewHeight: number; fromView(u: number, v: number): { x: number; y: number } },
   wx: number,
   wy: number,
+  /** The height of a bridge above a tile, if any: tapping it picks that tile. */
+  over: (tile: number) => number = () => 0,
 ): number {
   const a = wx / (TILE_W / 2);
   for (let h = map.maxHeight; h >= 0; h--) {
@@ -44,7 +46,7 @@ export function pickTile(
     if (u < 0 || v < 0 || u >= view.viewWidth || v >= view.viewHeight) continue;
     const { x, y } = view.fromView(u, v);
     const i = y * map.width + x;
-    if (map.heights[i] === h) return i;
+    if (map.heights[i] === h || over(i) === h) return i;
   }
   return -1;
 }

@@ -14,6 +14,7 @@ import events from '../data/events.json' with { type: 'json' };
 import { Occupant, Terrain, WaterKind, type IndustryType } from '../mapgen/types.ts';
 import { TICKS_PER_DAY } from './constants.ts';
 import { industryInfo, newIndustryStats } from './economy.ts';
+import { deckOf } from './flyover.ts';
 import { stopCatchment } from './stations.ts';
 import type { NewsKind, Vehicle } from './types.ts';
 import type { World } from './world.ts';
@@ -249,7 +250,7 @@ function findIndustrySpot(world: World, type: IndustryType, suits?: (x: number, 
     for (let dy = -1; dy <= 2 && ok; dy++) {
       for (let dx = -1; dx <= 2; dx++) {
         const i = (y + dy) * width + x + dx;
-        if (map.occupant[i] !== Occupant.None || world.roads[i] !== 0 || world.rails[i] !== 0 || world.power[i] !== 0) {
+        if (map.occupant[i] !== Occupant.None || world.roads[i] !== 0 || world.rails[i] !== 0 || world.power[i] !== 0 || deckOf(world, i) !== 0) {
           ok = false;
           break;
         }
@@ -288,7 +289,7 @@ export function addIndustry(world: World, type: IndustryType, tile: number): num
     }
   }
   if (type === 'farm') {
-    const built = (i: number): boolean => world.roads[i] !== 0 || world.rails[i] !== 0 || world.stopAt[i]! >= 0 || world.depotAt[i]! >= 0;
+    const built = (i: number): boolean => world.roads[i] !== 0 || world.rails[i] !== 0 || world.stopAt[i]! >= 0 || world.depotAt[i]! >= 0 || deckOf(world, i) !== 0;
     for (const i of layFields(map, map.industries[id]!, built)) world.dirty.add(i);
   }
   // Stops nearby now see the new industry.

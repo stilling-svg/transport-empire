@@ -22,6 +22,8 @@ import { TownLife, type Obstacle } from './townLife.ts';
 
 /** A picture drawn among the vehicles: `u`, `v`, `h` decide what hides it. */
 export interface Sprite {
+  /** On a railway bridge, or just coming onto it. */
+  high?: boolean;
   picture: string;
   x: number;
   y: number;

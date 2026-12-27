@@ -194,6 +194,7 @@ Indhold:
 - ✅ Korte skrå spor over hinanden bliver til kryds, også når to spor bytter plads (ønsket af ejeren).
 - ✅ Gul grænse viser, hvilke byer og industrier et stop eller en station når (ønsket af ejeren).
 - ✅ Lyssignaler, som spilleren selv placerer, og som togene retter sig efter (ønsket af ejeren).
+- ✅ Jernbanebroer over spor og veje med automatiske ramper (ønsket af ejeren).
 - ✅ Sværhedsgrader testet med computerspillere: lavere passagertakst og højere mål (godkendt af ejeren).
 - Balancering ud fra rigtige spiltests og ydelsesoptimering.
 

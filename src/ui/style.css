@@ -666,11 +666,31 @@ select {
   color: var(--ink);
 }
 
+/* What the tool says, and Undo beside it as long as there is something to undo. */
+.hintrow {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+}
+
+.undo {
+  flex: none;
+  width: 46px;
+  height: 44px;
+  padding: 0;
+}
+
+.undo:disabled {
+  display: none;
+}
+
 .hint {
   align-self: center;
   box-sizing: border-box;
   width: fit-content;
-  max-width: calc(100% - 20px);
+  min-width: 0;
   margin: 0 auto;
   padding: 6px 12px;
   font-size: 13px;

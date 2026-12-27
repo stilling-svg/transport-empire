@@ -10,6 +10,7 @@ import vehicleData from '../data/vehicles.json' with { type: 'json' };
 import { WaterKind } from '../mapgen/types.ts';
 import { DIRS, dirBetween } from './constants.ts';
 import { tileLength } from './diagonal.ts';
+import { deckOf } from './flyover.ts';
 import { findPathToAny } from './pathfinding.ts';
 import { linkedTile } from './tunnels.ts';
 import type { World } from './world.ts';
@@ -32,6 +33,7 @@ export function signalProblem(world: World, i: number): string | null {
   if (world.stopAt[i]! >= 0) return 'Not at a platform – place it on the track after the station';
   if (world.roads[i] !== 0) return 'Not on a level crossing';
   if (world.map.water[i] !== WaterKind.None) return 'Not on a bridge';
+  if (deckOf(world, i) !== 0) return 'Not below a bridge';
   if (world.portal[i] !== 0) return 'Not in a tunnel entrance';
   if (world.rails[i] !== 5 && world.rails[i] !== 10) return 'Signals stand beside straight track, not at a switch, bend or diagonal';
   return null;

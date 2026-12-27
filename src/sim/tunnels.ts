@@ -7,6 +7,7 @@
  * A tunnel is a straight line between two entrances at the same height. An
  * entrance is an ordinary tile with one side leading underground.
  */
+import { deckOf, ontoDeck } from './flyover.ts';
 import { hasTransformer } from './power.ts';
 import costs from '../data/costs.json' with { type: 'json' };
 import { Occupant, WaterKind } from '../mapgen/types.ts';
@@ -62,7 +63,7 @@ export function planTunnel(state: RoadState, kind: TunnelKind, start: number, to
     plan.tiles.push(i);
     if (heights[i] === h && map.water[i] === WaterKind.None) break;
     if (map.water[i] !== WaterKind.None) return no('Tunnels cannot go under water');
-    if (inUse(state, i)) return no(twinOf(state.rails, i) ? 'Two tracks side by side are in the way' : 'Another tunnel is in the way');
+    if (inUse(state, i)) return no(twinOf(state.rails, i) ? 'Two tracks side by side are in the way' : deckOf(state, i) ? 'A bridge is in the way' : 'Another tunnel is in the way');
   }
   const problem = entranceProblem(state, kind, start, d.opposite) ?? entranceProblem(state, kind, plan.tiles[plan.tiles.length - 1]!, bit);
   if (problem) return no(problem);
@@ -80,6 +81,7 @@ function entranceProblem(state: RoadState, kind: TunnelKind, i: number, out: num
   if (map.occupant[i] === Occupant.Town && own === 0) return 'Houses are in the way of the entrance';
   if (state.portal[i] !== 0) return 'There is already a tunnel entrance here';
   if (inUse(state, i)) return twinOf(state.rails, i) ? 'Two tracks side by side are in the way' : 'Another tunnel is in the way';
+  if (ontoDeck(state, i) !== 0) return 'The ramp of a bridge is in the way of the entrance';
   if (state.stopAt[i]! >= 0) return 'A stop is in the way of the entrance';
   if (state.depotAt[i]! >= 0) return 'A depot is in the way of the entrance';
   if (hasTransformer(state, i)) return 'A transformer station is in the way of the entrance';

@@ -7,6 +7,7 @@
 import costs from '../data/costs.json' with { type: 'json' };
 import { Occupant, WaterKind } from '../mapgen/types.ts';
 import type { Deck } from './bridges.ts';
+import { deckOf, ontoDeck } from './flyover.ts';
 import { DIRS, RoadOwner, dirBetween } from './constants.ts';
 import type { RoadState } from './roads.ts';
 
@@ -30,9 +31,10 @@ export const raiseCost = (state: RoadState, i: number, to: number): number => (t
 /**
  * Levels along a path of 4-adjacent tiles. `platform` tiles are all made level
  * with the highest of them, or with `join`, the platform they continue, and the
- * track beside them climbs up to it one step at a time.
+ * track beside them climbs up to it one step at a time. With `fixed`, the ramps
+ * of a bridge, those heights are used and nothing else changes.
  */
-export function planLevels(state: RoadState, kind: 'road' | 'rail', path: readonly number[], decks: ReadonlyMap<number, Deck>, platform: readonly number[] = [], join = -1): Levels {
+export function planLevels(state: RoadState, kind: 'road' | 'rail', path: readonly number[], decks: ReadonlyMap<number, Deck>, platform: readonly number[] = [], join = -1, fixed?: ReadonlyMap<number, number>): Levels {
   const { map } = state;
   const { width, heights, water } = map;
   const own = kind === 'road' ? state.roads : state.rails;
@@ -44,6 +46,11 @@ export function planLevels(state: RoadState, kind: 'road' | 'rail', path: readon
   const levels: Levels = { of: (i) => raised.get(i) ?? now(i), raised };
   if (path.length < 2 || path.some((i, k) => i < 0 || i >= heights.length || (k > 0 && dirBetween(width, path[k - 1]!, i) === 0))) return levels;
 
+  if (fixed) {
+    for (const i of path) if (fixed.has(i) && fixed.get(i)! > now(i)) raised.set(i, fixed.get(i)!);
+    return levels;
+  }
+
   const isNew = path.some((i, k) => k > 0 && (own[i]! & dirBetween(width, i, path[k - 1]!)) === 0);
   const chain = isNew || platform.length > 0 ? [...onwards(state, own, path[0]!, path[1]!, path).reverse(), ...path, ...onwards(state, own, path[path.length - 1]!, path[path.length - 2]!, path)] : [...path];
 
@@ -51,6 +58,7 @@ export function planLevels(state: RoadState, kind: 'road' | 'rail', path: readon
   const canRaise = (k: number): boolean => {
     const i = chain[k]!;
     if (water[i] !== WaterKind.None || state.portal[i] !== 0 || state.stopAt[i]! >= 0 || state.depotAt[i]! >= 0) return false;
+    if (deckOf(state, i) !== 0 || ontoDeck(state, i) !== 0) return false;
     if (map.occupant[i] !== Occupant.None || state.roadOwner[i] === RoadOwner.Town) return false;
     if ((kind === 'road' ? state.rails : state.roads)[i] !== 0) return false;
     return DIRS.every((d) => (own[i]! & d.bit) === 0 || i + d.dx + d.dy * width === chain[k - 1] || i + d.dx + d.dy * width === chain[k + 1]);
@@ -115,7 +123,7 @@ function onwards(state: RoadState, own: Uint8Array, end: number, before: number,
   while (out.length <= costs.maxFill + 1 && state.portal[here] === 0) {
     const next = DIRS.filter((d) => (own[here]! & d.bit) !== 0 && here + d.dx + d.dy * width !== from).map((d) => here + d.dx + d.dy * width);
     const n = next[0];
-    if (next.length !== 1 || n === undefined || n < 0 || n >= heights.length || path.includes(n) || out.includes(n)) break;
+    if (next.length !== 1 || n === undefined || deckOf(state, n) !== 0 || n < 0 || n >= heights.length || path.includes(n) || out.includes(n)) break;
     out.push(n);
     [here, from] = [n, here];
   }

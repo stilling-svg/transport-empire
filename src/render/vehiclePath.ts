@@ -25,7 +25,7 @@ export interface Way {
   layer: Uint8Array;
   width: number;
   heights: Uint8Array;
-  /** Heights of the tunnels below the tiles. */
+  /** Heights of the tunnels below the tiles, and of the railway bridges above them. */
   tunnelHeight?: Uint8Array;
   /** Tiles that cannot be tilted: they climb between their middle and the edge. */
   flat?: (i: number) => boolean;
@@ -95,10 +95,12 @@ export function pointOnChain(chain: readonly number[], dist: number, way: Way): 
   /** How far above the level of the tile: ramps lie on the lower of two tiles. */
   function climb(): number {
     const at = ground(here);
-    if (at >= size || layer[here] === 0) return other === undefined ? 0 : (heightOf(other) - heightOf(here)) * Math.abs(s);
-    const up = sidesUp(layer, heights, width, at);
+    // In a tunnel and on a bridge it is level.
+    if (at >= size && layer[here] !== 0) return 0;
+    if (layer[here] === 0) return other === undefined ? 0 : (heightOf(other) - heightOf(here)) * Math.abs(s);
+    const up = sidesUp(layer, heights, width, at, way.tunnelHeight);
     if (up === 0) return 0;
-    const isUp = (i: number | undefined): boolean => i !== undefined && i !== here && ground(i) < size && heights[ground(i)]! > heights[at]!;
+    const isUp = (i: number | undefined): boolean => i !== undefined && i !== here && heightOf(i) > heights[at]!;
     const bits = allSides(layer, at);
     const sides = DIRS.filter((q) => bits & q.bit).length;
     if (sides > 2 || (up & (up - 1)) !== 0 || way.flat?.(at)) return isUp(other) ? 2 * Math.abs(s) : 0;

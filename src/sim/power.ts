@@ -9,6 +9,7 @@
  * A grid supplies one town, the nearest. With a transformer station anywhere on
  * it, it supplies them all.
  */
+import { deckOf } from './flyover.ts';
 import data from '../data/power.json' with { type: 'json' };
 import { Occupant, WaterKind } from '../mapgen/types.ts';
 import { DIRS, RoadOwner, dirBetween } from './constants.ts';
@@ -55,7 +56,7 @@ export function transformerProblem(world: World, i: number): string | null {
   if (hasTransformer(world, i)) return 'There is a transformer station already';
   if (world.power[i] === 0) return 'Tap a power line to put a transformer station on it';
   if (world.map.water[i] !== WaterKind.None) return 'Cannot build on water';
-  if (world.map.occupant[i] !== Occupant.None || world.roads[i] !== 0 || world.rails[i] !== 0 || world.depotAt[i]! >= 0) {
+  if (world.map.occupant[i] !== Occupant.None || world.roads[i] !== 0 || world.rails[i] !== 0 || world.depotAt[i]! >= 0 || deckOf(world, i) !== 0) {
     return 'Something is in the way: choose open land below the line';
   }
   return null;

@@ -3,6 +3,7 @@
  * nothing here changes prices or where things can be built. When the player
  * builds on a quay, the decoration gives way.
  */
+import { deckOf } from '../sim/flyover.ts';
 import { Occupant, Terrain, WaterKind, type GameMap } from '../mapgen/types.ts';
 import { RoadOwner } from '../sim/constants.ts';
 import { groundHeight } from './slopes.ts';
@@ -135,6 +136,7 @@ function findHarbours(world: World): Harbours {
     map.terrain[i] !== Terrain.Farmland &&
     world.roads[i] === 0 &&
     world.rails[i] === 0 &&
+    deckOf(world, i) === 0 &&
     world.stopAt[i]! < 0 &&
     world.depotAt[i]! < 0;
 

@@ -3,6 +3,7 @@
  * ground next to the mine, cost nothing and are in nobody's way. When the
  * player builds there, the pit moves to another free place or disappears.
  */
+import { deckOf } from '../sim/flyover.ts';
 import { Occupant, Terrain, WaterKind } from '../mapgen/types.ts';
 import type { World } from '../sim/world.ts';
 import { shoreOf } from './coast.ts';
@@ -52,6 +53,7 @@ function findPits(world: World): Map<number, Pit> {
     map.terrain[i] !== Terrain.Farmland &&
     world.roads[i] === 0 &&
     world.rails[i] === 0 &&
+    deckOf(world, i) === 0 &&
     world.power[i] === 0 &&
     world.stopAt[i]! < 0 &&
     world.depotAt[i]! < 0 &&

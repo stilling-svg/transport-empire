@@ -1,6 +1,7 @@
 /**
  * Road rules: what can be built where, and what it costs (GDD 3.2 and 5.1).
  */
+import { deckOf, ontoDeck, underDeck } from './flyover.ts';
 import { hasTransformer } from './power.ts';
 import costs from '../data/costs.json' with { type: 'json' };
 import { Occupant, Terrain, WaterKind, type GameMap } from '../mapgen/types.ts';
@@ -26,6 +27,8 @@ export interface RoadState {
   signals: Uint8Array;
   /** Height of the way on each tile: the ground, or the deck of a bridge. */
   level: Uint8Array;
+  /** How high the tunnel below a tile lies, or the deck of a railway bridge above it (see flyover.ts). */
+  tunnelHeight: Uint8Array;
 }
 
 export interface PlannedTile {
@@ -100,6 +103,8 @@ export function planRoad(state: RoadState, path: readonly number[]): RoadPlan {
 
       const entrance = portalProblem(state, 'road', i, [prev, next].filter((n) => n >= 0).map((n) => dirBetween(width, i, n)));
       if (entrance) fail(entrance);
+      const under = underDeck(state, i, [prev, next].filter((n) => n >= 0).reduce((m, n) => m | dirBetween(width, i, n), 0));
+      if (under) fail(under);
 
       const deck = decks.get(i);
       if (deck) {
@@ -109,6 +114,7 @@ export function planRoad(state: RoadState, path: readonly number[]): RoadPlan {
 
       if (state.rails[i] !== 0) {
         // Level crossing: straight across a straight railway at a right angle.
+        if (deckOf(state, i) === 0 && ontoDeck(state, i) !== 0) fail('The ramp of a bridge is in the way');
         if (state.signals[i] !== 0) fail('A signal is in the way – remove it first');
         const along = prev >= 0 && next >= 0 && dirBetween(width, prev, i) === dirBetween(width, i, next);
         const roadAxis = along ? axisOf(dirBetween(width, i, next)) : 0;

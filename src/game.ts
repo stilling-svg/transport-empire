@@ -36,6 +36,8 @@ import type { SeasonPainter } from './render/seasons.ts';
 import { farmFactor, seasonOf, weatherAt, type Season, type WeatherKind } from './sim/weather.ts';
 import { hasKind, tilesOf } from './sim/stations.ts';
 import { reachArea, reached } from './sim/reach.ts';
+import { deckAt, deckOf } from './sim/flyover.ts';
+import costs from './data/costs.json' with { type: 'json' };
 import { SIGNAL_PRICE, atSignal, nextSetting, roomAt, signalProblem } from './sim/signals.ts';
 import type { LocoId, Order, Stop, StopKind, Vehicle } from './sim/types.ts';
 import { MODELS, stopKindFor, type RoadModelId } from './sim/vehicles.ts';
@@ -595,7 +597,8 @@ export class Game {
 
   private pick(sx: number, sy: number): number {
     const w = this.camera.toWorld(sx, sy);
-    return pickTile({ ...this.world.map, heights: this.world.level }, this.renderer.view, w.x, w.y);
+    const { world } = this;
+    return pickTile({ ...world.map, maxHeight: world.map.maxHeight + costs.maxRaise + costs.flyoverClearance, heights: world.level }, this.renderer.view, w.x, w.y, (i) => (deckOf(world, i) ? world.tunnelHeight[i]! : 0));
   }
 
   /** Like pick, but a tap on the face of a slope or cliff finds the ground beside it. */
@@ -640,7 +643,7 @@ export class Game {
           }
         }
         const t = this.pick(x, y);
-        if (tool === 'road' || tool === 'rail' || tool === 'station' || tool === 'siding' || tool === 'power' || tool === 'demolish') {
+        if (tool === 'road' || tool === 'rail' || tool === 'station' || tool === 'siding' || tool === 'bridge' || tool === 'power' || tool === 'demolish') {
           extendPath(this.dragPath, t, this.world.map.width);
           this.previewDrag();
         } else if (tool === 'tunnel') {
@@ -669,6 +672,7 @@ export class Game {
         }
         if (tool === 'station') result = this.world.placeStation(this.dragPath);
         else if (tool === 'siding' && this.dragPath.length > 0) result = this.world.buildSiding(this.dragPath);
+        else if (tool === 'bridge' && this.dragPath.length > 0) result = this.world.buildFlyover(this.dragPath);
         else if (tool === 'tunnel' && this.dragPath.length > 0 && this.tapTile >= 0) {
           result = this.world.buildTunnel(this.toolbar.currentMode === 'rail' ? 'rail' : 'road', this.dragPath[0]!, this.tapTile);
         } else if (tool === 'raildepot' && this.tapTile >= 0) result = this.world.placeDepot(this.tapTile, 'rail');
@@ -929,6 +933,18 @@ export class Game {
       else this.overlay.showTiles(this.world, plan.path.length > 0 ? plan.path : this.dragPath, PREVIEW_BAD);
       if (plan.ok) this.toolbar.showHint(`Passing track · trains up to ${plan.wagons} wagon${plan.wagons > 1 ? 's' : ''} · ${formatMoney(plan.cost)}`, 'ok');
       else this.toolbar.showHint(plan.reason ?? 'Cannot build here', plan.path.length > 0 ? 'error' : 'info');
+    } else if (tool === 'bridge') {
+      const plan = this.world.planFlyover(this.dragPath);
+      if (plan.ok) {
+        const parts = plan.sides.flatMap((s) => s.tiles);
+        const deck = plan.deck.map((index) => ({ index, ok: true, cost: 0, bridge: true, level: plan.height }));
+        this.overlay.showPlan(this.world, { ok: true, tiles: [...parts, ...deck], cost: plan.cost, links: [], raised: [] });
+        const n = plan.deck.length;
+        this.toolbar.showHint(`Bridge · ${n} tile${n > 1 ? 's' : ''} + ${parts.length} of ramp and track · ${formatMoney(plan.cost)}`, 'ok');
+      } else {
+        this.overlay.showTiles(this.world, this.dragPath, PREVIEW_BAD);
+        this.toolbar.showHint(plan.reason ?? 'Cannot build here', this.dragPath.length < 2 ? 'info' : 'error');
+      }
     } else if (tool === 'tunnel') {
       if (this.dragPath.length === 0 || this.tapTile < 0) return;
       const mode = this.toolbar.currentMode === 'rail' ? 'rail' : 'road';
@@ -1134,6 +1150,7 @@ export class Game {
         station: 'Station built',
         raildepot: 'Train depot built',
         siding: 'Passing track built',
+        bridge: 'Bridge built',
         signal: result.cost > 0 ? 'Signal placed' : 'Signal turned',
         tunnel: 'Tunnel built',
         power: 'Power line built',
@@ -1271,6 +1288,7 @@ export class Game {
     } else if (hasRail) lines.push(water !== WaterKind.None ? 'Railway bridge' : 'Railway track');
     if (world.signals[tile] !== 0) lines.push(`🚦 Signal · ${this.signalNote(tile, world.signals[tile]!)}`);
     if (world.roads[tile + world.size] !== 0) lines.push('A road tunnel runs below');
+    else if (deckOf(world, tile)) lines.push(`Railway bridge above · ${deckAt(world, tile).length} tile${deckAt(world, tile).length > 1 ? 's' : ''}`);
     else if (world.rails[tile + world.size] !== 0 && !twinOf(world.rails, tile)) lines.push('A railway tunnel runs below');
     if (world.power[tile] !== 0) lines.push(`${hasTransformer(world, tile) ? '🔌 Transformer station' : '⚡ Power line'} · ${this.powerNote(tile)}`);
     this.showPanel({
