@@ -62,6 +62,7 @@
     }
   },
   "trains": {
+    "wrongWayDetour": 40,
     "locomotives": {
       "kestrel": {
         "name": "Kestrel",

@@ -6,8 +6,9 @@
  * be used, so trains never meet on the same track; they wait instead. Path
  * finding routes around reserved tiles, so stations with two platforms let
  * trains pass each other. If the way is taken, a train goes as far as a passing
- * track (see passing.ts) and waits there. Tiles behind it are released as it
- * moves.
+ * track (see passing.ts) and waits there. Signals the player places are places
+ * to wait as well (see signals.ts): a train then takes the line from one to the
+ * next. Tiles behind it are released as it moves.
  */
 import economy from '../data/economy.json' with { type: 'json' };
 import vehicleData from '../data/vehicles.json' with { type: 'json' };
@@ -16,9 +17,9 @@ import { DIRS, TICKS_PER_DAY, dirBetween } from './constants.ts';
 import { tileLength } from './diagonal.ts';
 import { loadMore, stopAccepts, stopSupplies, unloadAndLoad } from './economy.ts';
 import { SERVICE_TICKS, needsService, servicedReliability } from './events.ts';
-import { isLocked, keepsLineOpen, opensLine } from './lookahead.ts';
+import { isLocked, keepsLineOpen, leavesLineOpen, opensLine, usesSignals } from './lookahead.ts';
 import { hasSiding, pathToSiding, waitingTrains } from './passing.ts';
-import { findPathToAny } from './pathfinding.ts';
+import { atSignal, signalStops, trackPath, wrongWays } from './signals.ts';
 import { tilesOf } from './stations.ts';
 import { linkedTile } from './tunnels.ts';
 import type { LocoId, Order, Vehicle } from './types.ts';
@@ -173,7 +174,6 @@ export function openPlatforms(world: World, platforms: ReadonlySet<number>, bloc
  * false when the train has to wait where it is.
  */
 export function planTrain(world: World, v: Vehicle): boolean {
-  const { width, height } = world.map;
   const to = destination(world, v);
   if (!to) {
     v.state = 'idle';
@@ -186,15 +186,16 @@ export function planTrain(world: World, v: Vehicle): boolean {
   const beforeTail = v.trail.length > 1 ? v.trail[v.trail.length - 2]! : v.trail.length === 1 ? v.tile : -1;
   /** The shorter way of going on ahead and setting off backwards. */
   const shorter = (goals: Set<number>, taken?: (t: number) => boolean): { path: number[]; back: boolean } | null => {
-    const forward = findPathToAny(world.rails, width, height, v.tile, goals, v.trail[0] ?? -1, taken);
-    const backward = v.trail.length > 0 ? findPathToAny(world.rails, width, height, tail, goals, beforeTail, taken) : null;
+    const forward = trackPath(world, v.tile, goals, v.trail[0] ?? -1, taken);
+    const backward = v.trail.length > 0 ? trackPath(world, tail, goals, beforeTail, taken) : null;
     if (backward && (!forward || backward.length + 1 < forward.length)) return { path: backward, back: true };
     return forward && { path: forward, back: false };
   };
 
   const ideal = shorter(to.goals);
   const from = ideal?.back ? beforeTail : (v.trail[0] ?? -1);
-  const canWait = v.holding === true || (ideal !== null && hasSiding(world, ideal.path, from, v.wagons));
+  const signals = usesSignals(world, v);
+  const canWait = v.holding === true || signals || (ideal !== null && hasSiding(world, ideal.path, from, v.wagons));
   const open = openGoals(world, to, blocked, canWait);
   let way = ideal && shorter(open, blocked);
   let holding = false;
@@ -202,7 +203,17 @@ export function planTrain(world: World, v: Vehicle): boolean {
   /** On a line with passing tracks a train only moves if the others still get on. */
   const allowed = (path: number[], back: boolean, wait: boolean): boolean =>
     !canWait || v.stuckTicks > PATIENCE_TICKS || keepsLineOpen(world, v, [...path.slice(1).reverse(), ...body(back)], wait);
-  if (way) {
+  if (signals && way && ideal && v.stuckTicks <= BACK_OFF_TICKS) {
+    // Better to wait at a signal than to take the other trains' track or to turn round in front of it.
+    const turns = way.back && !ideal.back && atSignal(world, v.tile, v.trail[0] ?? -1);
+    if (turns || wrongWays(world, way.path) > wrongWays(world, ideal.path)) way = null;
+  }
+  const along = signals ? (way ?? ideal) : null;
+  const signal = along && nextSignal(world, v, along.path, body(along.back), blocked);
+  if (signal) {
+    way = { path: signal, back: along.back };
+    holding = true;
+  } else if (way) {
     if (to.stopId >= 0) way.path = toPlatformEnd(world, way.path, to.stopId, blocked);
     if (!allowed(way.path, way.back, false)) way = null;
   }
@@ -252,6 +263,21 @@ export function planTrain(world: World, v: Vehicle): boolean {
 type Way = { path: number[]; back: boolean };
 
 /**
+ * The first part of a path, up to the nearest signal that a train may wait at,
+ * or null. Everything up to there is free, and from there the train and all
+ * others can still get on. `body` is the train, or what is left of its way, from
+ * the start of the path back.
+ */
+function nextSignal(world: World, v: Vehicle, path: readonly number[], body: readonly number[], blocked: (t: number) => boolean): number[] | null {
+  for (const k of signalStops(world, path, body.slice(1), trainLength(v.wagons))) {
+    const part = path.slice(0, k + 1);
+    if (part.slice(1).some(blocked)) return null;
+    if (leavesLineOpen(world, v, [...part.slice(1).reverse(), ...body])) return part;
+  }
+  return null;
+}
+
+/**
  * For a train in a locked line: a passing track or a free platform anywhere on
  * its network, also the wrong way, that lets the others get on. It waits there
  * and then goes on with its route.
@@ -284,18 +310,29 @@ function backOff(
 
 /** A train on its way to a passing track goes on without stopping if the line ahead is free by now. */
 function goOn(world: World, v: Vehicle): void {
-  const { width, height } = world.map;
   const to = destination(world, v);
   if (!to || v.path.length < 2) return;
   const [before, end] = [v.path[v.path.length - 2]!, v.path[v.path.length - 1]!];
   const blocked = freeFor(world, v);
   const seek = (goals: Set<number>, taken?: (t: number) => boolean): number[] | null =>
-    findPathToAny(world.rails, width, height, end, goals, before, taken);
-  const mine = new Set([v.tile, ...v.trail, ...v.path.slice(v.pathIndex)]);
+    trackPath(world, end, goals, before, taken);
   const allowed = (path: number[], wait: boolean): boolean =>
     !path.slice(1).some((t) => mine.has(t)) &&
     keepsLineOpen(world, v, [...path.slice(1).reverse(), ...v.path.slice(v.pathIndex).reverse(), ...v.trail], wait);
+  const mine = new Set([v.tile, ...v.trail, ...v.path.slice(v.pathIndex)]);
   let more = seek(openGoals(world, to, blocked, true), blocked);
+  if (usesSignals(world, v)) {
+    const ideal = seek(to.goals);
+    if (more && ideal && wrongWays(world, more) > wrongWays(world, ideal)) more = null;
+    const along = more ?? ideal;
+    const signal = along && nextSignal(world, v, along, [...v.path.slice(v.pathIndex).reverse(), ...v.trail], (t) => blocked(t) || mine.has(t));
+    if (signal) {
+      v.path = [...v.path, ...signal.slice(1)];
+      v.holding = true;
+      reserve(world, v, signal);
+      return;
+    }
+  }
   if (more && to.stopId >= 0) more = toPlatformEnd(world, more, to.stopId, blocked);
   if (more && !allowed(more, false)) more = null;
   const holding = !more;

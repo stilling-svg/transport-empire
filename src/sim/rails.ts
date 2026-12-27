@@ -133,9 +133,14 @@ export function planRail(state: RoadState, path: readonly number[], platform: re
       if (!own(a, d)) links.push([a, d]);
       if (!own(b, back)) links.push([b, back]);
     }
-    // A crossing or bridge tile must stay a straight line after building.
+    // A tile with a signal, and a crossing or bridge, must stay a straight line after building.
     for (const t of tiles) {
       const bits = links.filter(([i]) => i === t.index).reduce((m, [, b]) => m | b, rails[t.index]!);
+      if (state.signals[t.index] !== 0 && straightAxis(bits) === 0) {
+        ok = false;
+        t.ok = false;
+        reason ??= 'A signal is in the way – remove it first';
+      }
       if ((state.roads[t.index] !== 0 || t.bridge || state.stopAt[t.index]! >= 0) && straightAxis(bits) === 0) {
         ok = false;
         t.ok = false;
@@ -260,6 +265,7 @@ export function checkPlatform(
     }
     if ((rails[i]! & ~bits) !== 0) return { reason: 'Platforms need straight track without junctions' };
     if (state.roads[i] !== 0) return { reason: 'Not on a level crossing' };
+    if (state.signals[i] !== 0) return { reason: 'A signal is in the way – remove it first' };
     if (state.portal[i] !== 0) return { reason: 'Not in a tunnel entrance' };
     if (map.water[i] !== WaterKind.None) return { reason: 'Not on a bridge' };
     if (state.stopAt[i]! >= 0) return { reason: 'There is already a platform here' };

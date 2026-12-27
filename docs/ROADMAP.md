@@ -193,6 +193,7 @@ Indhold:
 - ✅ Skrå spor kan ligge side om side uden at smelte sammen (ønsket af ejeren).
 - ✅ Korte skrå spor over hinanden bliver til kryds, også når to spor bytter plads (ønsket af ejeren).
 - ✅ Gul grænse viser, hvilke byer og industrier et stop eller en station når (ønsket af ejeren).
+- ✅ Lyssignaler, som spilleren selv placerer, og som togene retter sig efter (ønsket af ejeren).
 - ✅ Sværhedsgrader testet med computerspillere: lavere passagertakst og højere mål (godkendt af ejeren).
 - Balancering ud fra rigtige spiltests og ydelsesoptimering.
 
@@ -218,5 +219,5 @@ Kræver ejeren: Apple Developer-konto og arbejde i App Store Connect.
 ---
 
 ## Efter v1.0 (ikke startet – byg ikke før ejeren beder om det)
-AI-rivaler · skibe og havne · fly og lufthavne · flere klimaer · togsignaler ·
+AI-rivaler · skibe og havne · fly og lufthavne · flere klimaer · avancerede togsignaler ·
 daglig udfordring · flere sprog · Android

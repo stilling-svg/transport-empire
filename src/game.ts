@@ -10,6 +10,7 @@ import { pickTile, tileCenter } from './render/iso.ts';
 import { MapRenderer } from './render/mapRenderer.ts';
 import { Overlay } from './render/overlay.ts';
 import { HIGHLIGHT, PREVIEW_BAD, PREVIEW_OK } from './render/palette.ts';
+import { SignalMarks } from './render/signalMarks.ts';
 import { ReachLayer, type Reach } from './render/reachLayer.ts';
 import { VehicleRenderer } from './render/vehicleRenderer.ts';
 import type { Rotation } from './render/view.ts';
@@ -35,6 +36,7 @@ import type { SeasonPainter } from './render/seasons.ts';
 import { farmFactor, seasonOf, weatherAt, type Season, type WeatherKind } from './sim/weather.ts';
 import { hasKind, tilesOf } from './sim/stations.ts';
 import { reachArea, reached } from './sim/reach.ts';
+import { SIGNAL_PRICE, atSignal, nextSetting, roomAt, signalProblem } from './sim/signals.ts';
 import type { LocoId, Order, Stop, StopKind, Vehicle } from './sim/types.ts';
 import { MODELS, stopKindFor, type RoadModelId } from './sim/vehicles.ts';
 import { LOCOS, LOCO_IDS, MAX_WAGONS, WAGONS, trainCapacity, trainLength, trainPrice, routeCarries, wagonChangeCost, wagonTypeFor } from './sim/trains.ts';
@@ -92,7 +94,10 @@ function vehicleStatus(world: World, v: Vehicle): string {
     const stop = world.stops.get(v.orders[v.orderIndex]?.stopId ?? -1);
     return stop ? `driving to ${stop.name}` : 'driving';
   }
-  if (v.model === 'train' && v.state === 'lost') return v.holding ? 'waiting on a passing track' : 'waiting for free track';
+  if (v.model === 'train' && v.state === 'lost') {
+    if (atSignal(world, v.tile, v.trail[0] ?? -1)) return 'waiting at a signal';
+    return v.holding ? 'waiting on a passing track' : 'waiting for free track';
+  }
   return VEHICLE_STATE[v.state] ?? v.state;
 }
 const cargoName = (c: CargoId): string => cargoInfo(c).name;
@@ -137,6 +142,7 @@ export class Game {
   private readonly overlay = new Overlay();
   /** Yellow borders around what stops and stations reach. */
   private readonly reach = new ReachLayer();
+  private readonly signalMarks = new SignalMarks();
   private readonly vehicles = new VehicleRenderer();
   private readonly camera: Camera;
   private readonly hud: Hud;
@@ -201,7 +207,7 @@ export class Game {
       this.seasons?.forget();
       this.needsRender = true;
     });
-    this.renderer.overlayLayer.addChild(this.vehicles.layer, this.life.layer, this.reach.gfx, this.overlay.gfx);
+    this.renderer.overlayLayer.addChild(this.vehicles.layer, this.life.layer, this.reach.gfx, this.overlay.gfx, this.signalMarks.gfx);
 
     this.arrows = new Arrows(app.canvas.parentElement ?? document.body);
     this.camera = new Camera(this.renderer.root, app.canvas, () => (this.needsRender = true));
@@ -474,6 +480,7 @@ export class Game {
       if (sky && (this.speed > 0 || building)) this.needsRender = true;
       this.placeIndustryMarks(building);
       if (this.updateReach()) this.needsRender = true;
+      if (this.updateSignalMarks()) this.needsRender = true;
       this.soundscape.update(this.world, this.ear(), this.world.status === 'bankrupt' ? 0 : this.speed, dt / 1000, this.sky.enabled);
       this.hud.setStatus(this.world.day, this.world.money, WEATHER_ICONS[weatherAt(this.world.map, this.world.day).kind]);
       this.hud.setGoal(this.goalBadge());
@@ -665,6 +672,7 @@ export class Game {
         else if (tool === 'tunnel' && this.dragPath.length > 0 && this.tapTile >= 0) {
           result = this.world.buildTunnel(this.toolbar.currentMode === 'rail' ? 'rail' : 'road', this.dragPath[0]!, this.tapTile);
         } else if (tool === 'raildepot' && this.tapTile >= 0) result = this.world.placeDepot(this.tapTile, 'rail');
+        else if (tool === 'signal' && this.tapTile >= 0) result = this.placeSignal(this.tapTile);
         else if (tool === 'power' && this.dragPath.length > 0) result = this.buildPower();
         else if (tool === 'transformer' && this.tapTile >= 0) result = this.buildTransformer(this.tapTile);
         else if (tool === 'demolish' && this.dragPath.length > 0) result = this.world.demolish(this.dragPath);
@@ -939,6 +947,12 @@ export class Game {
       else this.toolbar.showHint(plan.reason ?? '', path.length < 2 ? 'info' : 'error');
     } else if (tool === 'demolish') {
       this.overlay.showTiles(this.world, this.dragPath, PREVIEW_BAD);
+    } else if (tool === 'signal' && this.tapTile >= 0) {
+      const at = this.nearTrack(this.tapTile);
+      const problem = signalProblem(this.world, at);
+      this.overlay.showTiles(this.world, [at], problem ? PREVIEW_BAD : PREVIEW_OK, 0.35);
+      const price = this.world.signals[at] === 0 ? ` · ${formatMoney(SIGNAL_PRICE)}` : '';
+      this.toolbar.showHint(problem ?? `Signal · ${this.signalNote(at, nextSetting(this.world, at))}${price}`, problem ? 'error' : 'ok');
     } else if (tool === 'transformer' && this.tapTile >= 0) {
       const at = this.nearLine(this.tapTile);
       const problem = transformerProblem(this.world, at);
@@ -978,6 +992,57 @@ export class Game {
       }
     }
     return best;
+  }
+
+  /** The tapped tile, or the nearest straight track right beside it: a finger is wider than the rails. */
+  private nearTrack(tile: number): number {
+    const { world } = this;
+    if (!signalProblem(world, tile)) return tile;
+    const { width, height } = world.map;
+    const [x, y] = [tile % width, Math.floor(tile / width)];
+    let [best, near] = [tile, Infinity];
+    for (let b = Math.max(0, y - 1); b <= Math.min(height - 1, y + 1); b++) {
+      for (let a = Math.max(0, x - 1); a <= Math.min(width - 1, x + 1); a++) {
+        const i = b * width + a;
+        // One that is there already comes first, so the next tap turns it.
+        const far = Math.hypot(a - x, b - y) - (world.signals[i] !== 0 ? 1 : 0);
+        if (far < near && !signalProblem(world, i)) [best, near] = [i, far];
+      }
+    }
+    return best;
+  }
+
+  private placeSignal(tapped: number): ActionResult {
+    const tile = this.nearTrack(tapped);
+    const turned = this.world.signals[tile] !== 0;
+    const result = this.world.placeSignal(tile);
+    if (!result.ok) return result;
+    return { ...result, reason: `${turned ? '' : 'tap again to turn it · '}${this.signalNote(tile, this.world.signals[tile]!)}` };
+  }
+
+  /** How long the trains are that can wait at a signal with this setting. */
+  private signalNote(tile: number, ways: number): string {
+    const rooms = DIRS.filter((d) => ways & d.bit).map((d) => roomAt(this.world, tile, d.bit));
+    const note = (n: number): string => (n > 0 ? `up to ${n} wagon${n > 1 ? 's' : ''}` : 'no room');
+    if (rooms.every((n) => n === 0)) return 'no room for a train to wait here';
+    return `${rooms.length > 1 ? 'both ways' : 'one way'} · trains ${[...new Set(rooms.map(note))].join(' / ')} can wait`;
+  }
+
+  /** With the signal tool: an arrow at every signal, and at the one about to be placed. */
+  private updateSignalMarks(): boolean {
+    const { world } = this;
+    const { view } = this.renderer;
+    const key = this.toolbar.current === 'signal' ? `${this.tapTile}|${world.builds}|${view.rotation}|${world.map.usedSeed}` : '';
+    return this.signalMarks.update(key, view, () => {
+      const at = this.tapTile >= 0 ? this.nearTrack(this.tapTile) : -1;
+      const fresh = at >= 0 && !signalProblem(world, at) ? at : -1;
+      const out = [];
+      for (let i = 0; i < world.size; i++) {
+        const ways = i === fresh ? nextSetting(world, i) : world.signals[i]!;
+        if (ways !== 0) out.push({ tile: i, ways, height: world.heightOf(i), fresh: i === fresh });
+      }
+      return out;
+    });
   }
 
   private buildTransformer(tapped: number): ActionResult {
@@ -1069,6 +1134,7 @@ export class Game {
         station: 'Station built',
         raildepot: 'Train depot built',
         siding: 'Passing track built',
+        signal: result.cost > 0 ? 'Signal placed' : 'Signal turned',
         tunnel: 'Tunnel built',
         power: 'Power line built',
         transformer: 'Transformer station built',
@@ -1203,6 +1269,7 @@ export class Game {
     else if (world.roads[tile] !== 0) {
       lines.push(hasRail ? 'Level crossing' : water !== WaterKind.None ? 'Road bridge' : 'Road');
     } else if (hasRail) lines.push(water !== WaterKind.None ? 'Railway bridge' : 'Railway track');
+    if (world.signals[tile] !== 0) lines.push(`🚦 Signal · ${this.signalNote(tile, world.signals[tile]!)}`);
     if (world.roads[tile + world.size] !== 0) lines.push('A road tunnel runs below');
     else if (world.rails[tile + world.size] !== 0 && !twinOf(world.rails, tile)) lines.push('A railway tunnel runs below');
     if (world.power[tile] !== 0) lines.push(`${hasTransformer(world, tile) ? '🔌 Transformer station' : '⚡ Power line'} · ${this.powerNote(tile)}`);

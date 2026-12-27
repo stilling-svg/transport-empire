@@ -623,6 +623,18 @@ export function signal(go: number): Solid[] {
   return out;
 }
 
+/** A signal the player places, on (16, 16): a black head with a red lamp above a green one. It looks the same from all sides. */
+export function lightSignal(go: boolean): Solid[] {
+  const lamp = (z: number, lit: boolean, ramp: Ramp): Solid => ellipsoid(16, 16, z, lit ? 3.6 : 2.7, lit ? 3 : 2, plain(lit ? ramp : C.IRON, lit ? 1.4 : 0));
+  return [
+    ...box(14.4, 14.4, 0, 17.6, 17.6, 1.6, plain(C.PAVING)),
+    ...box(15.2, 15.2, 1, 16.8, 16.8, 12, plain(C.WHITE)),
+    ...box(13.8, 13.8, 11, 18.2, 18.2, 24, plain(C.COAL, 0.6)),
+    lamp(20.6, !go, C.STOP),
+    lamp(14.6, go, C.GO),
+  ];
+}
+
 // ---------------------------------------------------------------------------
 // Life: people, town traffic, cargo being carried and smoke
 

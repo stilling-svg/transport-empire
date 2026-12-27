@@ -216,7 +216,7 @@ export class Life {
     }
   }
 
-  /** The signals at passing tracks; their arms move like the gates. */
+  /** The signals; the arms of those at passing tracks move like the gates. */
   private addSignals(world: World, map: MapRenderer, view: ViewRect, dt: number, out: Sprite[]): void {
     for (const s of map.signals()) {
       const { u, v } = map.view.pointToView(s.x, s.y);
@@ -224,6 +224,10 @@ export class Life {
       const y = (u + v) * (TILE_H / 2) - s.h * HEIGHT_STEP;
       if (!this.onScreen(view, x, y)) continue;
       const want = isGreen(world, s) ? 1 : 0;
+      if (s.placed !== undefined) {
+        out.push({ picture: `light.${want}`, x, y, u, v, h: s.h });
+        continue;
+      }
       const now = this.arms.get(s) ?? want;
       const arm = this.on && dt > 0 ? now + Math.max(-dt * 3, Math.min(dt * 3, want - now)) : this.on ? now : want;
       this.arms.set(s, arm);

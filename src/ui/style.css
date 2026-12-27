@@ -724,6 +724,15 @@ select {
   box-shadow: inset 2px 2px 0 var(--red-hi), inset -2px -2px 0 var(--red-lo), var(--edge);
 }
 
+/* Ten railway tools on the narrowest phones. */
+@media (max-width: 389px) {
+  .tools {
+    gap: 1px;
+    padding-left: calc(env(safe-area-inset-left) + 2px);
+    padding-right: calc(env(safe-area-inset-right) + 2px);
+  }
+}
+
 @media (min-width: 600px) {
   .tools {
     justify-content: center;

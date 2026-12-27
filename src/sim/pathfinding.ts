@@ -103,10 +103,24 @@ export function findRoadPath(
   return null;
 }
 
+/** Memory for one search after the other: trains look for their way so often that new maps each time are too slow. */
+const scratch = { cost: new Float64Array(0), cameFrom: new Int32Array(0), seen: new Int32Array(0), run: 0 };
+
+function startRun(tiles: number): number {
+  if (scratch.seen.length < tiles || scratch.run > 2e9) {
+    scratch.cost = new Float64Array(tiles);
+    scratch.cameFrom = new Int32Array(tiles);
+    scratch.seen = new Int32Array(tiles);
+    scratch.run = 0;
+  }
+  return ++scratch.run;
+}
+
 /**
  * A* to the nearest of several goal tiles over a connection bitmask (roads or
  * rails). `avoidFirst` is a tile the first step may not go to (the train's own
- * second car); `blocked` tiles cannot be entered at all.
+ * second car); `blocked` tiles cannot be entered at all; `extra` makes entering a
+ * tile in a direction longer than it is.
  */
 export function findPathToAny(
   bits: Uint8Array,
@@ -116,6 +130,7 @@ export function findPathToAny(
   goals: ReadonlySet<number>,
   avoidFirst = -1,
   blocked: (tile: number) => boolean = () => false,
+  extra: (tile: number, dir: number) => number = () => 0,
 ): number[] | null {
   if (goals.size === 0) return null;
   if (goals.has(start)) return [start];
@@ -127,22 +142,21 @@ export function findPathToAny(
     for (const [gx, gy] of goalXY) best = Math.min(best, Math.abs(x - gx) + Math.abs(y - gy));
     return best * DIAGONAL_LENGTH;
   };
-  const cameFrom = new Map<number, number>();
-  const cost = new Map<number, number>([[start, 0]]);
+  const run = startRun(bits.length);
+  const { cost, cameFrom, seen } = scratch;
+  cost[start] = 0;
+  cameFrom[start] = -1;
+  seen[start] = run;
   const open = new MinHeap();
   open.push(start, 0);
   while (open.size > 0) {
     const cur = open.pop();
     if (goals.has(cur)) {
-      const path = [cur];
-      let c = cur;
-      while (cameFrom.has(c)) {
-        c = cameFrom.get(c)!;
-        path.push(c);
-      }
+      const path: number[] = [];
+      for (let c = cur; c >= 0; c = cameFrom[c]!) path.push(c);
       return path.reverse();
     }
-    const g = cost.get(cur)!;
+    const g = cost[cur]!;
     for (const d of DIRS) {
       const n = linkedTile(bits, width, size, cur, d);
       if (n < 0) continue;
@@ -150,11 +164,11 @@ export function findPathToAny(
       const ny = Math.floor(above(size, n) / width);
       if (cur === start && n === avoidFirst) continue;
       if (blocked(n)) continue;
-      const ng = g + tileLength(bits, width, n);
-      const known = cost.get(n);
-      if (known !== undefined && known <= ng) continue;
-      cost.set(n, ng);
-      cameFrom.set(n, cur);
+      const ng = g + tileLength(bits, width, n) + extra(n, d.bit);
+      if (seen[n] === run && cost[n]! <= ng) continue;
+      seen[n] = run;
+      cost[n] = ng;
+      cameFrom[n] = cur;
       open.push(n, ng + h(nx, ny));
     }
   }

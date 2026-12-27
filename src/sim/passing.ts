@@ -10,8 +10,8 @@
  */
 import { DIRS, dirBetween } from './constants.ts';
 import { tileLength } from './diagonal.ts';
-import { findPathToAny } from './pathfinding.ts';
 import type { RoadPlan } from './roads.ts';
+import { trackPath } from './signals.ts';
 import { MAX_WAGONS, trainLength } from './trains.ts';
 import { linkedTile } from './tunnels.ts';
 import type { World } from './world.ts';
@@ -160,7 +160,6 @@ export function pathToSiding(
   waiting: readonly Waiting[],
   accept: (path: number[]) => boolean = () => true,
 ): number[] | null {
-  const { width, height } = world.map;
   const length = trainLength(wagons);
   for (const { at: i, tracks: all } of sidingsOn(world, route, avoid).reverse()) {
     const from = route[i]!;
@@ -171,7 +170,7 @@ export function pathToSiding(
       if (all.every((o) => o === b || waitsSameWay(o, from, waiting))) continue;
       const direct = route.slice(0, i + 1);
       const lead = direct.slice(1).some(blocked)
-        ? findPathToAny(world.rails, width, height, route[0]!, new Set([from]), avoid, blocked)
+        ? trackPath(world, route[0]!, new Set([from]), avoid, blocked)
         : direct;
       if (!lead || lead.some((t) => t === b.end || b.tiles.includes(t))) continue;
       const path = [...lead, ...b.tiles.slice(0, stop + 1)];

@@ -7,7 +7,7 @@
  */
 import { tileLength } from './diagonal.ts';
 import { pathToSiding, type Waiting } from './passing.ts';
-import { findPathToAny } from './pathfinding.ts';
+import { anySignals, signalStops, trackPath } from './signals.ts';
 import { tilesOf } from './stations.ts';
 import { openPlatforms, toPlatformEnd, trainLength } from './trains.ts';
 import { linkedTile } from './tunnels.ts';
@@ -65,8 +65,32 @@ function parked(world: World, v: Vehicle): Parked | null {
   };
 }
 
+/** What only changes when something is built: the networks, whether they have signals, and the ways between stops. */
+interface Known {
+  builds: number;
+  networks: Array<{ tiles: Set<number>; signals: boolean }>;
+  legs: Map<string, readonly number[]>;
+}
+const memory = new WeakMap<World, Known>();
+
+function known(world: World): Known {
+  let k = memory.get(world);
+  if (k?.builds !== world.builds) memory.set(world, (k = { builds: world.builds, networks: [], legs: new Map() }));
+  return k!;
+}
+
 /** Everything joined by track to a tile. */
-function network(world: World, start: number): Set<number> {
+function network(world: World, start: number): Known['networks'][number] {
+  const { networks } = known(world);
+  const old = networks.find((n) => n.tiles.has(start));
+  if (old) return old;
+  const tiles = joined(world, start);
+  const net = { tiles, signals: [...tiles].some((t) => t < world.size && world.signals[t] !== 0) };
+  networks.push(net);
+  return net;
+}
+
+function joined(world: World, start: number): Set<number> {
   const seen = new Set([start]);
   for (const t of seen) {
     for (const d of DIRS) {
@@ -77,20 +101,19 @@ function network(world: World, start: number): Set<number> {
   return seen;
 }
 
-/** What one train could do next: go to its goal, or else wait on a passing track. */
-function nextMove(world: World, trains: readonly Parked[], p: Parked): Parked | null {
-  const { width, height } = world.map;
+/** What one train could do next: go to its goal, or else wait on a passing track or at a signal. */
+function nextMoves(world: World, trains: readonly Parked[], p: Parked, signals: boolean): Parked[] {
   const on = new Set<number>();
   for (const o of trains) if (o !== p) for (const t of o.tiles) on.add(t);
   const blocked = (t: number): boolean => on.has(t);
-  if (p.depot < 0 && p.stops.length === 0) return null;
+  if (p.depot < 0 && p.stops.length === 0) return [];
   const toDepot = p.depot >= 0;
   const all = new Set(toDepot ? [p.depot] : tilesOf(world.stops.get(p.stops[0]!)!, 'rail'));
   const [front, tail] = [p.tiles[0]!, p.tiles[p.tiles.length - 1]!];
   const [ahead, behind] = [p.tiles[1] ?? -1, p.tiles[p.tiles.length - 2] ?? -1];
   const shorter = (goals: Set<number>, taken?: (t: number) => boolean) => {
-    const a = findPathToAny(world.rails, width, height, front, goals, ahead, taken);
-    const b = p.tiles.length > 1 ? findPathToAny(world.rails, width, height, tail, goals, behind, taken) : null;
+    const a = trackPath(world, front, goals, ahead, taken);
+    const b = p.tiles.length > 1 ? trackPath(world, tail, goals, behind, taken) : null;
     if (b && (!a || b.length + 1 < a.length)) return { path: b, back: true, avoid: behind };
     return a && { path: a, back: false, avoid: ahead };
   };
@@ -98,41 +121,55 @@ function nextMove(world: World, trains: readonly Parked[], p: Parked): Parked | 
     covered(world, [...path.slice(1).reverse(), ...(back ? [...p.tiles].reverse() : p.tiles)], p.wagons);
   const way = shorter(toDepot ? all : openPlatforms(world, all, blocked), blocked);
   if (way) {
-    if (toDepot) return { ...p, tiles: [], depot: -1, stops: [], holding: false, moves: p.moves + 1 };
+    if (toDepot) return [{ ...p, tiles: [], depot: -1, stops: [], holding: false, moves: p.moves + 1 }];
     const path = toPlatformEnd(world, way.path, p.stops[0]!, blocked);
-    return { ...p, tiles: at(path, way.back), stops: [...p.stops.slice(1), p.stops[0]!], holding: false, moves: p.moves + 1 };
+    return [{ ...p, tiles: at(path, way.back), stops: [...p.stops.slice(1), p.stops[0]!], holding: false, moves: p.moves + 1 }];
   }
   const ideal = shorter(all);
-  if (!ideal) return null;
+  if (!ideal) return [];
   const waiting = trains.filter((o) => o !== p && o.holding).map((o): Waiting => ({ front: o.tiles[0]!, before: o.tiles[1] ?? -1 }));
   const path = pathToSiding(world, ideal.path, ideal.avoid, p.wagons, blocked, waiting);
-  return path && { ...p, tiles: at(path, ideal.back), holding: true };
+  const paths = path ? [path] : [];
+  if (signals) {
+    const body = ideal.back ? [...p.tiles].reverse() : p.tiles;
+    const taken = ideal.path.findIndex((t, k) => k > 0 && blocked(t));
+    const free = signalStops(world, ideal.path, body.slice(1), trainLength(p.wagons)).filter((k) => taken < 0 || k < taken);
+    // The farthest and the nearest will do.
+    for (const k of new Set([free[free.length - 1], free[0]])) if (k !== undefined) paths.push(ideal.path.slice(0, k + 1));
+  }
+  return paths.map((way) => ({ ...p, tiles: at(way, ideal.back), holding: true }));
 }
 
-/** Whether there is an order of moves in which every train gets to its next stop. */
-function allGetOn(world: World, start: Parked[]): boolean {
+/** Whether there is an order of moves in which every train gets to its next stop. Null if that takes too long to find out. */
+function canAllGetOn(world: World, start: Parked[], signals = anySignals(world)): boolean | null {
   const seen = new Set<string>();
   let budget = MAX_LOOKUPS;
+  let unsure = false;
   const go = (trains: Parked[]): boolean => {
     if (trains.every((p) => p.moves > 0 || (p.stops.length === 0 && p.depot < 0))) return true;
     const key = trains.map((p) => `${p.tiles[0] ?? 'x'}${p.holding ? 'h' : ''}${p.moves}`).join();
-    // Not shown to be locked, so it counts as open.
-    if (budget <= 0) return true;
+    if (budget <= 0) {
+      unsure = true;
+      return false;
+    }
     if (seen.has(key)) return false;
     budget -= trains.length;
     seen.add(key);
-    const next = trains.map((p, k) => ({ k, to: p.moves < 2 ? nextMove(world, trains, p) : null })).filter((m) => m.to !== null);
+    const next = trains.flatMap((p, k) => (p.moves < 2 ? nextMoves(world, trains, p, signals).map((to) => ({ k, to })) : []));
     // Trains that have not moved yet first, and those that get all the way before those that only step aside.
-    const rank = (m: (typeof next)[number]): number => (trains[m.k]!.moves > 0 ? 2 : 0) + (m.to!.moves > trains[m.k]!.moves ? 0 : 1);
+    const rank = (m: (typeof next)[number]): number => (trains[m.k]!.moves > 0 ? 2 : 0) + (m.to.moves > trains[m.k]!.moves ? 0 : 1);
     next.sort((a, b) => rank(a) - rank(b) || a.k - b.k);
-    return next.some((m) => go(trains.map((p, k) => (k === m.k ? m.to! : p))));
+    return next.some((m) => go(trains.map((p, k) => (k === m.k ? m.to : p))));
   };
-  return go(start);
+  return go(start) || (unsure ? null : false);
 }
+
+/** Not shown to be locked counts as open. */
+const allGetOn = (world: World, start: Parked[]): boolean => canAllGetOn(world, start) !== false;
 
 /** The trains on the same network as `v`, and `v` itself, now or at rest on `line`; null if there are too many. */
 function trainsWith(world: World, v: Vehicle, line: readonly number[] | null, holding: boolean): Parked[] | null {
-  const net = network(world, v.tile);
+  const net = network(world, v.tile).tiles;
   const others = world.vehicles.filter((o) => o.model === 'train' && o !== v && net.has(o.tile));
   if (others.length >= MAX_TRAINS) return null;
   const out = others.map((o) => parked(world, o)).filter((p): p is Parked => p !== null);
@@ -151,6 +188,50 @@ function trainsWith(world: World, v: Vehicle, line: readonly number[] | null, ho
 export function keepsLineOpen(world: World, v: Vehicle, line: readonly number[], holding: boolean): boolean {
   const after = trainsWith(world, v, line, holding);
   return !after || after.length < 2 || allGetOn(world, after) || !allGetOn(world, trainsWith(world, v, null, false)!);
+}
+
+/** Whether there are signals on the track this train can get to. */
+export function usesSignals(world: World, v: Vehicle): boolean {
+  return network(world, v.tile).signals;
+}
+
+/**
+ * Whether train `v` may go to a signal, the start of `line`, and wait there.
+ * Stricter than on a passing track: it stands in the way of trains that come
+ * towards it, so it must be plain that everybody still gets on. Where that is
+ * not known, only signals on a track that all trains use one way will do.
+ */
+export function leavesLineOpen(world: World, v: Vehicle, line: readonly number[]): boolean {
+  const after = trainsWith(world, v, line, true);
+  const open = after && (after.length < 2 || canAllGetOn(world, after));
+  if (open !== null) return open;
+  const [front, behind] = [line[0]!, line[1] ?? line[0]!];
+  const way = world.dirBetween(behind, front);
+  return !world.vehicles.some((o) => o !== v && o.model === 'train' && comesTheOtherWay(world, o, front, way));
+}
+
+/** The way trains take between two stops. */
+function leg(world: World, from: number, to: number): readonly number[] {
+  const { legs } = known(world);
+  const key = `${from}-${to}`;
+  let path = legs.get(key);
+  if (!path) {
+    const [a, b] = [world.stops.get(from), world.stops.get(to)];
+    path = (a && b && trackPath(world, tilesOf(a, 'rail')[0]!, new Set(tilesOf(b, 'rail')))) ?? [];
+    legs.set(key, path);
+  }
+  return path;
+}
+
+/** Whether a train's route, or the way it is on now, leads over a tile against `way`. */
+function comesTheOtherWay(world: World, o: Vehicle, tile: number, way: number): boolean {
+  const against = (path: readonly number[], from = 0): boolean => {
+    const k = path.indexOf(tile, from);
+    return k > from && world.dirBetween(path[k - 1]!, tile) !== way;
+  };
+  if (against(o.path, o.pathIndex)) return true;
+  const n = o.orders.length;
+  return o.orders.some((a, k) => against(leg(world, a.stopId, o.orders[(k + 1) % n]!.stopId)));
 }
 
 /** Whether the trains on this network have locked each other in. */

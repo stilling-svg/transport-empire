@@ -42,6 +42,7 @@ import { MAX_STATION_TILES, fitting, hasKind, joinable, mergeStops, priceOf, sto
 import { planSiding, type SidingPlan } from './passing.ts';
 import { roadSpeedFactor } from './weather.ts';
 import { allSides, twinOf } from './diagonal.ts';
+import { SIGNAL_PRICE, nextSetting, signalProblem } from './signals.ts';
 import { recordStroke } from './strokes.ts';
 import { cutSide, onItsWay, separateTracks } from './parallel.ts';
 import { above, planTunnel, tunnelAt, type TunnelKind, type TunnelPlan } from './tunnels.ts';
@@ -65,6 +66,7 @@ export interface ActionResult {
 }
 
 interface Snapshot {
+  signals: Uint8Array;
   strokes: Uint16Array;
   roads: Uint8Array;
   power: Uint8Array;
@@ -104,6 +106,8 @@ export class World {
   powerSold = 0;
   /** Direction bit leading underground at tunnel entrances, else 0. */
   readonly portal: Uint8Array;
+  /** Signals the player placed: the directions of the trains they are for (see signals.ts). */
+  readonly signals: Uint8Array;
   /** Height of the way on each tile: the ground, or the deck of a bridge. */
   readonly level: Uint8Array;
   /** How high the tunnel below a tile lies. */
@@ -144,6 +148,8 @@ export class World {
   newsCount = 0;
   /** Set when industries open or close, so labels are rebuilt. */
   labelsDirty = false;
+  /** Goes up with everything the player builds, removes or undoes. */
+  builds = 0;
   /** Day of the last closure warning, so closures are spread out. */
   lastClosureWarningDay = -1e9;
   readonly initialIndustryCount: number;
@@ -164,6 +170,7 @@ export class World {
     this.size = n;
     this.roads = new Uint8Array(n * 2);
     this.portal = new Uint8Array(n);
+    this.signals = new Uint8Array(n);
     this.power = new Uint8Array(n);
     this.strokes = new Uint16Array(n);
     this.level = map.heights.slice();
@@ -356,6 +363,7 @@ export class World {
     let value = 0;
     for (let i = 0; i < this.size; i++) {
       if (this.power[i] !== 0) value += POWER.linePerTile;
+      if (this.signals[i] !== 0) value += SIGNAL_PRICE;
       if (hasTransformer(this, i)) value += POWER.transformer;
       if (twinOf(this.rails, i)) value += costs.railPerTile;
       else if (this.roads[i + this.size] !== 0 || this.rails[i + this.size] !== 0) value += costs.tunnelPerTile;
@@ -466,6 +474,22 @@ export class World {
   buildSiding(drag: readonly number[]): ActionResult {
     const plan = this.planSiding(drag);
     return plan.ok ? this.buildRail(plan.path) : { ok: false, cost: 0, reason: plan.reason };
+  }
+
+  /**
+   * Places a signal for the trains going towards the nearest switch. Another tap
+   * turns it round, a third makes it speak to trains from both sides, for free.
+   */
+  placeSignal(i: number): ActionResult {
+    const reason = signalProblem(this, i);
+    if (reason) return { ok: false, cost: 0, reason };
+    const cost = this.signals[i] === 0 ? SIGNAL_PRICE : 0;
+    if (cost > 0 && !this.finance.canAfford(cost)) return { ok: false, cost, reason: NOT_ENOUGH_MONEY };
+    this.saveUndo(cost);
+    this.signals[i] = nextSetting(this, i);
+    this.dirty.add(i);
+    this.finance.spend('construction', cost);
+    return { ok: true, cost };
   }
 
   planPower(path: readonly number[]): PowerPlan {
@@ -757,6 +781,13 @@ export class World {
     const wanted = new Set(tiles);
     for (const i of wanted) {
       if (i < 0 || i >= this.size) continue;
+      // A tap takes the signal and leaves the track, also with trains on it.
+      if (tiles.length === 1 && this.signals[i] !== 0) {
+        this.signals[i] = 0;
+        this.dirty.add(i);
+        removed++;
+        continue;
+      }
       // A power line over the player's road stays until the road is gone.
       if (this.power[i] !== 0 && !own(i)) {
         // A transformer station goes first and leaves the line.
@@ -827,6 +858,8 @@ export class World {
 
     if (removed === 0) return { ok: false, cost: 0, reason: reason ?? 'Nothing to demolish here' };
     this.pushUndo(snapshot);
+    // Signals beside track that is no longer straight go as well.
+    for (let i = 0; i < this.size; i++) if (this.signals[i] !== 0 && signalProblem(this, i)) this.signals[i] = 0;
     for (const v of this.vehicles) {
       // The end of the way is no longer a stop, or the station lost its last part for this vehicle.
       const lost = v.model !== 'train' && v.state === 'driving' && !v.goingToDepot && this.stopAt[v.path[v.path.length - 1]!]! < 0;
@@ -886,7 +919,7 @@ export class World {
       const up = this.level[n]! - map.heights[i]!;
       if (up > costs.maxRaise || -up > costs.maxRoadClimb) continue;
       // Track into a crossing, bridge or platform must stay straight.
-      if (kind === 'rail' && (this.roads[n] !== 0 || this.stopAt[n]! >= 0)) continue;
+      if (kind === 'rail' && (this.roads[n] !== 0 || this.stopAt[n]! >= 0 || this.signals[n] !== 0)) continue;
       if (kind === 'road' && this.rails[n] !== 0) continue;
       if (this.portal[n] !== 0) continue;
       if (!best || Math.abs(up) < Math.abs(best.up)) best = { d, n, up };
@@ -912,6 +945,7 @@ export class World {
       this.finance.spend('construction', price);
       return { ok: true, cost: price };
     }
+    if (kind === 'rail' && this.around(i).some((n) => this.signals[n] !== 0)) return { ok: false, cost: 0, reason: 'A signal is in the way – remove it first' };
     return { ok: false, cost: 0, reason: kind === 'rail' ? 'Train depots must be next to track' : 'Depots must be next to a road' };
   }
 
@@ -1158,12 +1192,14 @@ export class World {
   undo(): boolean {
     const s = this.undoStack.pop();
     if (!s) return false;
+    this.builds++;
     const changed = (a: ArrayLike<number>, b: ArrayLike<number>): void => {
       for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) this.dirty.add(this.surface(i));
     };
     changed(this.roads, s.roads);
     changed(this.rails, s.rails);
     changed(this.power, s.power);
+    changed(this.signals, s.signals);
     changed(this.map.terrain, s.terrain);
     for (let i = 0; i < this.size; i++) if (this.level[i] !== s.level[i]) this.dirty.add(i);
     changed(this.stopAt, s.stopAt);
@@ -1173,6 +1209,7 @@ export class World {
     this.power.set(s.power);
     this.strokes.set(s.strokes);
     this.portal.set(s.portal);
+    this.signals.set(s.signals);
     this.level.set(s.level);
     this.tunnelHeight.set(s.tunnelHeight);
     this.roadOwner.set(s.roadOwner);
@@ -1245,6 +1282,7 @@ export class World {
       power: this.power.slice(),
       strokes: this.strokes.slice(),
       portal: this.portal.slice(),
+      signals: this.signals.slice(),
       level: this.level.slice(),
       tunnelHeight: this.tunnelHeight.slice(),
       roadOwner: this.roadOwner.slice(),
@@ -1259,6 +1297,7 @@ export class World {
   }
 
   private pushUndo(s: Snapshot): void {
+    this.builds++;
     this.undoStack.push(s);
     if (this.undoStack.length > MAX_UNDO) this.undoStack.shift();
   }
@@ -1307,6 +1346,7 @@ export class World {
       this.dirty.add(n);
     }
     this.strokes[i] = 0;
+    this.signals[i] = 0;
     this.rails[i] = 0;
     if (twinOf(this.rails, i)) this.rails[i + this.size] = 0;
     this.settle(i);

@@ -224,6 +224,7 @@ export function catalog(): Entry[] {
   // Small things; the origin is the point on the ground below them.
   const small = (name: string, solids: Solid[], more: Partial<Entry> = {}): void => void out.push({ name, solids: place(solids, -16, -16), ...more });
   for (let r = 0; r < 4; r++) for (let k = 0; k < GATE_FRAMES; k++) small(`signal.${r}.${k}`, place(M.signal(k / (GATE_FRAMES - 1)), 0, 0, 0, r));
+  for (const go of [0, 1]) small(`light.${go}`, M.lightSignal(go === 1));
   for (let k = 0; k < PEOPLE; k++) small(`person.${k}`, M.person(k), { soft: true });
   for (const kind of ITEMS) small(`item.${kind}`, kind === 'oil' || kind === 'fuel' ? O.oilBarrel(kind) : kind === 'ore' || kind === 'steel' || kind === 'cars' ? T.heavyItem(kind) : M.item(kind));
   for (let k = 0; k < FLAMES; k++) small(`flame.${k}`, O.flame(k), { soft: true });

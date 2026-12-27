@@ -22,6 +22,8 @@ export interface RoadState {
   stopAt: Int32Array;
   /** At a tunnel entrance: the direction bit leading underground, else 0. */
   portal: Uint8Array;
+  /** Signals the player placed: the directions of the trains they are for (see signals.ts). */
+  signals: Uint8Array;
   /** Height of the way on each tile: the ground, or the deck of a bridge. */
   level: Uint8Array;
 }
@@ -107,6 +109,7 @@ export function planRoad(state: RoadState, path: readonly number[]): RoadPlan {
 
       if (state.rails[i] !== 0) {
         // Level crossing: straight across a straight railway at a right angle.
+        if (state.signals[i] !== 0) fail('A signal is in the way – remove it first');
         const along = prev >= 0 && next >= 0 && dirBetween(width, prev, i) === dirBetween(width, i, next);
         const roadAxis = along ? axisOf(dirBetween(width, i, next)) : 0;
         const railAxis = straightAxis(state.rails[i]!);

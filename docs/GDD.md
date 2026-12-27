@@ -217,6 +217,7 @@ kommer oven i den almindelige betaling for kullet. Tal ligger i `src/data/power.
 | Busstoppested / læsseplads | $800 | Opland 3 felter; på lige vej eller for enden af en vej |
 | Elledning | $500 | Ens overalt; går over alt andet (afsnit 4.4) |
 | Transformatorstation | $10.000 | På en elledning; nødvendig for mere end én by (afsnit 4.4) |
+| Signal | $1.500 | På lige spor; styrer togene (se nedenfor) |
 | Banegård | $1.500 pr. perronfelt | Opland 4 felter, 2–6 felter på lige spor; tager alle varer |
 | Depot (vej/tog) | $1.000 | Her købes og vedligeholdes køretøjer; maks. 8 køretøjer pr. depot |
 
@@ -320,6 +321,22 @@ signal. Rødt og vandret arm betyder, at toget skal vente, eller at et andet tog
 grønt og løftet arm, at der er fri bane. Signalerne viser kun, hvad togene gør, og styrer
 dem ikke.
 
+**Egne signaler:** værktøjet *Signal* sætter et lyssignal på et lige spor for $1.500 (plus
+vedligehold), ved kryds eller ude på strækningen. Første tryk gælder tog, der kører mod det
+nærmeste skifte eller kryds; næste tryk vender signalet, tredje gør det gyldigt begge veje
+(gratis). Gule pile viser retningen, mens værktøjet er valgt. Et signal kan ikke stå ved
+perroner, skifter, sving, skrå spor, overkørsler, broer og tunnelåbninger. *Remove* med ét
+tryk fjerner kun signalet; sporet bliver. Der kan ikke bygges skifte, vej eller perron på
+feltet, før signalet er væk.
+- Et tog tager kun sporet frem til næste signal, hvor hele toget kan stå uden at spærre
+  skifter, kryds, overkørsler eller perroner. Dér venter det (rødt), til vejen til næste
+  ventested er fri (grønt). Så kan flere tog følge efter hinanden, og et kryds er kun
+  spærret, mens et tog kører over det.
+- Tog fra den anden side må gerne køre forbi. Har et spor kun signaler for den anden
+  retning, bruger tog det kun, hvis de sparer over 40 felter. Sådan laves et dobbeltspor.
+- Et tog kører kun frem til et signal, hvis alle tog stadig kan komme videre. To tog, der
+  mødes på ét spor, skal stadig bruge et vigespor.
+
 **Krydsende spor:** to spor kan krydse hinanden, også skråt, og tegnes som et kryds. Tog
 kører lige over. De kan også dreje fra det ene spor til det andet dér; kurven tegnes kun,
 når et tog har den på sin rute. Spillet husker, hvordan linjerne er
@@ -384,8 +401,8 @@ Køretøjer har en levetid på 25 år. Derefter går de oftere i stykker (afsnit
   frem, om de andre tog på strækningen stadig kan komme videre. Låser de alligevel
   hinanden, bakker et af dem efter 20 dage, hvis det kan løse knuden. Helt overfyldte
   strækninger kan stadig gå i stå. Tog kan også mødes på en banegård med to perroner. Sidder et tog fast i 30
-  dage, kommer der en nyhed. Ved endestationer vender toget. Der er ingen
-  signaler, som spilleren placerer selv (kun de automatiske ved vigespor); det kommer efter v1.0.
+  dage, kommer der en nyhed. Ved endestationer vender toget. Spillerens
+  egne signaler deler sporet op, så tog kun reserverer frem til næste signal (afsnit 5.1).
 - Vejkøretøjer kan overhale og møde hinanden. De kører ikke gennem hinanden.
   (Milepæl 3: køretøjer holder kø bag hinanden i samme vognbane; overhaling kommer
   senere. Højst 2 køretøjer læsser på et stopfelt ad gangen.)
@@ -479,7 +496,7 @@ Passagertaksten var 4, men så vandt fire passagertog alene Normal omkring 1937.
 - **Tilstande:** Se · Vej · Jernbane · Station · Depot · Tunnel · Elledning · Nedrivning. Tilstanden
   vælges i en værktøjslinje nederst, hvor tommelfingeren når. En knap 🚗/🚂/⚡
   skifter mellem vejværktøjer (vej, busstop, læsseplads, depot),
-  jernbaneværktøjer (spor, banegård, togdepot) og strøm (elledning, transformator). Tunnel findes ved
+  jernbaneværktøjer (spor, banegård, vigespor, signal, togdepot) og strøm (elledning, transformator). Tunnel findes ved
   både vej og jernbane. Kraftværkets panel har også knappen "Build power line".
 - **Se-tilstand:** træk med én finger for at panorere, knib for at zoome, tryk
   for at se info om et felt, et køretøj eller en by.

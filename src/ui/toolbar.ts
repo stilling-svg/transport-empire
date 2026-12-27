@@ -2,7 +2,7 @@
 
 import { iconize, rich } from './icons.ts';
 
-export type Tool = 'view' | 'road' | 'busstop' | 'truckstop' | 'depot' | 'tunnel' | 'rail' | 'station' | 'raildepot' | 'siding' | 'power' | 'transformer' | 'demolish';
+export type Tool = 'view' | 'road' | 'busstop' | 'truckstop' | 'depot' | 'tunnel' | 'rail' | 'station' | 'raildepot' | 'siding' | 'signal' | 'power' | 'transformer' | 'demolish';
 export type Mode = 'road' | 'rail' | 'power';
 
 const TOOLS: Array<{ id: Tool; label: string; icon: string; modes?: Mode[] }> = [
@@ -14,6 +14,7 @@ const TOOLS: Array<{ id: Tool; label: string; icon: string; modes?: Mode[] }> = 
   { id: 'rail', label: 'Track', icon: '🛤', modes: ['rail'] },
   { id: 'station', label: 'Station', icon: '🚉', modes: ['rail'] },
   { id: 'siding', label: 'Passing track', icon: '🔀', modes: ['rail'] },
+  { id: 'signal', label: 'Signal', icon: '🚦', modes: ['rail'] },
   { id: 'raildepot', label: 'Train depot', icon: '🏭', modes: ['rail'] },
   { id: 'tunnel', label: 'Tunnel', icon: '🕳', modes: ['road', 'rail'] },
   { id: 'power', label: 'Power line', icon: '⚡', modes: ['power'] },
@@ -37,6 +38,7 @@ const HINTS: Record<Tool, string> = {
   rail: 'Drag to lay track, or tap a tile for arrows · cross roads straight over',
   station: 'Drag 2–6 tiles in a line (empty land or track) for a station · drag on from a platform, or tap the tile after it, to make it longer',
   siding: 'Drag along a straight track to lay a second one beside it, where trains can pass each other',
+  signal: 'Tap straight track before a switch or crossing · tap again to turn the signal round, once more for both ways',
   raildepot: 'Tap an empty tile at the end of a track to build a train depot',
   tunnel: 'Drag from the foot of a hill towards the other side · the exit is found for you',
   power: 'Drag from a power station to a town · goes over roads, track, woods and water',
