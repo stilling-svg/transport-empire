@@ -315,7 +315,10 @@ dem ikke.
 
 **Krydsende spor:** to spor kan krydse hinanden, også skråt, og tegnes som et kryds. Tog
 kører lige over. De kan også dreje fra det ene spor til det andet dér; kurven tegnes kun,
-når et tog har den på sin rute.
+når et tog har den på sin rute. Spillet husker, hvordan linjerne er
+trukket, så også korte, skrå linjer over hinanden bliver til kryds og ikke skifter, for
+eksempel når to spor bytter plads. Slutter en linje på et andet spor, kobles de sammen med
+et skifte. Spor fra ældre gemte spil bedømmes stadig på formen.
 
 **Skrå spor side om side:** to skrå spor kan ligge klods op ad hinanden. De deler hvert
 andet felt, men er to adskilte spor: tog kan køre på begge samtidig og kan ikke skifte

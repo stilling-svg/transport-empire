@@ -2,6 +2,7 @@
 import { WaterKind } from '../mapgen/types.ts';
 import { MAX_BRIDGE } from '../sim/bridges.ts';
 import type { RoadPlan } from '../sim/roads.ts';
+import { looseEnd, pairsOn } from '../sim/strokes.ts';
 import type { World } from '../sim/world.ts';
 
 /** Bits of a road or track that run along x (east and west). */
@@ -41,7 +42,16 @@ export function arrowStep(world: World, kind: 'road' | 'rail', from: number, dx:
   if (dx !== 0 && dy !== 0) {
     // Carry on the zigzag of a diagonal: turn away from the way it came.
     const bits = (kind === 'road' ? world.roads : world.rails)[from]!;
-    const xFirst = (bits & ALONG_X) === 0 || (bits & ALONG_Y) !== 0;
+    let xFirst = (bits & ALONG_X) === 0 || (bits & ALONG_Y) !== 0;
+    if (kind === 'rail') {
+      const end = looseEnd(world, from);
+      if (end !== 0) {
+        xFirst = (end & ALONG_Y) !== 0;
+        // Across another line rather than along it for a while.
+        const along = (alongX: boolean): boolean => pairsOn(world.rails, world.strokes, from).includes(end | (alongX ? (dx > 0 ? 2 : 8) : dy > 0 ? 4 : 1));
+        if (along(xFirst) && !along(!xFirst)) xFirst = !xFirst;
+      }
+    }
     const via = (alongX: boolean): number[] => [from, from + (alongX ? dx : dy * width), from + dx + dy * width];
     const first = result(via(xFirst), plan(via(xFirst)));
     if (first.ok) return first;
@@ -68,7 +78,7 @@ function result(path: number[], plan: RoadPlan): ArrowStep {
     reason: plan.reason,
     path,
     cost: plan.cost,
-    builds: plan.ok && (plan.links.length > 0 || plan.raised.length > 0),
+    builds: plan.ok && plan.links.length + plan.raised.length + (plan.twins?.length ?? 0) + (plan.joins?.length ?? 0) > 0,
     raises: plan.raised.length > 0,
     bridge: plan.tiles.some((t) => t.bridge && t.cost > 0),
     startReason: plan.tiles[0]?.reason,

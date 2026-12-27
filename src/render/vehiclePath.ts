@@ -31,6 +31,8 @@ export interface Way {
   flat?: (i: number) => boolean;
   /** Track: lines may cross each other (see trackCrossings.ts). */
   crosses?: boolean;
+  /** How the track was drawn (see sim/strokes.ts). */
+  strokes?: Uint16Array;
 }
 
 /** Tile centres from the tile ahead of the vehicle backwards, and where it is on that chain. */
@@ -149,15 +151,18 @@ function sideOf(way: Way, a: number | undefined, b: number): number {
 
 /** The diagonal line that something going through `sides` of a tile follows, or 0. */
 function diagonalThrough(way: Way, i: number, sides: number): number {
-  const lines = way.crosses && i < way.heights.length ? crossingAt(way.layer, way.width, i) : null;
+  const lines = way.crosses && i < way.heights.length ? crossingAt(way.layer, way.width, i, way.strokes) : null;
   if (!lines) return diagonalOf(way.layer, way.width, i);
-  return lines.find((p) => p !== 5 && p !== 10 && (p & sides) === sides) ?? 0;
+  const line = lines.find((p) => p !== 5 && p !== 10 && (p & sides) === sides);
+  // Between several diagonals on one tile, a turn is one more of them.
+  const many = way.layer[i] === 15 && lines.some((p) => p !== 5 && p !== 10);
+  return line ?? (many && isBend(sides) ? sides : 0);
 }
 
 /** How long the way along the chain is on its tile `k`, in tiles. */
 function lengthAt(chain: readonly number[], k: number, way: Way): number {
   const i = chain[k]!;
-  if (!way.crosses || i >= way.heights.length || !crossingAt(way.layer, way.width, i)) return tileLength(way.layer, way.width, i);
+  if (!way.crosses || i >= way.heights.length || !crossingAt(way.layer, way.width, i, way.strokes)) return tileLength(way.layer, way.width, i);
   return diagonalThrough(way, i, sideOf(way, chain[k - 1], i) | sideOf(way, chain[k + 1], i)) ? DIAGONAL_LENGTH : 1;
 }
 

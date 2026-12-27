@@ -8,6 +8,7 @@
 import { WaterKind } from '../mapgen/types.ts';
 import { DIRS, dirBetween, dirInfo } from './constants.ts';
 import { isBend, seenFrom, twinOf } from './diagonal.ts';
+import { cutStroke, drawnSideBySide } from './strokes.ts';
 import type { World } from './world.ts';
 
 /** Whether the diagonal through the two sides `line` of tile `i` clearly goes on: 0 = no, else on how many sides. */
@@ -45,7 +46,7 @@ export function separateTracks(world: World, tiles: Iterable<number>): void {
   for (const i of tiles) {
     if (world.rails[i] !== 15 || world.roads[i] !== 0 || world.map.water[i] !== WaterKind.None) continue;
     if (world.rails[i + world.size] !== 0 || world.roads[i + world.size] !== 0) continue;
-    const lines = linesAt(world, i);
+    const lines = drawnSideBySide(world, i) ?? linesAt(world, i);
     if (!lines) continue;
     /** The sides that trains use here, one entry for each time. */
     const used: number[] = [];
@@ -69,6 +70,7 @@ export function separateTracks(world: World, tiles: Iterable<number>): void {
 /** Takes a side away from the track on tile `n`. Of two tracks side by side, the one that is cut goes from the tile. */
 export function cutSide(world: World, n: number, bit: number): void {
   const { rails, size } = world;
+  cutStroke(world, n, bit);
   const second = twinOf(rails, n);
   if (second === 0) {
     rails[n] = rails[n]! & ~bit;

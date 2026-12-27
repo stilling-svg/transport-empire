@@ -285,12 +285,15 @@ export function groundPieces(world: World, view: MapView, u: number, v: number):
   /** Tracks across each other, and on level ground the curves that trains use between them. */
   const crossName = (): string | null => {
     const second = twinOf(world.rails, i);
-    const lines = second ? [world.rails[i]!, second] : crossingAt(world.rails, map.width, i);
+    const lines = second ? [world.rails[i]!, second] : crossingAt(world.rails, map.width, i, world.strokes);
     const sorted = (pairs: readonly number[]): string => pairs.map((p) => view.maskToView(p)).sort((a, b) => a - b).join('-');
-    const turns = lines && !second && !slope && lines.length === 2 ? turnsAt(world, i) : [];
+    const used = lines && !second && !slope ? turnsAt(world, i) : [];
+    // Where diagonals meet on a tile open to all sides, a turn is one more diagonal.
+    const more = world.rails[i] === 15 && lines?.some((p) => p !== 5 && p !== 10) ? used.filter((p) => !lines.includes(p)) : [];
+    const turns = more.length > 0 ? [] : used.filter((p) => !lines!.includes(p));
     if (!lines || (slope && lines.length > 2)) return null;
     if (lines.length === 2 && lines.every((p) => p === 5 || p === 10) && turns.length === 0) return null;
-    return `x${sorted(lines)}${turns.length ? `+${sorted(turns)}` : ''}`;
+    return `x${sorted([...lines, ...more])}${turns.length ? `+${sorted(turns)}` : ''}`;
   };
   if (rail) out.push([road ? `cross.${rail & 10 ? 10 : 5}` : `rail.${crossName() ?? wayName(world.rails)}${slope}`, -up]);
   return out;

@@ -17,6 +17,8 @@ export interface RoadState {
   depotAt: Int32Array;
   power: Uint8Array;
   rails: Uint8Array;
+  /** How the track was drawn; see strokes.ts. */
+  strokes: Uint16Array;
   stopAt: Int32Array;
   /** At a tunnel entrance: the direction bit leading underground, else 0. */
   portal: Uint8Array;

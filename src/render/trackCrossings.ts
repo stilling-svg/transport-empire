@@ -12,6 +12,7 @@
  */
 import { DIRS, TICKS_PER_DAY } from '../sim/constants.ts';
 import { seenFrom } from '../sim/diagonal.ts';
+import { linesDrawn } from '../sim/strokes.ts';
 import { above } from '../sim/tunnels.ts';
 import type { World } from '../sim/world.ts';
 
@@ -42,9 +43,26 @@ function linesOver(layer: Uint8Array, width: number, i: number): number[] {
   return bends.length > 0 && all.length <= 3 && all.reduce((m, l) => m | l, 0) === 15 ? all : [5, 10];
 }
 
+/** The same from how the track was drawn: that also tells short lines over each other from switches. */
+function crossingDrawn(layer: Uint8Array, width: number, i: number, strokes: Uint16Array): number[] | null {
+  const lines = linesDrawn(layer, strokes, i);
+  if (!lines) return null;
+  if (layer[i] === 15) return lines;
+  // Two lines come together at one side of the tile and part again on the next one.
+  for (const { bit: x } of DIRS) {
+    const here = lines.filter((p) => p & x);
+    if (here.length !== 2) continue;
+    const there = linesDrawn(layer, strokes, beside(i, x, width));
+    if (there && there.filter((p) => p & opposite(x)).length > 1) return here;
+  }
+  return null;
+}
+
 /** The lines (mostly two) that cross on (or at the edge of) a tile, each as the two sides it joins; null if none do. */
-export function crossingAt(layer: Uint8Array, width: number, i: number): number[] | null {
+export function crossingAt(layer: Uint8Array, width: number, i: number, strokes?: Uint16Array): number[] | null {
   const bits = layer[i]!;
+  const drawn = strokes && crossingDrawn(layer, width, i, strokes);
+  if (drawn) return drawn;
   if (bits === 15) return linesOver(layer, width, i);
   if (!isThree(bits)) return null;
   for (const { bit: x } of DIRS) {
@@ -115,7 +133,7 @@ export function refreshTurns(world: World): number[] {
     for (let k = 1; k < way.length - 1; k++) {
       const i = way[k]!;
       if (i >= world.size) continue;
-      const lines = crossingAt(world.rails, width, i);
+      const lines = crossingAt(world.rails, width, i, world.strokes);
       if (!lines) continue;
       const sides = sidesOf(world.size, width, way[k - 1]!, i, way[k + 1]!);
       if (lines.includes(sides) || sides === 0 || (sides & (sides - 1)) === 0) continue;

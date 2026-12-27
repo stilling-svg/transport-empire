@@ -42,6 +42,7 @@ import { MAX_STATION_TILES, fitting, hasKind, joinable, mergeStops, priceOf, sto
 import { planSiding, type SidingPlan } from './passing.ts';
 import { roadSpeedFactor } from './weather.ts';
 import { allSides, twinOf } from './diagonal.ts';
+import { recordStroke } from './strokes.ts';
 import { cutSide, onItsWay, separateTracks } from './parallel.ts';
 import { above, planTunnel, tunnelAt, type TunnelKind, type TunnelPlan } from './tunnels.ts';
 import type { Depot, IndustryStats, LocoId, Modifiers, ModelId, NewsItem, NewsKind, Order, Stop, Vehicle } from './types.ts';
@@ -64,6 +65,7 @@ export interface ActionResult {
 }
 
 interface Snapshot {
+  strokes: Uint16Array;
   roads: Uint8Array;
   power: Uint8Array;
   rails: Uint8Array;
@@ -96,6 +98,8 @@ export class World {
   readonly rails: Uint8Array;
   /** Power line connection bits per tile (see power.ts). */
   readonly power: Uint8Array;
+  /** How the track on each tile was drawn; see strokes.ts. */
+  readonly strokes: Uint16Array;
   /** Tons of coal turned into power for towns this month, not yet paid for. */
   powerSold = 0;
   /** Direction bit leading underground at tunnel entrances, else 0. */
@@ -161,6 +165,7 @@ export class World {
     this.roads = new Uint8Array(n * 2);
     this.portal = new Uint8Array(n);
     this.power = new Uint8Array(n);
+    this.strokes = new Uint16Array(n);
     this.level = map.heights.slice();
     this.tunnelHeight = new Uint8Array(n);
     this.roadOwner = new Uint8Array(n);
@@ -430,6 +435,7 @@ export class World {
     if (joins.some((i) => onItsWay(this, i + this.size))) return { ok: false, cost: 0, reason: 'A train is using this track' };
     if (!this.finance.canAfford(plan.cost)) return { ok: false, cost: plan.cost, reason: NOT_ENOUGH_MONEY };
     this.saveUndo(plan.cost);
+    recordStroke(this, path);
     for (const i of joins) {
       this.rails[i] = allSides(this.rails, i);
       this.rails[i + this.size] = 0;
@@ -670,6 +676,7 @@ export class World {
     if (!this.finance.canAfford(cost)) return { ok: false, cost, reason: NOT_ENOUGH_MONEY };
     this.saveUndo(cost);
     // Lay any missing track first (a platform dragged past the end of a line).
+    recordStroke(this, tiles.length > 1 ? tiles : []);
     for (const [i, bit] of plan.track!.links) {
       this.rails[i] = this.rails[i]! | bit;
       this.dirty.add(i);
@@ -1164,6 +1171,7 @@ export class World {
     this.roads.set(s.roads);
     this.rails.set(s.rails);
     this.power.set(s.power);
+    this.strokes.set(s.strokes);
     this.portal.set(s.portal);
     this.level.set(s.level);
     this.tunnelHeight.set(s.tunnelHeight);
@@ -1235,6 +1243,7 @@ export class World {
       roads: this.roads.slice(),
       rails: this.rails.slice(),
       power: this.power.slice(),
+      strokes: this.strokes.slice(),
       portal: this.portal.slice(),
       level: this.level.slice(),
       tunnelHeight: this.tunnelHeight.slice(),
@@ -1297,6 +1306,7 @@ export class World {
       this.settle(n);
       this.dirty.add(n);
     }
+    this.strokes[i] = 0;
     this.rails[i] = 0;
     if (twinOf(this.rails, i)) this.rails[i + this.size] = 0;
     this.settle(i);

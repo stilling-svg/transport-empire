@@ -44,12 +44,33 @@ export function tidyPaths(raw: readonly number[], width: number): number[][] {
   if (raw.length < 3) return paths;
   const points = raw.map((i) => [i % width, Math.floor(i / width)] as const);
   const corners = [0, ...bends(points, 0, points.length - 1), points.length - 1];
+  const step = oneStep(points, width);
   for (const straightFirst of [true, false]) {
     const out = [raw[0]!];
     for (let k = 1; k < corners.length; k++) out.push(...leg(points[corners[k - 1]!]!, points[corners[k]!]!, straightFirst, width));
     if (new Set(out).size === out.length) paths.unshift(out);
   }
+  if (step) paths.unshift(step);
   return paths;
+}
+
+/** A drag along the grid that ends one tile to the side: steps over where the finger did, not at an end. */
+function oneStep(points: ReadonlyArray<readonly [number, number]>, width: number): number[] | null {
+  const [a, b] = [points[0]!, points[points.length - 1]!];
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  const alongX = Math.abs(dx) >= Math.abs(dy);
+  const [long, off] = alongX ? [dx, dy] : [dy, dx];
+  if (Math.abs(off) !== 1 || Math.abs(long) < 2) return null;
+  const main = (p: readonly [number, number]): number => ((alongX ? p[0] - a[0] : p[1] - a[1]) * Math.sign(long));
+  const side = (p: readonly [number, number]): number => ((alongX ? p[1] - a[1] : p[0] - a[0]) * off);
+  if (points.some((p) => side(p) < 0 || side(p) > 1 || main(p) < 0 || main(p) > Math.abs(long))) return null;
+  // The last place where the finger was still on the first line.
+  const at = Math.max(...points.filter((p) => side(p) === 0).map(main));
+  const tile = (m: number, s: number): number => {
+    const [u, v] = [m * Math.sign(long), s * off];
+    return (a[1] + (alongX ? v : u)) * width + a[0] + (alongX ? u : v);
+  };
+  return Array.from({ length: Math.abs(long) + 2 }, (_, k) => (k <= at ? tile(k, 0) : tile(k - 1, 1)));
 }
 
 /** The drag as one line along its longer side, ending level with the start or with the finger. */

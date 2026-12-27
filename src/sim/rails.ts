@@ -11,6 +11,7 @@ import { allSides, isBend, twinOf } from './diagonal.ts';
 import { planDecks } from './bridges.ts';
 import { planLevels, raiseCost } from './earthworks.ts';
 import { TERRAIN_MULT, axisOf, straightAxis, type PlannedTile, type RoadPlan, type RoadState } from './roads.ts';
+import { looseEnd } from './strokes.ts';
 import { portalProblem } from './tunnels.ts';
 
 export const MIN_STATION = vehicleData.trains.minStationLength;
@@ -88,13 +89,15 @@ export function planRail(state: RoadState, path: readonly number[], platform: re
       }
     }
 
-    if (tile.ok && prev >= 0 && next >= 0 && rails[i] !== 0) {
+    const end = prev < 0 || next < 0 ? looseEnd(state, i) : 0;
+    if (tile.ok && rails[i] !== 0 && (end !== 0 || (prev >= 0 && next >= 0))) {
       // Two diagonals beside each other lie in opposite corners of the tile and stay apart.
-      const pair = dirBetween(width, i, prev) | dirBetween(width, i, next);
+      // A line that starts at the loose end of another goes on from it.
+      const pair = end | (prev >= 0 ? dirBetween(width, i, prev) : 0) | (next >= 0 ? dirBetween(width, i, next) : 0);
       const [own, second] = [rails[i]!, twinOf(rails, i)];
       if (second !== 0) {
-        if (pair !== own && pair !== second) joins.push(i);
-      } else if (isBend(own) && pair === 15 - own && rails[i + size] === 0 && state.roads[i + size] === 0) twins.push([i, pair]);
+        if ((pair & own) !== pair && (pair & second) !== pair) joins.push(i);
+      } else if (isBend(own) && pair === 15 - own && end === 0 && rails[i + size] === 0 && state.roads[i + size] === 0) twins.push([i, pair]);
     }
     const second = twins.some(([t]) => t === i);
 
