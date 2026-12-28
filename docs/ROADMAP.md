@@ -210,7 +210,7 @@ en plan før hver af dem.
 1. ✅ Lettere at styre: kopiér køretøjer, fælles ruter, udskiftning, grafer og rutehjælp
 2. ✅ Lettere at lære: tutorialen fortsætter med tog, og køretøjer overhaler på veje
 3. ✅ Mål undervejs: kontrakter, selskabets niveau og hovedkontor; køretøjer sænker farten op ad bakke
-4. ⬜ Flere måder at spille på: scenarier og daglig udfordring (uden fælles rangliste)
+4. ✅ Flere måder at spille på: fem scenarier med medaljer og en daglig udfordring (uden fælles rangliste)
 5. ⬜ Dybere jernbane: passagerer med rejsemål og el-drift, med ny balancering
 6. ⬜ Skibe og havne
 7. ⬜ AI-rivaler

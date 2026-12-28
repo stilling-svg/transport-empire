@@ -8,6 +8,11 @@ export function dateOf(day: number): { year: number; month: number; date: number
   return { year: d.getUTCFullYear(), month: d.getUTCMonth(), date: d.getUTCDate() };
 }
 
+/** The day number of 1 January of a year. */
+export function daysUntil(year: number): number {
+  return (Date.UTC(year, 0, 1) - START) / 86_400_000;
+}
+
 /** Months since January 1930. */
 export function monthIndex(day: number): number {
   const { year, month } = dateOf(day);

@@ -72,6 +72,10 @@ async function start(): Promise<void> {
       setup.open(game.currentSettings, true, () => void menu.open());
     },
     onLoad: (slot) => void loadFrom(slot),
+    onChallenge: (plan) => {
+      menu.close();
+      game.startChallenge(plan);
+    },
     onTutorial: () => {
       menu.close();
       game.startTutorial(document.getElementById('coach')!);
@@ -86,6 +90,7 @@ async function start(): Promise<void> {
 
   game.onNewGameRequested = () => setup.open(game.currentSettings, true);
   game.onMainMenuRequested = () => void menu.open();
+  game.onScenariosRequested = () => menu.openScenarios();
   game.onTutorialExit = () => void menu.open();
   game.onLoadRequested = () => void menu.openLoad(() => menu.close());
 

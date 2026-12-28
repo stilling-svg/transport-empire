@@ -35,6 +35,9 @@ export interface SaveSummary {
   size: string;
   difficulty: string;
   tutorial?: boolean;
+  /** Title of the scenario or daily challenge, and whether it is still going on. */
+  challenge?: string;
+  running?: boolean;
 }
 
 export interface SaveFile {
@@ -177,6 +180,7 @@ export function summarize(world: World, tutorial = false): SaveSummary {
     size: world.map.settings?.size ?? 'small',
     difficulty: world.map.settings?.difficulty ?? 'normal',
     ...(tutorial ? { tutorial } : {}),
+    ...(world.challenge ? { challenge: world.challenge.title, running: world.status === 'playing' } : {}),
   };
 }
 

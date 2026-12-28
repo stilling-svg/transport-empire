@@ -4,6 +4,7 @@
  */
 import data from '../data/company.json' with { type: 'json' };
 import { Occupant, WaterKind } from '../mapgen/types.ts';
+import type { CargoId } from './cargo.ts';
 import { deckOf } from './flyover.ts';
 import type { World } from './world.ts';
 
@@ -18,11 +19,13 @@ export interface Company {
   headquarters: number;
   /** Day of the last delivery of a cargo to a place (see contracts.ts). */
   supplied: Map<string, number>;
+  /** Amounts delivered since the start, without trips within one town (for challenges). */
+  carried: Partial<Record<CargoId, number>>;
 }
 
 export const LEVELS = data.levels;
 
-export const newCompany = (): Company => ({ level: 1, towns: [], contractsDone: 0, contractsFailed: 0, headquarters: -1, supplied: new Map() });
+export const newCompany = (): Company => ({ level: 1, towns: [], contractsDone: 0, contractsFailed: 0, headquarters: -1, supplied: new Map(), carried: {} });
 
 export interface Requirement {
   label: 'delivered' | 'towns' | 'contracts';

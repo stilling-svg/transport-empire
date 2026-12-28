@@ -14,6 +14,7 @@ import { industryInfo, newIndustryStats, produceDaily } from './economy.ts';
 import { DEPOT_CAPACITY, dailyVehicleEvents, monthlyEvents } from './events.ts';
 import { Finance } from './finance.ts';
 import { footprint, headquartersProblem, monthlyCompany, newCompany, setHeadquarters, type Company } from './company.ts';
+import type { Challenge } from './challenges.ts';
 import { acceptContract, monthlyContracts, type Contract } from './contracts.ts';
 import { monthlySubsidies, type Subsidy } from './subsidies.ts';
 import { MIN_REPUTATION_FOR_STATIONS, monthlyTowns, newTownStats, treesFelled, type TownStats } from './towns.ts';
@@ -148,6 +149,8 @@ export class World {
   nextContractId = 0;
   readonly contractRng: Rng;
   readonly company: Company = newCompany();
+  /** The scenario or daily challenge being played, or null in an ordinary game. */
+  challenge: Challenge | null = null;
   /** Total amount delivered per cargo since the start (statistics and tests). */
   readonly delivered: Partial<Record<CargoId, number>> = {};
   /** Seeded source of all random events, so a seed replays the same way. */

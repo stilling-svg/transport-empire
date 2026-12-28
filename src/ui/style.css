@@ -1054,6 +1054,16 @@ select {
   text-align: center;
 }
 
+/* What bronze, silver and gold take. */
+.medals {
+  margin: 8px 0;
+  padding: 8px 12px;
+  list-style: none;
+  font-size: 15px;
+  line-height: 1.8;
+  border-block: 1px dashed currentcolor;
+}
+
 .menu-big {
   display: block;
   min-height: 52px;

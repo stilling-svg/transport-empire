@@ -1,13 +1,16 @@
 /**
  * Saved games in the browser's own database (IndexedDB), so they survive
- * closing Safari. One autosave plus three slots the player saves into.
+ * closing Safari. One autosave plus three slots the player saves into, and an
+ * autosave of its own for scenarios and daily challenges, so they never
+ * replace the player's long game.
  */
 import type { SaveSummary } from '../sim/save.ts';
 
-export type SlotId = 'autosave' | 'slot1' | 'slot2' | 'slot3';
-export const SLOTS: readonly SlotId[] = ['autosave', 'slot1', 'slot2', 'slot3'];
+export type SlotId = 'autosave' | 'challenge' | 'slot1' | 'slot2' | 'slot3';
+export const SLOTS: readonly SlotId[] = ['autosave', 'challenge', 'slot1', 'slot2', 'slot3'];
 export const SLOT_NAMES: Record<SlotId, string> = {
   autosave: 'Autosave',
+  challenge: 'Challenge autosave',
   slot1: 'Slot 1',
   slot2: 'Slot 2',
   slot3: 'Slot 3',

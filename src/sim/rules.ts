@@ -4,6 +4,7 @@
 import rules from '../data/rules.json' with { type: 'json' };
 import type { Difficulty } from '../mapgen/types.ts';
 import { dateOf } from './calendar.ts';
+import { checkChallenge } from './challenges.ts';
 import type { World } from './world.ts';
 
 export interface DifficultyRules {
@@ -63,6 +64,7 @@ export function checkGame(world: World): GameEvent | null {
   }
 
   if (world.status !== 'playing') return null;
+  if (world.challenge) return checkChallenge(world);
   const goal = world.rules.goal;
   if (goal <= 0) {
     world.status = 'free';

@@ -66,6 +66,11 @@ const turn = (flip: boolean): Draw => (p) => {
   p.rows(1, 2, ...rows.map((r) => (flip ? [...r].reverse().join('') : r)));
 };
 
+/** A medal on a ribbon: face, edge and shine. */
+const medal = (p: Pen, face: string, edge: string, shine: string): void => {
+  p.box(4, 0, 3, 6, 'r').box(9, 0, 3, 6, 'b').disc(7.5, 9.5, 4.8, edge).disc(7.5, 9.5, 3.6, face).dot(6, 8, shine).dot(7, 7, shine).box(7, 9, 2, 3, edge);
+};
+
 export const ICONS: Record<string, Draw> = {
   hand: (p) => p.rows(3, 1, '....cc....', '.cc.cc.cc.', '.cc.cc.cc.', '.cc.cc.cc.', '.cc.cc.cc.', '.cccccccc.', 'c.cccccccc', 'cccccccccc', 'cccccccccn', '.ccccccccn', '..ccccccn.', '...nnnnn..', '...rrrrr..', '...RRRRR..'),
   road: (p) => {
@@ -167,6 +172,12 @@ export const ICONS: Record<string, Draw> = {
   car: (p) => p.box(1, 8, 14, 4, 'r').box(4, 4, 7, 4, 'r').box(5, 5, 2, 3, 't').box(8, 5, 2, 3, 't').box(1, 11, 14, 1, 'R').box(14, 8, 1, 2, 'y').disc(4, 12, 1.7, 'd').disc(12, 12, 1.7, 'd').dot(4, 12, 's').dot(12, 12, 's'),
   office: (p) => p.box(4, 1, 8, 14, 'c').box(4, 1, 8, 1, 'w').box(10, 2, 2, 13, 'n').rows(5, 3, 'bb.bb', '.....', 'yb.bb', '.....', 'bb.by', '.....', 'bb.bb').box(7, 12, 2, 3, 'e').box(3, 10, 10, 1, 'r').box(1, 15, 14, 1, 'g'),
   contract: (p) => p.box(3, 2, 10, 12, 'w').box(12, 3, 1, 11, 'c').box(5, 4, 6, 1, 'g').box(5, 6, 6, 1, 'g').box(5, 8, 4, 1, 'g').disc(10.5, 11, 2.2, 'r').dot(10, 10, 'o').box(9, 13, 1, 2, 'R').box(12, 13, 1, 2, 'R'),
+  bronze: (p) => medal(p, 'e', 'E', 'o'),
+  silver: (p) => medal(p, 's', 'g', 'w'),
+  gold: (p) => medal(p, 'y', 'Y', 'w'),
+  lock: (p) => p.box(4, 7, 9, 7, 'y').box(4, 13, 9, 1, 'Y').box(5, 3, 1, 4, 's').box(11, 3, 1, 4, 's').box(6, 2, 5, 1, 's').box(8, 9, 1, 3, 'd'),
+  calendar: (p) => p.box(2, 3, 12, 11, 'w').box(2, 3, 12, 3, 'r').box(4, 1, 1, 3, 's').box(11, 1, 1, 3, 's').box(4, 8, 2, 2, 's').box(7, 8, 2, 2, 's').box(10, 8, 2, 2, 's').box(4, 11, 2, 2, 's').box(7, 11, 2, 2, 'r'),
+  pennant: (p) => p.box(3, 1, 1, 14, 's').rows(4, 2, 'rrrr......', 'rrrrrrr...', 'rrrrrrrrr.', 'rrrrrrr...', 'rrrr......').box(1, 14, 5, 1, 'g'),
   dice: (p) => p.box(2, 2, 12, 12, 'w').box(12, 3, 2, 11, 'c').box(3, 12, 11, 2, 'c').box(4, 4, 2, 2, 'r').box(9, 4, 2, 2, 'r').box(4, 9, 2, 2, 'r').box(9, 9, 2, 2, 'r').box(7, 7, 1, 1, 'r'),
 };
 

@@ -1,0 +1,45 @@
+{
+  "scenarios": [
+    {
+      "id": "coal-rush", "title": "Coal Rush", "years": 6, "goal": "cargo", "cargo": "coal", "medals": [10000, 22000, 40000],
+      "seed": "coal-rush-1", "settings": { "size": "medium", "preset": "temperate", "difficulty": "normal" },
+      "text": "The power stations are hungry. Deliver as much coal as you can in six years.",
+      "tip": "Long trains and a passing track move far more than trucks."
+    },
+    {
+      "id": "island-hopper", "title": "Island Hopper", "years": 3, "goal": "towns", "medals": [5, 8, 10],
+      "seed": "island-hopper", "settings": { "size": "medium", "preset": "islands", "difficulty": "normal" },
+      "text": "The islanders want to meet. Serve as many towns as you can in three years.",
+      "tip": "A town counts once passengers, mail or goods have been carried there. Bridges can be 10 tiles long."
+    },
+    {
+      "id": "desert-oil", "title": "Desert Oil", "years": 10, "goal": "growth", "medals": [25, 50, 80],
+      "seed": "desert-oil", "settings": { "size": "medium", "preset": "desert", "difficulty": "normal" },
+      "text": "Turn a dusty town into a city. Make one town grow as much as you can in ten years.",
+      "tip": "Oil becomes fuel at a refinery. Fuel, passengers, food, planks, cars and electricity all help a town to grow."
+    },
+    {
+      "id": "mountain-line", "title": "Mountain Line", "years": 12, "goal": "profit", "medals": [300000, 900000, 1800000],
+      "seed": "mountain-line", "settings": { "size": "medium", "preset": "mountains", "difficulty": "normal" },
+      "text": "Everyone says a railway up here can never pay. Make as much total profit as you can in twelve years.",
+      "tip": "Building in the mountains is dear and hills slow you down. Look for valleys, and tunnels where there are none."
+    },
+    {
+      "id": "steel-age", "title": "Steel Age", "years": 15, "goal": "cargo", "cargo": "cars", "medals": [8000, 20000, 35000],
+      "seed": "steel-age-53", "settings": { "size": "medium", "preset": "temperate", "difficulty": "normal" },
+      "text": "Coal and iron ore become steel, and steel becomes cars. Deliver as many tons of cars to the towns as you can in fifteen years.",
+      "tip": "The steel mill needs both coal and iron ore. Start with one line that earns money, then build the chain."
+    }
+  ],
+  "daily": {
+    "years": 5,
+    "presets": ["temperate", "desert", "jungle", "mountains", "islands"],
+    "settings": { "size": "medium", "difficulty": "normal" },
+    "goals": [
+      { "goal": "profit", "medals": [20000, 100000, 200000], "text": "Make as much total profit as you can in five years." },
+      { "goal": "cargo", "cargo": "passengers", "medals": [15000, 35000, 55000], "text": "Carry as many passengers as you can in five years. Trips within one town do not count." },
+      { "goal": "freight", "medals": [6000, 15000, 30000], "text": "Deliver as much freight as you can in five years. Everything but passengers and mail counts." },
+      { "goal": "cargo", "cargo": "mail", "medals": [4000, 10000, 18000], "text": "Deliver as much mail as you can in five years. Trips within one town do not count." }
+    ]
+  }
+}

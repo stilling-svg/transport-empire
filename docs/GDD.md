@@ -21,7 +21,7 @@ regelsæt, så opdateres dette dokument først.
 
 Når spilleren åbner spillet, vises hovedmenuen oven på et eksempelkort:
 **Continue** (stor knap, når der findes et autosave), **New game**, **Load game**
-og **Tutorial**. "New game" åbner startskærmen med indstillingerne herunder. Et
+**Scenarios**, **Daily challenge** og **Tutorial**. "New game" åbner startskærmen med indstillingerne herunder. Et
 delt link med seed starter direkte på det kort, medmindre der findes et autosave.
 Så vises menuen med knappen **Play the shared map**, så intet spil overskrives.
 
@@ -579,6 +579,40 @@ Passagertaksten var 4, men så vandt fire passagertog alene Normal omkring 1937.
 - Når sejr, tid eller konkurs indtræffer, sættes spillet på pause, og et vindue
   forklarer, hvad der er sket. Ved konkurs stopper spillet, men kortet kan ses.
 
+## 7½. Scenarier og daglig udfordring
+
+Et fast kort, én opgave, et antal år og tre medaljer. Tal ligger i
+`src/data/challenges.json`. De erstatter det almindelige mål; alle andre regler er som i
+Normal. Konkurs gælder stadig.
+
+| Scenarie | Kort | År | Opgave | Bronze | Sølv | Guld |
+| --- | --- | --- | --- | --- | --- | --- |
+| Coal Rush | Tempereret | 6 | Lever kul | 10.000 t | 22.000 t | 40.000 t |
+| Island Hopper | Øer | 3 | Betjen byer | 5 | 8 | 10 |
+| Desert Oil | Ørken | 10 | Få én by til at vokse | 25 % | 50 % | 80 % |
+| Mountain Line | Bjerge | 12 | Samlet fortjeneste | $300.000 | $900.000 | $1.800.000 |
+| Steel Age | Tempereret | 15 | Lever biler til byerne | 8.000 t | 20.000 t | 35.000 t |
+
+- **Oplåsning (valgt af ejeren):** bronze i ét scenarie åbner det næste.
+- Et scenarie slutter, når guld er nået, eller når tiden er gået.
+- **Daglig udfordring:** datoen på telefonen bestemmer kort, landskab og opgave, så alle får
+  det samme den dag. Den varer altid alle fem spilår (valgt af ejeren).
+
+| Dagens opgave (skifter på tur) | Bronze | Sølv | Guld |
+| --- | --- | --- | --- |
+| Samlet fortjeneste | $20.000 | $100.000 | $200.000 |
+| Passagerer | 15.000 | 35.000 | 55.000 |
+| Gods (alt undtagen passagerer og post) | 6.000 t | 15.000 t | 30.000 t |
+| Post | 4.000 | 10.000 | 18.000 |
+
+- Passagerer og post tæller kun, når de kommer til en anden by.
+- Medaljerne er sat ud fra simple computerspillere: de når mindst bronze i alle fem scenarier
+  og typisk sølv i passagerer, gods og post. Fortjeneste er sværest i bjerge og ørken.
+- Top-baren viser vejen mod næste medalje. Bedste resultat gemmes i browseren, og resultatet
+  kan kopieres som tekst. Der er ingen fælles rangliste (kræver en server).
+- Udfordringer har deres eget autosave, så det almindelige spil aldrig overskrives.
+  Hovedmenuen viser en ekstra knap, når en udfordring er i gang.
+
 ## 8. Styring og UI (touch først)
 
 - **Tilstande:** Se · Vej · Jernbane · Station · Depot · Tunnel · Elledning · Nedrivning. Tilstanden
@@ -642,6 +676,7 @@ Passagertaksten var 4, men så vandt fire passagertog alene Normal omkring 1937.
 
 - **Autosave:** hver spilmåned og når appen lukkes eller skjules. Continue i
   hovedmenuen indlæser det. Eksempelkortet bag menuen og tutorialen gemmes ikke.
+- Scenarier og daglig udfordring har deres eget autosave (afsnit 7½).
 - Tre manuelle gemmepladser (☰ → Save game). Hver plads viser største by, dato,
   penge, kortstørrelse, sværhedsgrad og hvornår der blev gemt.
 - Gemte spil ligger i browserens database (IndexedDB) på den enhed, de er gemt på.
@@ -739,7 +774,6 @@ eller starte et rigtigt spil. Det tager omkring 10 minutter.
 
 ## 11. Åbne spørgsmål (besvares senere)
 
-- Daglig udfordring med samme seed for alle (efter v1.0?).
 - Endeligt navn på spillet.
 - Lokalisering til flere sprog end engelsk.
 

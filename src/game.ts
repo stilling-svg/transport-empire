@@ -15,7 +15,7 @@ import { ReachLayer, type Reach } from './render/reachLayer.ts';
 import { VehicleRenderer } from './render/vehicleRenderer.ts';
 import type { Rotation } from './render/view.ts';
 import { cargoInfo, type CargoId } from './sim/cargo.ts';
-import { dateOf, monthIndex } from './sim/calendar.ts';
+import { dateOf, daysUntil, monthIndex } from './sim/calendar.ts';
 import { loadGame, saveGameToString, summarize } from './sim/save.ts';
 import { describeSave } from './ui/mainMenu.ts';
 import { Coach, type CoachButton } from './ui/coach.ts';
@@ -24,6 +24,7 @@ import { TUTORIAL_STEPS } from './sim/tutorial.ts';
 import { SLOT_NAMES, listSaves, readSave, writeSave, type SlotId } from './ui/storage.ts';
 import { DIRS, RoadOwner, TICKS_PER_DAY } from './sim/constants.ts';
 import { BANKRUPTCY_LOSE_MONTHS, DEADLINE_YEAR } from './sim/rules.ts';
+import { SCENARIOS, dailyChallenge, endYear, medalFor, scoreOf, scoreText, startChallenge, type Challenge, type ChallengePlan, type Medal } from './sim/challenges.ts';
 import { LEVELS, footprint, headquartersCorner, headquartersProblem, requirements } from './sim/company.ts';
 import { CONTRACTS, activeContracts, contractText, isActive, monthsLeft, type Contract } from './sim/contracts.ts';
 import { isAwarded, placeName, placeTile, type Subsidy } from './sim/subsidies.ts';
@@ -61,6 +62,7 @@ import { yearChart } from './ui/chart.ts';
 import { copyPrice, kindOf, onSameRoute, replacementCost, replacementName, replacements, isLoco, type Replacement } from './sim/fleet.ts';
 import { losesMoney, routeAdvice } from './sim/advice.ts';
 import { Panel } from './ui/panel.ts';
+import { MEDAL_ICON, MEDAL_NAME, bestOf, noteResult } from './ui/results.ts';
 import { writeSettings } from './ui/settingsUrl.ts';
 import { Toolbar, type Tool } from './ui/toolbar.ts';
 
@@ -267,6 +269,8 @@ export class Game {
   onNewGameRequested: (() => void) | null = null;
   /** Opens the main menu (wired up in main.ts). */
   onMainMenuRequested: (() => void) | null = null;
+  /** Opens the list of scenarios (wired up in main.ts). */
+  onScenariosRequested: (() => void) | null = null;
   /** Opens the list of saved games (wired up in main.ts). */
   onLoadRequested: (() => void) | null = null;
   /** Whether this game is written to the autosave (not the sample map or the tutorial). */
@@ -298,7 +302,23 @@ export class Game {
       url.search = '';
       window.history.replaceState(null, '', url);
       this.updateRotationParam();
-      if (autosave) this.saveTo('autosave', true);
+      this.autosaveNow();
+    } catch (err) {
+      this.hud.showError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /** Starts a scenario or the daily challenge, with its task on the screen. */
+  startChallenge(plan: ChallengePlan): void {
+    try {
+      this.attachWorld(startChallenge(plan), true, 0);
+      const url = new URL(window.location.href);
+      url.search = '';
+      window.history.replaceState(null, '', url);
+      this.updateRotationParam();
+      this.autosaveNow();
+      this.setSpeed(0);
+      this.showGoal();
     } catch (err) {
       this.hud.showError(err instanceof Error ? err.message : String(err));
     }
@@ -342,7 +362,7 @@ export class Game {
 
   /** Autosave when the player leaves Safari or locks the phone. */
   autosaveNow(): void {
-    if (this.autosave && this.world) this.saveTo('autosave', true);
+    if (this.autosave && this.world) this.saveTo(this.world.challenge ? 'challenge' : 'autosave', true);
   }
 
   // -------------------------------------------------------------------------
@@ -498,7 +518,7 @@ export class Game {
         const month = monthIndex(this.world.day);
         if (month !== this.lastAutosaveMonth) {
           this.lastAutosaveMonth = month;
-          this.saveTo('autosave', true);
+          this.autosaveNow();
         }
       }
       this.checkNews();
@@ -2342,6 +2362,13 @@ export class Game {
   private goalBadge(): string {
     const w = this.world;
     if (w.status === 'bankrupt') return '💀';
+    if (w.challenge) {
+      const c = w.challenge;
+      if (c.result) return `${c.result.medal ? MEDAL_ICON[c.result.medal] : '🏁'} Done`;
+      const score = scoreOf(w, c);
+      const next = Math.min(3, medalFor(c, score) + 1) as Medal;
+      return `${MEDAL_ICON[next]} ${Math.min(medalFor(c, score) === 3 ? 100 : 99, Math.max(0, Math.floor((score / c.medals[next - 1]!) * 100)))}%`;
+    }
     if (w.status === 'won') return '🏁 Won';
     if (w.rules.goal <= 0 || w.status === 'free' || w.status === 'timeUp') return '🎯 Free';
     const pct = Math.max(0, Math.floor((w.finance.totalProfit / w.rules.goal) * 100));
@@ -2351,6 +2378,10 @@ export class Game {
   private showGoal(): void {
     const render = (): void => {
       const w = this.world;
+      if (w.challenge) {
+        this.showTask(w.challenge, render);
+        return;
+      }
       const f = w.finance;
       const year = dateOf(w.day).year;
       const lines = [`Difficulty: ${w.rules.name}`, `Total profit so far: ${formatMoney(f.totalProfit)}`];
@@ -2373,6 +2404,73 @@ export class Game {
     render();
   }
 
+  /** The task of the scenario or daily challenge, with the medals and where the player stands. */
+  private showTask(c: Challenge, render: () => void): void {
+    const w = this.world;
+    const score = scoreOf(w, c);
+    const waiting = w.tick === 0;
+    const left = monthsLeft(w, daysUntil(endYear(c)));
+    this.showPanel(
+      {
+        title: `${c.date ? '📅' : '🚩'} ${c.title}`,
+        lines: [
+          c.text,
+          ...([3, 2, 1] as const).map((m) => `${score >= c.medals[m - 1]! ? '✅' : '⬜'} ${MEDAL_ICON[m]} ${MEDAL_NAME[m]}: ${scoreText(c, c.medals[m - 1]!)}`),
+          c.result ? `🏁 Finished: ${scoreText(c, c.result.score)}` : `So far: ${scoreText(c, score)} · ${left >= 24 ? `${Math.floor(left / 12)} years` : `${left} months`} left`,
+          c.tip,
+          ...(w.brokeMonths > 0 ? [`⚠️ ${w.brokeMonths} month(s) without money – earn or cut costs!`] : []),
+        ],
+        actions: waiting ? [{ label: '▶ Start', primary: true, onClick: () => (this.closePanel(), this.setSpeed(1)) }] : [],
+      },
+      render,
+    );
+  }
+
+  /** The end of a scenario or daily challenge. */
+  private showResult(c: Challenge): void {
+    const { score, medal } = c.result!;
+    const better = noteResult(c.id, { score, medal });
+    const best = bestOf(c.id);
+    const k = SCENARIOS.findIndex((s) => s.challenge.id === c.id);
+    const next = k >= 0 && medal > 0 ? SCENARIOS[k + 1] : undefined;
+    const again = c.date ? dailyChallenge(c.date) : SCENARIOS[k];
+    this.showPanel({
+      title: medal > 0 ? `${MEDAL_ICON[medal]} ${MEDAL_NAME[medal]}!` : '⏰ Time is up',
+      lines: [
+        `${c.title}: ${scoreText(c, score)}`,
+        medal === 3 ? 'The best there is. Well done!' : `${MEDAL_NAME[(medal + 1) as Medal]} takes ${scoreText(c, c.medals[medal]!)}.`,
+        better ? 'This is your best result.' : best ? `Your best is ${scoreText(c, best.score)}.` : '',
+      ].filter(Boolean),
+      actions: [
+        ...(next ? [{ label: `🚩 Next: ${next.challenge.title}`, primary: true, onClick: () => this.toScenarios() }] : []),
+        { label: '🔗 Copy result', primary: !next, onClick: () => void this.copyResult(c) },
+        ...(again ? [{ label: 'Try again', onClick: () => this.startChallenge(again) }] : []),
+        { label: 'Keep playing', onClick: () => this.playOn() },
+        { label: '🚪 Main menu', onClick: () => this.toMainMenu() },
+      ],
+    });
+  }
+
+  private toScenarios(): void {
+    this.autosaveNow();
+    this.closePanel();
+    this.onScenariosRequested?.();
+  }
+
+  /** A line of text to send to friends. */
+  private async copyResult(c: Challenge): Promise<void> {
+    const { score, medal } = c.result!;
+    const url = new URL(window.location.href);
+    url.search = '';
+    const text = `Transport Empire · ${c.title}${c.date ? ` ${c.date}` : ''}: ${scoreText(c, score)}${medal ? ` ${MEDAL_ICON[medal]}` : ''}\n${url.href}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      this.toolbar.showHint('Result copied – paste it in a message', 'ok', true);
+    } catch {
+      this.toolbar.showHint('Could not copy the result', 'error', true);
+    }
+  }
+
   /** Shows victory, time up or bankruptcy once, and pauses the game. */
   private checkGameEvents(): void {
     const event = this.world.gameEvents.shift();
@@ -2382,6 +2480,12 @@ export class Game {
     const f = this.world.finance;
     if (event === 'won') this.audio.play('fanfare');
     else this.audio.play('bell', { rate: 0.5 });
+    const { challenge } = this.world;
+    if (challenge?.result && event !== 'bankrupt') {
+      this.showResult(challenge);
+      this.autosaveNow();
+      return;
+    }
     if (event === 'won') {
       this.showPanel({
         title: '🏁 You did it!',
@@ -2413,7 +2517,10 @@ export class Game {
           `For ${BANKRUPTCY_LOSE_MONTHS} months the company had no money and could not borrow more. The banks have taken over.`,
           'The game is over. You can still look around the map.',
         ],
-        actions: [{ label: 'New game…', primary: true, onClick: () => this.openSetup() }],
+        actions: [
+          ...(challenge ? [{ label: 'Try again', primary: true, onClick: () => this.startChallenge(challenge.date ? dailyChallenge(challenge.date) : SCENARIOS.find((s) => s.challenge.id === challenge.id)!) }] : []),
+          { label: 'New game…', primary: !challenge, onClick: () => this.openSetup() },
+        ],
       });
     }
   }

@@ -109,10 +109,13 @@ export function buildCoalLine(world: World, trucks = 2): BotLine | null {
 
 export interface RailwayOptions {
   source: IndustryType;
-  target: IndustryType;
+  target: IndustryType | 'town';
   cargo: CargoId;
   /** Industries already served by the bot (skipped as sources). */
   used?: Set<number>;
+  /** Only this source or target. */
+  sourceId?: number;
+  targetId?: number;
 }
 
 /** Builds a coal railway: track, two 3-tile stations, a train depot and one train. */
@@ -124,10 +127,10 @@ export function buildCoalRailway(
   const { map } = world;
   const w = map.width;
   const used = opts.used ?? new Set<number>();
-  const mines = map.industries.filter((i) => i.type === opts.source && !used.has(i.id) && !isClosed(world, i.id));
-  const plants = map.industries.filter((i) => i.type === opts.target && !isClosed(world, i.id));
+  const mines = map.industries.filter((i) => i.type === opts.source && (opts.sourceId === undefined || i.id === opts.sourceId) && !used.has(i.id) && !isClosed(world, i.id));
+  const plants = opts.target === 'town' ? map.towns : map.industries.filter((i) => i.type === opts.target && !isClosed(world, i.id));
   const pairs = mines
-    .flatMap((m) => plants.map((p) => ({ m, p, d: Math.hypot(m.x - p.x, m.y - p.y) })))
+    .flatMap((m) => plants.filter((p) => opts.targetId === undefined || p.id === opts.targetId).map((p) => ({ m, p, d: Math.hypot(m.x - p.x, m.y - p.y) })))
     .filter((q) => q.d >= 15 && q.d <= 40)
     .sort((a, b) => Math.abs(a.d - 28) - Math.abs(b.d - 28));
 
@@ -218,9 +221,11 @@ export class ExpandingBot {
   private month = 0;
 
   private readonly world: World;
+  private readonly chains: readonly RailwayOptions[];
 
-  constructor(world: World) {
+  constructor(world: World, chains: readonly RailwayOptions[] = CHAINS) {
     this.world = world;
+    this.chains = chains;
   }
 
   /** Call once a month. */
@@ -242,8 +247,8 @@ export class ExpandingBot {
       while (f.money < 150000 && f.borrow());
       const before = w.vehicles.length;
       let line: BotLine | null = null;
-      for (let k = 0; k < CHAINS.length && !line; k++) {
-        const chain = CHAINS[(this.lines.length + k) % CHAINS.length]!;
+      for (let k = 0; k < this.chains.length && !line; k++) {
+        const chain = this.chains[(this.lines.length + k) % this.chains.length]!;
         line = buildCoalRailway(w, 3, { ...chain, used: this.used });
       }
       if (line) {
@@ -282,8 +287,12 @@ export class BusBot {
 
   private readonly world: World;
 
-  constructor(world: World) {
+  /** 'bus' for passengers or 'van' for mail. */
+  private readonly model: 'bus' | 'van';
+
+  constructor(world: World, model: 'bus' | 'van' = 'bus') {
     this.world = world;
+    this.model = model;
   }
 
   /** Call once a month. */
@@ -291,8 +300,9 @@ export class BusBot {
     const w = this.world;
     const f = w.finance;
     this.month++;
+    const cargo = this.model === 'bus' ? 'passengers' : 'mail';
     for (const line of this.lines) {
-      const waiting = Math.min(...[line.stopA, line.stopB].map((s) => w.stops.get(s)?.waiting.passengers ?? 0));
+      const waiting = Math.min(...[line.stopA, line.stopB].map((s) => w.stops.get(s)?.waiting[cargo] ?? 0));
       if (waiting > 45 && line.buses < 12 && f.money > 25000 && this.month % 2 === 1) this.buyBus(line);
     }
     if (this.month - this.lastBuildMonth >= 6) {
@@ -358,7 +368,7 @@ export class BusBot {
   }
 
   private buyBus(line: BusLine): void {
-    const bus = this.world.buyVehicle(line.depot, 'bus', 'passengers');
+    const bus = this.world.buyVehicle(line.depot, this.model, this.model === 'bus' ? 'passengers' : 'mail');
     if (!bus) return;
     this.world.setRoute(bus.id, [
       { stopId: line.stopA, fullLoad: false },

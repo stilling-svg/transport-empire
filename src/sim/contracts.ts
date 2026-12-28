@@ -56,6 +56,8 @@ function takes(world: World, p: Place, cargo: CargoId): boolean {
 /** Counts a delivery: remembers who is supplied with what, and fills contracts. */
 export function countDelivery(world: World, v: Vehicle, stop: Stop): void {
   const from = world.stops.get(world.stopAt[v.loadFrom] ?? -1);
+  const shuttle = from !== undefined && from.towns.some((id) => stop.towns.includes(id)) && (v.cargo === 'passengers' || v.cargo === 'mail');
+  if (!shuttle) world.company.carried[v.cargo] = (world.company.carried[v.cargo] ?? 0) + v.load;
   const places: Place[] = [
     ...stop.towns.map((id): Place => ({ kind: 'town', id })),
     ...stop.industries.map((id): Place => ({ kind: 'industry', id })),
