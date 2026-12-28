@@ -11,7 +11,7 @@ import rules from '../data/overtaking.json' with { type: 'json' };
 import { TICKS_PER_DAY } from './constants.ts';
 import { tileLength } from './diagonal.ts';
 import type { Vehicle } from './types.ts';
-import { VEHICLE_GAP, tilesPerDay, type Occupancy, type RoadModelId } from './vehicles.ts';
+import { UPHILL, VEHICLE_GAP, climbs, tilesPerDay, type Occupancy, type RoadModelId } from './vehicles.ts';
 import type { World } from './world.ts';
 
 const speedOf = (v: Vehicle): number => (v.brokenTicks > 0 ? 0 : tilesPerDay(v.model as RoadModelId));
@@ -83,7 +83,10 @@ export function tryOvertake(world: World, occ: Occupancy, v: Vehicle): boolean {
   if (end <= i) return false;
   const ruler = new Ruler(world, path, i, end + 1);
   const me = ruler.place(i, v.progress);
-  const speed = speedOf(v);
+  // With a climb on the way it reckons with the slower speed all along.
+  let hill = false;
+  for (let k = i; k < end; k++) hill ||= climbs(world, path[k]!, path[k + 1]!);
+  const speed = speedOf(v) * (hill ? UPHILL : 1);
   const others = world.vehicles.filter((o) => o !== v && onRoad(o));
   const ahead: Array<{ o: Vehicle; at: number }> = [];
   for (const o of others) {

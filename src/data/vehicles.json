@@ -2,6 +2,7 @@
   "kmhToTilesPerDay": 0.045,
   "loadingDays": 2,
   "lostRetryDays": 5,
+  "uphillSpeedFactor": 0.8,
   "models": {
     "bus": {
       "name": "Rambler Bus",

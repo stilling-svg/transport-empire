@@ -119,6 +119,7 @@ function landKind(world: World, i: number): Kind {
   if (quay) return quay.stone ? 'paving' : 'boards';
   if (pitsOf(world).has(i)) return 'yard';
   if (map.occupant[i] === Occupant.Industry) return 'yard';
+  if (map.occupant[i] === Occupant.Headquarters) return world.company.level < 3 ? 'yard' : 'paving';
   if (world.depotAt[i]! >= 0 || hasTransformer(world, i)) return 'yard';
   if (map.occupant[i] === Occupant.Town) return world.roads[i] !== 0 || !isCottage(world, i) ? 'paving' : 'grass';
   switch (map.terrain[i]) {
@@ -424,6 +425,13 @@ function standing(world: World, view: MapView, u: number, v: number, i: number):
     let top = 0;
     for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) top = Math.max(top, map.heights[(ind.y + dy) * map.width + ind.x + dx]!);
     return { name: `${INDUSTRY_PICTURE[ind.type]}.${view.rotation}`, back: -1, strip: '', lift: top - map.heights[i]! };
+  }
+  if (map.occupant[i] === Occupant.Headquarters) {
+    const { level, headquarters } = world.company;
+    const a = view.toView(headquarters % map.width, Math.floor(headquarters / map.width));
+    const b = view.toView((headquarters % map.width) + 1, Math.floor(headquarters / map.width) + 1);
+    if (u !== Math.max(a.u, b.u) || v !== Math.max(a.v, b.v)) return null;
+    return { name: `headquarters.${level}.${view.rotation}`, back: -1, strip: '', lift: 0 };
   }
   if (map.occupant[i] === Occupant.Town) {
     const town = map.towns[map.occupantId[i]!];

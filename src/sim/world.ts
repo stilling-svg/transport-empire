@@ -13,6 +13,8 @@ import { DIRS, RoadOwner, TICKS_PER_DAY, dirBetween, dirInfo } from './constants
 import { industryInfo, newIndustryStats, produceDaily } from './economy.ts';
 import { DEPOT_CAPACITY, dailyVehicleEvents, monthlyEvents } from './events.ts';
 import { Finance } from './finance.ts';
+import { footprint, headquartersProblem, monthlyCompany, newCompany, setHeadquarters, type Company } from './company.ts';
+import { acceptContract, monthlyContracts, type Contract } from './contracts.ts';
 import { monthlySubsidies, type Subsidy } from './subsidies.ts';
 import { MIN_REPUTATION_FOR_STATIONS, monthlyTowns, newTownStats, treesFelled, type TownStats } from './towns.ts';
 import { checkGame, difficultyRules, type DifficultyRules, type GameEvent, type GameStatus } from './rules.ts';
@@ -85,6 +87,7 @@ interface Snapshot {
   depots: Depot[];
   /** Routes, which change when stations become one. */
   orders: Array<[vehicle: number, orders: Order[]]>;
+  headquarters: number;
   /** What the action cost, refunded by undo. */
   cost: number;
 }
@@ -140,6 +143,11 @@ export class World {
   readonly subsidies: Subsidy[] = [];
   nextSubsidyId = 0;
   readonly subsidyRng: Rng;
+  /** Offers and accepted contracts, oldest first. */
+  readonly contracts: Contract[] = [];
+  nextContractId = 0;
+  readonly contractRng: Rng;
+  readonly company: Company = newCompany();
   /** Total amount delivered per cargo since the start (statistics and tests). */
   readonly delivered: Partial<Record<CargoId, number>> = {};
   /** Seeded source of all random events, so a seed replays the same way. */
@@ -190,6 +198,7 @@ export class World {
     this.townStats = map.towns.map(() => newTownStats());
     this.townRng = new Rng(`${map.usedSeed}#towns`);
     this.subsidyRng = new Rng(`${map.usedSeed}#subsidies`);
+    this.contractRng = new Rng(`${map.usedSeed}#contracts`);
     buildTownRoads(this);
   }
 
@@ -274,6 +283,8 @@ export class World {
     if (newYear) this.announceNewVehicles();
     monthlyTowns(this);
     monthlySubsidies(this);
+    monthlyCompany(this);
+    monthlyContracts(this, monthIndex(this.day));
     const result = checkGame(this);
     if (result) this.gameEvents.push(result);
   }
@@ -600,6 +611,22 @@ export class World {
     this.dirty.add(i);
     this.finance.spend('construction', cost);
     return { ok: true, cost };
+  }
+
+  /** Builds the headquarters or moves it, for free (2x2 tiles from `corner`). */
+  placeHeadquarters(corner: number): ActionResult {
+    const reason = headquartersProblem(this, corner);
+    if (reason) return { ok: false, cost: 0, reason };
+    if (corner === this.company.headquarters) return { ok: false, cost: 0, reason: 'It already stands here' };
+    this.saveUndo(0);
+    setHeadquarters(this, corner);
+    for (const i of footprint(this, corner)) this.clearForBuilding(i);
+    return { ok: true, cost: 0 };
+  }
+
+  acceptContract(id: number): ActionResult {
+    const reason = acceptContract(this, id);
+    return reason ? { ok: false, cost: 0, reason } : { ok: true, cost: 0 };
   }
 
   /** The tile next to `i` in a direction, or -1 without one. */
@@ -957,6 +984,7 @@ export class World {
       }
     }
 
+    if (tiles.some((i) => this.map.occupant[i] === Occupant.Headquarters)) reason ??= 'Your headquarters can only be moved: ☰ → Company';
     if (removed === 0) return { ok: false, cost: 0, reason: reason ?? 'Nothing to demolish here' };
     this.pushUndo(snapshot);
     // Signals beside track that is no longer straight go as well.
@@ -1383,6 +1411,8 @@ export class World {
     this.map.terrain.set(s.terrain);
     this.stopAt.set(s.stopAt);
     this.depotAt.set(s.depotAt);
+    // Back to where the headquarters was, unless a town has built there since.
+    if (this.company.headquarters !== s.headquarters && (s.headquarters < 0 || headquartersProblem(this, s.headquarters) === null)) setHeadquarters(this, s.headquarters);
     // Stops that still exist keep the cargo waiting there now.
     const current = new Map(this.stops);
     let split = false;
@@ -1459,6 +1489,7 @@ export class World {
       stops: [...this.stops.values()].map((s) => ({ ...s, tiles: [...s.tiles], kinds: [...s.kinds], waiting: { ...s.waiting } })),
       depots: [...this.depots.values()].map((d) => ({ ...d })),
       orders: this.vehicles.map((v) => [v.id, v.orders.map((o) => ({ ...o }))]),
+      headquarters: this.company.headquarters,
       cost,
     };
   }

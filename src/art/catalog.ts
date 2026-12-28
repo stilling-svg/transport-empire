@@ -8,10 +8,11 @@
 import * as S from './coast.ts';
 import * as C from './colors.ts';
 import { STEP, cliff, land, rail, railCrossing, road, waves } from './ground.ts';
-import { BLENDS, BOATS, CLUMPS, CORNERS, EDGE_CROSSINGS, GATE_FRAMES, HEADINGS, HOUSES, ITEMS, MANY_LINES, PEOPLE, PERIOD, PROMENADES, PUFFS, PUMP_FRAMES, FLAMES, GLOW_FRAMES, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, SHORES, SHOVEL_FRAMES, MASTS, TOWN_CARS, WATER_FRAMES, type Kind, type Soil } from './kinds.ts';
+import { BLENDS, BOATS, CLUMPS, CORNERS, EDGE_CROSSINGS, GATE_FRAMES, HEADINGS, HOUSES, ITEMS, MANY_LINES, PEOPLE, PERIOD, PROMENADES, PUFFS, PUMP_FRAMES, FLAMES, GLOW_FRAMES, HEADQUARTERS, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, SHORES, SHOVEL_FRAMES, MASTS, TOWN_CARS, WATER_FRAMES, type Kind, type Soil } from './kinds.ts';
 import * as M from './models.ts';
 import { ramps } from './ramps.ts';
 import * as P from './mining.ts';
+import * as H from './headquarters.ts';
 import * as O from './oil.ts';
 import * as T from './steel.ts';
 import { face, pitched, place, type Material, type Solid } from './raster.ts';
@@ -172,6 +173,7 @@ export function catalog(): Entry[] {
     for (let r = 0; r < 4; r++) out.push({ name: `${name}.${r}`, solids: place(P.openPit(seam), 0, 0, 0, r, 32), shadow: 'separate', soft: true });
   }
   turned('church', M.church());
+  for (let k = 1; k <= HEADQUARTERS; k++) turned(`headquarters.${k}`, H.headquarters(k), true);
   turned('coal_mine', M.coalMine(), true);
   turned('power_station', M.powerStation(), true);
   turned('farm', M.farm(), true);

@@ -1,0 +1,29 @@
+{
+  "levels": [
+    { "name": "Local haulier", "delivered": 0, "towns": 0, "contracts": 0 },
+    { "name": "Regional carrier", "delivered": 1500, "towns": 2, "contracts": 1 },
+    { "name": "County transport company", "delivered": 15000, "towns": 4, "contracts": 3 },
+    { "name": "National carrier", "delivered": 60000, "towns": 6, "contracts": 7 },
+    { "name": "Transport empire", "delivered": 200000, "towns": 8, "contracts": 12 }
+  ],
+  "contracts": {
+    "sizes": [
+      { "min": 120, "max": 240, "months": 12, "bonusFactor": 1.5 },
+      { "min": 250, "max": 450, "months": 12, "bonusFactor": 1.2 },
+      { "min": 450, "max": 800, "months": 15, "bonusFactor": 0.8 },
+      { "min": 800, "max": 1300, "months": 18, "bonusFactor": 0.65 },
+      { "min": 1300, "max": 2200, "months": 24, "bonusFactor": 0.5 }
+    ],
+    "firstMonth": 2,
+    "offerChancePerMonth": 0.25,
+    "offerMonths": 6,
+    "maxOffers": 3,
+    "maxActive": 3,
+    "maxDistance": 60,
+    "newBusinessMonths": 12,
+    "processedFromLevel": 3,
+    "payDistance": 30,
+    "penaltyShare": 0.5,
+    "warnMonths": 3
+  }
+}

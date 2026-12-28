@@ -2,7 +2,7 @@
 
 import { iconize, rich } from './icons.ts';
 
-export type Tool = 'view' | 'road' | 'busstop' | 'truckstop' | 'depot' | 'tunnel' | 'rail' | 'station' | 'raildepot' | 'siding' | 'bridge' | 'signal' | 'power' | 'transformer' | 'demolish';
+export type Tool = 'view' | 'road' | 'busstop' | 'truckstop' | 'depot' | 'tunnel' | 'rail' | 'station' | 'raildepot' | 'siding' | 'bridge' | 'signal' | 'power' | 'transformer' | 'headquarters' | 'demolish';
 export type Mode = 'road' | 'rail' | 'power';
 
 const TOOLS: Array<{ id: Tool; label: string; icon: string; modes?: Mode[] }> = [
@@ -45,6 +45,7 @@ const HINTS: Record<Tool, string> = {
   tunnel: 'Drag from the foot of a hill towards the other side · the exit is found for you',
   power: 'Drag from a power station to a town · goes over roads, track, woods and water',
   transformer: 'Tap a power line on open land · needed to supply more than one town',
+  headquarters: 'Tap level, empty land for your headquarters · 2 × 2 tiles · free, and you can move it later',
   demolish: 'Drag over your roads, track, tunnels, stops, depots or power lines to remove them',
 };
 

@@ -12,16 +12,16 @@ export function hash(a: number, b: number, s = 0): number {
 const mod = (a: number, n: number): number => ((a % n) + n) % n;
 
 export const plain = (r: Ramp, l = 0): Material => () => [r, l];
-const speckle = (r: Ramp, s: number, l = 0): Material => (a, b) => [r, l + (hash(Math.floor(a / 2), Math.floor(b), s) > 0.85 ? -0.8 : 0)];
+export const speckle = (r: Ramp, s: number, l = 0): Material => (a, b) => [r, l + (hash(Math.floor(a / 2), Math.floor(b), s) > 0.85 ? -0.8 : 0)];
 /** Overlapping roof tiles in rows. */
-const roofing = (r: Ramp, s = 0): Material => (a, b) => {
+export const roofing = (r: Ramp, s = 0): Material => (a, b) => {
   const row = Math.floor(b / 2.5);
   const edge = mod(b, 2.5) < 0.9;
   return [r, (edge ? -0.9 : 0) + (hash(Math.floor((a + row * 2) / 3), row, s) - 0.5) * 0.9];
 };
-const seams = (r: Ramp, w = 4): Material => (a) => [r, mod(a, w) < 1 ? -1 : 0];
-const planks = (r: Ramp): Material => (a, b) => [r, mod(b, 3) < 1 ? -0.9 : (hash(Math.floor(a / 5), Math.floor(b / 3)) - 0.5) * 0.7];
-const bricks = (r: Ramp): Material => (a, b) => {
+export const seams = (r: Ramp, w = 4): Material => (a) => [r, mod(a, w) < 1 ? -1 : 0];
+export const planks = (r: Ramp): Material => (a, b) => [r, mod(b, 3) < 1 ? -0.9 : (hash(Math.floor(a / 5), Math.floor(b / 3)) - 0.5) * 0.7];
+export const bricks = (r: Ramp): Material => (a, b) => {
   const row = Math.floor(b / 2);
   return [r, (hash(Math.floor((a + row * 2) / 4), row) - 0.5) * 1.1];
 };
@@ -43,7 +43,7 @@ interface Openings {
   seed?: number;
 }
 /** A wall with rows of framed windows, some of them lit, and perhaps a door. */
-function windows(wall: Material, o: Openings): Material {
+export function windows(wall: Material, o: Openings): Material {
   const { w = 3, gap = 4, h = 5, storey = 11, sill = 4, len, height, door, doorRamp = C.WOOD, trim = C.WHITE, lit = 0.15, seed = 0 } = o;
   const n = Math.max(1, Math.floor((len - 3 + gap) / (w + gap)));
   const start = (len - (n * w + (n - 1) * gap)) / 2;
@@ -68,7 +68,7 @@ function windows(wall: Material, o: Openings): Material {
   };
 }
 
-function walls(wall: Material, u: number, v: number, height: number, o: Partial<Openings> = {}): BoxMats {
+export function walls(wall: Material, u: number, v: number, height: number, o: Partial<Openings> = {}): BoxMats {
   const seed = o.seed ?? 0;
   return {
     top: plain(C.PAVING),

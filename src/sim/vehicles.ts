@@ -44,6 +44,10 @@ export function tilesPerDay(model: RoadModelId): number {
   return MODELS[model].speedKmh * vehicleData.kmhToTilesPerDay;
 }
 
+/** Share of their speed that buses and trucks keep on the way up a hill. */
+export const UPHILL: number = vehicleData.uphillSpeedFactor;
+export const climbs = (world: World, from: number, to: number): boolean => world.heightOf(to) > world.heightOf(from);
+
 const LOADING_TICKS = vehicleData.loadingDays * TICKS_PER_DAY;
 const RETRY_TICKS = vehicleData.lostRetryDays * TICKS_PER_DAY;
 /** Minimum distance (in tiles) between two vehicles in the same lane. */
@@ -272,7 +276,7 @@ export function updateVehicle(world: World, v: Vehicle, occ: Occupancy): void {
       }
       // A diagonal tile is shorter, so the vehicle gets through it sooner.
       const length = tileLength(world.roads, world.map.width, v.progress < 0.5 ? v.tile : next);
-      let step = (tilesPerDay(v.model as RoadModelId) * world.roadSpeed) / TICKS_PER_DAY / length;
+      let step = (tilesPerDay(v.model as RoadModelId) * world.roadSpeed * (climbs(world, v.tile, next) ? UPHILL : 1)) / TICKS_PER_DAY / length;
       if (v.passing) returnToLane(world, v);
       if (!v.passing) {
         const room = roomAhead(world, occ, v);

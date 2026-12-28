@@ -24,6 +24,8 @@ import { TUTORIAL_STEPS } from './sim/tutorial.ts';
 import { SLOT_NAMES, listSaves, readSave, writeSave, type SlotId } from './ui/storage.ts';
 import { DIRS, RoadOwner, TICKS_PER_DAY } from './sim/constants.ts';
 import { BANKRUPTCY_LOSE_MONTHS, DEADLINE_YEAR } from './sim/rules.ts';
+import { LEVELS, footprint, headquartersCorner, headquartersProblem, requirements } from './sim/company.ts';
+import { CONTRACTS, activeContracts, contractText, isActive, monthsLeft, type Contract } from './sim/contracts.ts';
 import { isAwarded, placeName, placeTile, type Subsidy } from './sim/subsidies.ts';
 import { MIN_REPUTATION_FOR_STATIONS, growthRate } from './sim/towns.ts';
 import { inStore, industryInfo, stopAccepts, stopSupplies } from './sim/economy.ts';
@@ -237,7 +239,7 @@ export class Game {
       onMoney: () => this.showFinances(),
       onNews: () => this.showNews(),
       onGoal: () => this.showGoal(),
-      onSubsidies: () => this.showSubsidies(),
+      onContracts: () => this.showContracts(),
     });
     this.layerBar = new LayerBar(layer, this.hud.layerButton, {
       onToggle: () => this.toggleIndustryMap(),
@@ -684,10 +686,13 @@ export class Game {
         else if (tool === 'signal' && this.tapTile >= 0) result = this.placeSignal(this.tapTile);
         else if (tool === 'power' && this.dragPath.length > 0) result = this.buildPower();
         else if (tool === 'transformer' && this.tapTile >= 0) result = this.buildTransformer(this.tapTile);
+        else if (tool === 'headquarters' && this.tapTile >= 0) result = this.world.placeHeadquarters(headquartersCorner(this.world, this.tapTile));
         else if (tool === 'demolish' && this.dragPath.length > 0) result = this.world.demolish(this.dragPath);
         else if (tool === 'busstop' && this.tapTile >= 0) result = this.world.placeStop(this.tapTile, 'bus');
         else if (tool === 'truckstop' && this.tapTile >= 0) result = this.world.placeStop(this.tapTile, 'truck');
         else if (tool === 'depot' && this.tapTile >= 0) result = this.world.placeDepot(this.tapTile);
+        // There is only one, so there is nothing more to build with this tool.
+        if (result?.ok && tool === 'headquarters') this.selectTool('view');
         if (result) this.report(result, tool);
         this.dragPath = [];
         this.tapTile = -1;
@@ -979,6 +984,11 @@ export class Game {
       const problem = transformerProblem(this.world, at);
       this.overlay.showTiles(this.world, [at], problem ? PREVIEW_BAD : PREVIEW_OK, 0.45);
       this.toolbar.showHint(problem ?? `Transformer station · ${formatMoney(POWER.transformer)}`, problem ? 'error' : 'ok');
+    } else if (tool === 'headquarters' && this.tapTile >= 0) {
+      const at = headquartersCorner(this.world, this.tapTile);
+      const problem = headquartersProblem(this.world, at);
+      this.overlay.showTiles(this.world, footprint(this.world, at), problem ? PREVIEW_BAD : PREVIEW_OK, 0.45);
+      this.toolbar.showHint(problem ?? 'Headquarters · free', problem ? 'error' : 'ok');
     } else if (this.tapTile >= 0) {
       this.overlay.showTiles(this.world, [this.tapTile], PREVIEW_OK, 0.35);
       const kind = REACH_TOOLS[tool];
@@ -1160,6 +1170,7 @@ export class Game {
         tunnel: 'Tunnel built',
         power: 'Power line built',
         transformer: 'Transformer station built',
+        headquarters: 'Your headquarters is open',
         demolish: 'Removed',
         view: '',
       }[tool];
@@ -1265,6 +1276,10 @@ export class Game {
     const stopId = world.stopAt[tile]!;
     if (stopId >= 0) {
       this.showStop(stopId);
+      return;
+    }
+    if (map.occupant[tile] === Occupant.Headquarters) {
+      this.showCompany();
       return;
     }
     const pit = pitsOf(world).get(tile);
@@ -1419,7 +1434,7 @@ export class Game {
       if (st.closingIn > 0) lines.push(`⚠ Closes in ${st.closingIn} months unless you start serving it`);
       if (st.strikeMonths > 0) lines.push(st.strikeWarned ? '⚠ Workers threaten to strike next month' : '⚠ On strike');
       if (st.boostMonths > 0) lines.push(`Double production for ${st.boostMonths} more months`);
-      const actions: Parameters<Panel['show']>[0]['actions'] = [];
+      const actions: Parameters<Panel['show']>[0]['actions'] = this.contractActions('industry', id);
       if (ind.type === 'power_station') {
         lines.push(`Coal store: ${Math.round(st.stock)} of ${POWER.maxStore} t`);
         const towns = [...new Set(powerGrids(this.world).filter((g) => g.stations.includes(id)).flatMap((g) => g.towns))];
@@ -2094,6 +2109,12 @@ export class Game {
     this.jumpTo(tile);
   }
 
+  /** Centres the map on a tile, near enough to see it well. */
+  private closeTo(tile: number): void {
+    this.camera.atLeast(CLOSE_ZOOM);
+    this.jumpTo(tile);
+  }
+
   private toggleWeather(): void {
     this.sky.enabled = !this.sky.enabled;
     this.needsRender = true;
@@ -2172,6 +2193,8 @@ export class Game {
         { label: '🗺 Industries', onClick: () => (this.industries.visible ? this.closePanel() : this.toggleIndustryMap()) },
         { label: '🏘 Towns', onClick: () => this.showTownList() },
         { label: '💰 Finances', onClick: () => this.showFinances() },
+        { label: '🏢 Company', onClick: () => this.showCompany() },
+        { label: '📜 Contracts', onClick: () => this.showContracts() },
         { label: '🏆 Subsidies', onClick: () => this.showSubsidies() },
         { label: '📰 News', onClick: () => this.showNews() },
         { label: '🎯 Goal', onClick: () => this.showGoal() },
@@ -2424,6 +2447,132 @@ export class Game {
             `Reputation ${rep} / 100 (${repWord})${rep < MIN_REPUTATION_FOR_STATIONS ? ' – no new stations allowed' : ''}`,
             'Good service raises it; felling trees nearby lowers it.',
             'Town streets are free to use',
+          ],
+          actions: this.contractActions('town', townId),
+        },
+        render,
+      );
+    };
+    this.selectTool('view');
+    render();
+  }
+
+  /** Buttons for the contracts and offers of a town or industry. */
+  private contractActions(kind: 'town' | 'industry', id: number): Array<{ label: string; onClick: () => void }> {
+    return this.world.contracts
+      .filter((c) => c.to.kind === kind && c.to.id === id)
+      .map((c) => ({ label: `📜 ${this.contractLine(c)}`, onClick: () => this.showContract(c.id) }));
+  }
+
+  private contractLine(c: Contract): string {
+    const w = this.world;
+    if (!isActive(c)) return `Offer: ${contractText(w, c)} · bonus ${formatMoney(c.bonus)}`;
+    return `${cargoName(c.cargo)} to ${placeName(w, c.to)} · ${Math.floor(c.delivered)} of ${amount(c.cargo, c.amount)} · ${this.months(c.dueDay)} left`;
+  }
+
+  /** Time until a day: "5 months". */
+  private months(day: number): string {
+    const n = monthsLeft(this.world, day);
+    return `${n} month${n === 1 ? '' : 's'}`;
+  }
+
+  private showContracts(): void {
+    const render = (): void => {
+      const w = this.world;
+      const active = activeContracts(w);
+      const offers = w.contracts.filter((c) => !isActive(c));
+      const open = (c: Contract): { label: string; onClick: () => void } => ({ label: this.contractLine(c), onClick: () => this.showContract(c.id) });
+      this.showPanel(
+        {
+          title: '📜 Contracts',
+          lines: [
+            'Deliver the amount in time for a bonus on top of the normal pay. Too late costs a fine.',
+            `${active.length} of ${CONTRACTS.maxActive} contracts running · ${offers.length ? `${offers.length} on offer` : 'no offers right now, new ones come every few months'}`,
+          ],
+          actions: [...active.map((c) => ({ ...open(c), primary: true })), ...offers.map(open), { label: '🏆 Subsidies', onClick: () => this.showSubsidies() }, { label: '🏢 Company', onClick: () => this.showCompany() }],
+        },
+        render,
+      );
+    };
+    this.selectTool('view');
+    render();
+  }
+
+  private showContract(id: number): void {
+    const render = (): void => {
+      const w = this.world;
+      const c = w.contracts.find((x) => x.id === id);
+      if (!c) {
+        this.showContracts();
+        return;
+      }
+      const running = isActive(c);
+      const full = !running && activeContracts(w).length >= CONTRACTS.maxActive;
+      this.showPanel(
+        {
+          title: running ? '📜 Contract' : '📜 Contract offer',
+          lines: [
+            `Deliver ${contractText(w, c)}`,
+            running
+              ? `${Math.floor(c.delivered)} of ${amount(c.cargo, c.amount)} delivered · ${this.months(c.dueDay)} left`
+              : `You get ${c.months} months from the day you accept. The offer ends in ${this.months(c.offerEndsDay)}.`,
+            `✅ On time: bonus ${formatMoney(c.bonus)} on top of the normal pay`,
+            `⚠ Too late: fine ${formatMoney(c.penalty)}`,
+            c.cargo === 'passengers' || c.cargo === 'mail' ? 'It may come from any other town.' : 'It may come from anywhere on the map.',
+            ...(full ? [`You already have ${CONTRACTS.maxActive} contracts running.`] : []),
+          ],
+          actions: [
+            ...(running
+              ? []
+              : [{
+                  label: 'Accept',
+                  primary: true,
+                  disabled: full,
+                  onClick: () => {
+                    const res = w.acceptContract(c.id);
+                    this.toolbar.showHint(res.ok ? `Contract accepted: ${c.months} months to go` : (res.reason ?? 'Not possible'), res.ok ? 'ok' : 'error', true);
+                    render();
+                  },
+                }]),
+            {
+              label: '🔍 Show on map',
+              onClick: () => {
+                this.overlay.showTiles(w, [placeTile(w, c.to)], PREVIEW_OK);
+                this.closeTo(placeTile(w, c.to));
+              },
+            },
+            { label: 'All contracts', onClick: () => this.showContracts() },
+          ],
+        },
+        render,
+      );
+    };
+    this.selectTool('view');
+    render();
+  }
+
+  /** The company's level, what the next one takes, and the headquarters. */
+  private showCompany(): void {
+    const render = (): void => {
+      const w = this.world;
+      const { level, contractsDone, contractsFailed, headquarters } = w.company;
+      const next = LEVELS[level];
+      const words = { delivered: 'tons, bags and passengers delivered', towns: 'towns served', contracts: 'contracts done' };
+      const number = (n: number): string => Math.floor(n).toLocaleString('en-US');
+      this.showPanel(
+        {
+          title: `🏢 ${LEVELS[level - 1]!.name}`,
+          lines: [
+            `Level ${level} of ${LEVELS.length} · contracts done ${contractsDone}${contractsFailed > 0 ? `, missed ${contractsFailed}` : ''}`,
+            ...(next
+              ? [`To become a ${next.name.toLowerCase()}:`, ...requirements(w, level + 1).map((r) => `${r.have >= r.need ? '✅' : '⬜'} ${number(Math.min(r.have, r.need))} of ${number(r.need)} ${words[r.label]}`)]
+              : ['🏁 You have reached the highest level.']),
+            next ? 'A higher level brings bigger contracts and a grander headquarters.' : 'Your headquarters is as grand as it gets.',
+          ],
+          actions: [
+            { label: headquarters < 0 ? '🏢 Build headquarters (free)' : 'Move headquarters', primary: headquarters < 0, onClick: () => this.selectTool('headquarters') },
+            ...(headquarters < 0 ? [] : [{ label: '🔍 Show on map', onClick: () => this.closeTo(headquarters) }]),
+            { label: '📜 Contracts', onClick: () => this.showContracts() },
           ],
         },
         render,

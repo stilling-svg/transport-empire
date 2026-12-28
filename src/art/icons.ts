@@ -165,6 +165,8 @@ export const ICONS: Record<string, Draw> = {
   ore: (p) => p.rows(2, 3, '....RRR.....', '..RRrrRR....', '.RrroorrRR..', '.RroorrrrRR.', 'RrrrrRRrrorR', 'RRrrRRrroorR', '.RRRRRRrrrR.', '...dRRRRRRd.'),
   steel: (p) => p.box(2, 3, 12, 3, 's').box(2, 5, 12, 1, 'g').box(6, 6, 4, 5, 's').box(9, 6, 1, 5, 'g').box(2, 11, 12, 3, 's').box(2, 13, 12, 1, 'g').box(2, 3, 12, 1, 'w'),
   car: (p) => p.box(1, 8, 14, 4, 'r').box(4, 4, 7, 4, 'r').box(5, 5, 2, 3, 't').box(8, 5, 2, 3, 't').box(1, 11, 14, 1, 'R').box(14, 8, 1, 2, 'y').disc(4, 12, 1.7, 'd').disc(12, 12, 1.7, 'd').dot(4, 12, 's').dot(12, 12, 's'),
+  office: (p) => p.box(4, 1, 8, 14, 'c').box(4, 1, 8, 1, 'w').box(10, 2, 2, 13, 'n').rows(5, 3, 'bb.bb', '.....', 'yb.bb', '.....', 'bb.by', '.....', 'bb.bb').box(7, 12, 2, 3, 'e').box(3, 10, 10, 1, 'r').box(1, 15, 14, 1, 'g'),
+  contract: (p) => p.box(3, 2, 10, 12, 'w').box(12, 3, 1, 11, 'c').box(5, 4, 6, 1, 'g').box(5, 6, 6, 1, 'g').box(5, 8, 4, 1, 'g').disc(10.5, 11, 2.2, 'r').dot(10, 10, 'o').box(9, 13, 1, 2, 'R').box(12, 13, 1, 2, 'R'),
   dice: (p) => p.box(2, 2, 12, 12, 'w').box(12, 3, 2, 11, 'c').box(3, 12, 11, 2, 'c').box(4, 4, 2, 2, 'r').box(9, 4, 2, 2, 'r').box(4, 9, 2, 2, 'r').box(9, 9, 2, 2, 'r').box(7, 7, 1, 1, 'r'),
 };
 

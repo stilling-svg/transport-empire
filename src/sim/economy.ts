@@ -13,6 +13,7 @@ import { TICKS_PER_DAY } from './constants.ts';
 import { callTile, handles } from './stations.ts';
 import { POWER } from './power.ts';
 import { farmFactor } from './weather.ts';
+import { countDelivery } from './contracts.ts';
 import { subsidyMultiplier } from './subsidies.ts';
 import { recordTownCargo } from './towns.ts';
 import type { IndustryStats, Stop, Vehicle } from './types.ts';
@@ -282,6 +283,7 @@ export function unloadAndLoad(world: World, v: Vehicle, stop: Stop): number {
     }
     world.delivered[v.cargo] = (world.delivered[v.cargo] ?? 0) + v.load;
     recordTownCargo(world, stop.towns, v.cargo, v.load, true);
+    countDelivery(world, v, stop);
     v.load = 0;
   }
   loadMore(world, v, stop);

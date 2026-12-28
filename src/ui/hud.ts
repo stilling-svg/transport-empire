@@ -20,8 +20,8 @@ export interface HudHandlers {
   onNews: () => void;
   /** Tapping the goal shows progress towards it. */
   onGoal: () => void;
-  /** Tapping the trophy shows subsidies. */
-  onSubsidies: () => void;
+  /** Tapping the trophy shows contracts and subsidies. */
+  onContracts: () => void;
 }
 
 const SIZE_LABEL: Record<MapSize, string> = {
@@ -76,7 +76,7 @@ export class Hud {
           <button type="button" id="rot-left" aria-label="Rotate map anticlockwise">⟲</button>
           <button type="button" id="rot-right" aria-label="Rotate map clockwise">⟳</button>
         </span>
-        <button type="button" class="newsbtn" id="subsbtn" aria-label="Subsidies">🏆</button>
+        <button type="button" class="newsbtn" id="subsbtn" aria-label="Contracts and subsidies">🏆</button>
         <button type="button" class="newsbtn" id="newsbtn" aria-label="News">📰<span class="badge" id="badge" hidden></span></button>
         </div>
       </div>
@@ -92,7 +92,7 @@ export class Hud {
     this.badge = root.querySelector('#badge')!;
     this.goalEl = root.querySelector('#goal')!;
     this.goalEl.addEventListener('click', handlers.onGoal);
-    root.querySelector('#subsbtn')!.addEventListener('click', handlers.onSubsidies);
+    root.querySelector('#subsbtn')!.addEventListener('click', handlers.onContracts);
     this.headline = root.querySelector('#headline')!;
     root.querySelector('#newsbtn')!.addEventListener('click', handlers.onNews);
     this.headline.addEventListener('click', () => {

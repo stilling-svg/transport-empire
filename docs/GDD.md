@@ -88,7 +88,7 @@ kan være lidt højere. Seed, korttype og terræn gemmes i linket.
 
 **Hældning:** at bygge på skrånende felter koster ×1,5, og lave felter, der hæves,
 koster $150 ekstra pr. trin (afsnit 5.1). Tog kører 30 % langsommere
-op ad bakke. Lastbiler og busser kører 20 % langsommere op ad bakke.
+op ad bakke. Lastbiler og busser kører 20 % langsommere op ad bakke (tal i `src/data/vehicles.json`).
 
 ### 3.3 Valideringsregler
 Et kort er spilbart, når alle reglerne er opfyldt:
@@ -499,6 +499,49 @@ Lån optages og tilbagebetales i trin af $10.000.
   fældes inden for 10 felter af byens centrum, giver −3.
   Under 20 må spilleren ikke bygge stationer eller stop med byen i oplandet.
 
+### 6.5 Kontrakter
+En by eller industri beder om en mængde af en vare inden en frist, fx "240 t kul til Ashden
+Power Station inden 12 måneder". Tal ligger i `src/data/company.json`.
+- Spilleren vælger selv, om tilbuddet tages. Fristen løber fra den dag. Et tilbud gælder i 6
+  måneder. Det første kommer i marts 1930, derefter i gennemsnit hver 4. måned. Der er højst
+  3 tilbud og 3 kontrakter i gang ad gangen.
+- **Til tiden:** en bonus oven i den normale betaling. **For sent:** en bøde på halvdelen af
+  bonussen (valgt af ejeren). Tre måneder før fristen kommer en påmindelse. Lukker industrien,
+  bortfalder kontrakten uden bøde.
+- Varen må komme hvorfra som helst, men passagerer og post skal komme fra en anden by. Kun det,
+  der leveres efter aftalen, tæller, og en last tæller kun for én kontrakt.
+- Der tilbydes kun noget nyt: varer, som selskabet ikke har bragt til stedet det seneste år,
+  og som kan hentes inden for 60 felter. Fabriksvarer tilbydes, når en fabrik er i gang, eller
+  fra niveau 3.
+- Bonus = takst × mængde × 30 felter × 0,3 × niveauets faktor × sværhedsgrad.
+
+| Niveau | Mængde | Frist | Faktor | Typisk bonus (Normal, kul) |
+| --- | --- | --- | --- | --- |
+| 1 | 120–240 | 12 mdr. | 1,5 | $7.500 |
+| 2 | 250–450 | 12 mdr. | 1,2 | $11.500 |
+| 3 | 450–800 | 15 mdr. | 0,8 | $13.500 |
+| 4 | 800–1.300 | 18 mdr. | 0,65 | $18.500 |
+| 5 | 1.300–2.200 | 24 mdr. | 0,5 | $23.500 |
+
+Klarer man hver eneste kontrakt, giver det på Normal højst ca. $600.000 inden 1945 (målt på 6
+spil); målet er $3.000.000. Mål og priser er derfor uændrede. Tutorialen har ingen kontrakter.
+
+### 6.6 Selskabets niveau og hovedkontor
+
+| Niveau | Navn | Leveret i alt | Byer betjent | Kontrakter klaret |
+| --- | --- | --- | --- | --- |
+| 1 | Local haulier | – | – | – |
+| 2 | Regional carrier | 1.500 | 2 | 1 |
+| 3 | County transport company | 15.000 | 4 | 3 |
+| 4 | National carrier | 60.000 | 6 | 7 |
+| 5 | Transport empire | 200.000 | 8 | 12 |
+
+- Leveret er tons, sække og passagerer lagt sammen. Har kortet færre byer, er alle byer nok.
+- Niveauet falder aldrig. Fordelen er større kontrakter (valgt af ejeren) og et større kontor.
+- **Hovedkontor:** gratis, 2 × 2 felter på plan, tom jord, og kan flyttes gratis. Det vokser fra
+  træhus over murstenskontor og rådhusagtig bygning til en art deco-skyskraber. Det kan ikke
+  rives ned. Rydning af skov nær en by koster omdømme som ellers.
+
 ## 7. Mål, sejr og nederlag
 
 - **Mål:** nå en samlet fortjeneste (indtægter minus udgifter, akkumuleret) inden
@@ -567,9 +610,12 @@ Passagertaksten var 4, men så vandt fire passagertog alene Normal omkring 1937.
 - **Fortryd** (Undo, knappen ↶ ved siden af teksten over værktøjslinjen) af de seneste 10 byggehandlinger. Fortryd refunderer hele
   prisen.
 - **Top-bar:** ☰-menu, dato, hastighed (pause/1x/2x/4x), rotation, penge,
-  fremskridt mod målet (🎯), tilskud (🏆) og nyheder (📰).
+  fremskridt mod målet (🎯), kontrakter og tilskud (🏆) og nyheder (📰).
+- **Kontrakter:** 🏆 eller ☰ → Contracts viser kontrakter i gang og tilbud. De står også i
+  panelet for byen eller industrien. ☰ → Company viser niveauet, kravene til det næste og
+  knappen til hovedkontoret; det samme gør et tryk på hovedkontoret.
 - **☰-menuen:** gem, indlæs, lister over køretøjer, stationer og byer (tryk for at
-  hoppe derhen på kortet), økonomi, tilskud, nyheder, mål, til/fra for bevægelse,
+  hoppe derhen på kortet), økonomi, selskab, kontrakter, tilskud, nyheder, mål, til/fra for bevægelse,
   vejr, musik og lyde, kopiér kortlink, nyt spil og hovedmenu.
 - **Industrikort:** knappen 🗺 under top-baren (også i ☰) gør kortet mørkere og sætter et
   mærke på hver industri, som kan ses uanset zoom. Farven viser varekæden (rød: kul og
@@ -715,7 +761,7 @@ overskrifter om året (ca. hvert 2. minut ved 1x).
 - Pålidelighed starter på 100 % og falder 0,35 %-point om dagen (dobbelt så hurtigt
   efter 25 år), ned til 20 %.
 - Risiko for nedbrud pr. dag = (1 − pålidelighed)² × 4 %. Et nedbrud stopper
-  køretøjet 2–4 dage på vejen, og køretøjer bag det holder i kø.
+  køretøjet 2–4 dage på vejen, og køretøjer bag det holder i kø, til de kan overhale.
 - Hver 120. dag kører køretøjet selv til sit depot til service (1 dag), og
   pålideligheden bliver 100 % igen (85 % for køretøjer over 25 år).
   Spilleren kan også sende et køretøj til service.

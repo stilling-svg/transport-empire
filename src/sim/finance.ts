@@ -1,36 +1,40 @@
 /** Money, loan and the monthly/yearly accounts (GDD 6.2 and 6.3). */
 import economy from '../data/economy.json' with { type: 'json' };
 
-export const LEDGER_KEYS = ['income', 'power', 'running', 'maintenance', 'construction', 'purchases', 'interest'] as const;
+export const LEDGER_KEYS = ['income', 'power', 'contracts', 'running', 'maintenance', 'construction', 'purchases', 'interest', 'fines'] as const;
 export type LedgerKey = (typeof LEDGER_KEYS)[number];
 export type Ledger = Record<LedgerKey, number>;
 
 export const LEDGER_LABELS: Record<LedgerKey, string> = {
   income: 'Deliveries',
   power: 'Electricity sold',
+  contracts: 'Contract bonuses',
   running: 'Vehicle running costs',
   maintenance: 'Upkeep of what you built',
   construction: 'Construction',
   purchases: 'New vehicles',
   interest: 'Loan interest',
+  fines: 'Contract fines',
 };
 
 const emptyLedger = (): Ledger => ({
   income: 0,
   power: 0,
+  contracts: 0,
   running: 0,
   maintenance: 0,
   construction: 0,
   purchases: 0,
   interest: 0,
+  fines: 0,
 });
 
 /** What brings money in; everything else costs. */
-export const EARNINGS: readonly LedgerKey[] = ['income', 'power'];
+export const EARNINGS: readonly LedgerKey[] = ['income', 'power', 'contracts'];
 
 /** Profit of a ledger: income minus everything else. */
 export function ledgerTotal(l: Ledger): number {
-  return l.income + l.power - l.running - l.maintenance - l.construction - l.purchases - l.interest;
+  return LEDGER_KEYS.reduce((sum, k) => sum + (EARNINGS.includes(k) ? l[k] : -l[k]), 0);
 }
 
 /** Money and loan terms; they depend on the difficulty. */
@@ -48,7 +52,7 @@ export interface YearResult {
 }
 
 const resultOf = (year: number, l: Ledger): YearResult => {
-  const earned = l.income + l.power;
+  const earned = EARNINGS.reduce((sum, k) => sum + l[k], 0);
   return { year, earned, spent: earned - ledgerTotal(l) };
 };
 
@@ -78,14 +82,14 @@ export class Finance {
   }
 
   /** Records a cost (a negative amount records a refund). */
-  spend(key: Exclude<LedgerKey, 'income' | 'power'>, amount: number): void {
+  spend(key: Exclude<LedgerKey, 'income' | 'power' | 'contracts'>, amount: number): void {
     this.money -= amount;
     this.totalProfit -= amount;
     this.thisMonth[key] += amount;
     this.thisYear[key] += amount;
   }
 
-  earn(amount: number, key: 'income' | 'power' = 'income'): void {
+  earn(amount: number, key: 'income' | 'power' | 'contracts' = 'income'): void {
     this.money += amount;
     this.totalProfit += amount;
     this.thisMonth[key] += amount;

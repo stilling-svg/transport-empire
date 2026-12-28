@@ -154,6 +154,8 @@ export const Occupant = {
   None: 0,
   Town: 1,
   Industry: 2,
+  /** The player's headquarters (see sim/company.ts). */
+  Headquarters: 3,
 } as const;
 export type Occupant = (typeof Occupant)[keyof typeof Occupant];
 

@@ -80,3 +80,6 @@ export const ROAD_BRIDGES = ['wood', 'stone', 'brick', 'steel'] as const;
 export const RAIL_BRIDGES = ['wood', 'stone', 'steel'] as const;
 export type RoadBridge = (typeof ROAD_BRIDGES)[number];
 export type RailBridge = (typeof RAIL_BRIDGES)[number];
+
+/** How many sizes the company's headquarters comes in, one for each level. */
+export const HEADQUARTERS = 5;
