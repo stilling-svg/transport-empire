@@ -8,7 +8,7 @@ import { bridgeAt } from '../sim/bridges.ts';
 import { deckAt, deckOf } from '../sim/flyover.ts';
 import { RoadOwner } from '../sim/constants.ts';
 import { hasTransformer } from '../sim/power.ts';
-import { diagonalOf, twinOf } from '../sim/diagonal.ts';
+import { diagonalOf, isBend, twinOf } from '../sim/diagonal.ts';
 import { crossingAt, turnsAt } from './trackCrossings.ts';
 import { kindAt, tilesOf } from '../sim/stations.ts';
 import type { Stop } from '../sim/types.ts';
@@ -413,6 +413,11 @@ function standing(world: World, view: MapView, u: number, v: number, i: number):
     // Electric street lamps on every second straight piece of street.
     if (road && (road === 5 || road === 10) && (x + y) % 2 === 0 && litStreet(world, i, x, y) && !rampAt(world, i, (mask) => mask)) {
       return { name: `street_lamp.${turn}`, back: 0, strip, lift: 0 };
+    }
+    // Masts for the wires on every second tile of track.
+    if (rail && world.wires[i] !== 0 && (x + y) % 2 === 0 && !rampAt(world, i, (mask) => mask)) {
+      if (rail === 5 || rail === 10) return { name: `catenary.${turn}`, back: 0, strip, lift: 0 };
+      if (isBend(world.rails[i]!)) return { name: 'catenary.d', back: 0, strip: '', lift: 0 };
     }
     return null; // nothing else grows on a road or track
   }

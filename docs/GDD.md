@@ -204,6 +204,25 @@ kommer oven i den almindelige betaling for kullet. Tal ligger i `src/data/power.
   Ligger der en af spillerens veje under ledningen, fjernes vejen først.
 - Byer bygger ikke huse under en ledning, men gerne gader.
 
+### 4.5 Passagerer med rejsemål
+Hver passager vil til en bestemt by og stiger kun på en bus eller et tog, der bringer dem
+tættere på. Tal ligger i `src/data/travel.json`.
+- **Rejsemål (valgt af ejeren):** kun byer, selskabet kan køre dem til fra stoppet. Store byer
+  trækker flest. Ingen vil til den by, de er i, så ture inden for én by har ingen passagerer.
+- **Skift (valgt af ejeren):** folk skifter, hvor to ruter bruger samme station (bus og tog side
+  om side er én station), højst 3 ture pr. rejse. De vælger rejsen med færrest skift.
+- **Flere byer, flere rejsende:** 10 % flere passagerer for hver ekstra by, der kan nås fra
+  stoppet, højst 50 %.
+- **Betaling:** hver tur betales for, hvor meget tættere på målet den bringer folk. En omvej
+  giver ikke mere, og mange korte ture regnes ikke som én hurtig.
+- Fjernes en rute, går de ventende hjem i løbet af en dag, og folk ombord står af ved næste stop.
+- Stationens panel viser, hvor folk vil hen, og hvor de skifter. Køretøjets panel viser, hvor
+  passagererne skal hen.
+- I ældre gemte spil får ventende passagerer et rejsemål den første dag.
+- Post har ikke noget rejsemål.
+- Målt med computerspillere er fortjenesten på enkle buslinjer næsten uændret, og et net med
+  skift tjener ikke mere pr. bus end direkte linjer. Mål og medaljer er derfor uændrede.
+
 ## 5. Transport
 
 ### 5.1 Infrastruktur
@@ -219,6 +238,7 @@ kommer oven i den almindelige betaling for kullet. Tal ligger i `src/data/power.
 | Elledning | $500 | Ens overalt; går over alt andet (afsnit 4.4) |
 | Transformatorstation | $10.000 | På en elledning; nødvendig for mere end én by (afsnit 4.4) |
 | Signal | $1.500 | På lige spor; styrer togene (se nedenfor) |
+| Køreledninger | $300 | Over spor, også i tunneler og på broer; nødvendige for el-tog |
 | Banegård | $1.500 pr. perronfelt | Opland 4 felter, 2–6 felter på lige spor; tager alle varer |
 | Depot (vej/tog) | $1.000 | Her købes og vedligeholdes køretøjer; maks. 8 køretøjer pr. depot |
 
@@ -338,6 +358,13 @@ feltet, før signalet er væk.
 - Et tog kører kun frem til et signal, hvis alle tog stadig kan komme videre. To tog, der
   mødes på ét spor, skal stadig bruge et vigespor.
 
+**Køreledninger:** værktøjet *Rail wires* (under ⚡) hænger ledninger over spor. Et tryk på et
+spor tager alt, der er forbundet med det; trækker man, gælder det kun de felter. Prisen ses,
+mens fingeren holdes nede. Felter med ledninger koster ikke igen, og depoter har altid strøm.
+Ledninger følger med op på en ny bro og forsvinder med sporet. Nyt spor skal have sine egne.
+El-lokomotiver kører kun under ledninger; mangler der et stykke, venter toget, og panelet siger
+hvorfor. Damp- og dieseltog kan bruge samme spor. El-tog i ældre gemte spil får ledningerne gratis.
+
 **Krydsende spor:** to spor kan krydse hinanden, også skråt, og tegnes som et kryds. Tog
 kører lige over. De kan også dreje fra det ene spor til det andet dér; kurven tegnes kun,
 når et tog har den på sin rute. Spillet husker, hvordan linjerne er
@@ -379,8 +406,9 @@ skilles ad gratis.
 | Hauler Truck | Vej | 1930 | 20 t (vælg vare) | 48 km/t | $15.000 | $1.500 |
 | Metro Coach | Vej | 1965 | 45 passagerer | 90 km/t | $25.000 | $2.000 |
 | Kestrel (damp) | Lokomotiv | 1930 | – | 80 km/t | $50.000 | $5.000 |
+| Heron (el) | Lokomotiv | 1940 | – | 110 km/t | $80.000 | $3.000 |
 | Falcon (diesel) | Lokomotiv | 1955 | – | 120 km/t | $90.000 | $7.000 |
-| Swift (el) | Lokomotiv | 1975 | – | 160 km/t | $140.000 | $8.000 |
+| Swift (el) | Lokomotiv | 1975 | – | 160 km/t | $140.000 | $5.000 |
 | Personvogn | Vogn | 1930 | 40 passagerer | – | $6.000 | $400 |
 | Postvogn | Vogn | 1930 | 30 sække | – | $6.000 | $400 |
 | Åben godsvogn | Vogn | 1930 | 30 t kul/korn/træ/malm/stål | – | $5.000 | $300 |
@@ -388,14 +416,15 @@ skilles ad gratis.
 | Tankvogn | Vogn | 1930 | 25 t råolie/brændstof | – | $7.000 | $400 |
 | Biltransportvogn | Vogn | 1930 | 25 t biler | – | $7.000 | $400 |
 
-Elektriske lokomotiver kører på almindelige spor i MVP (ingen elektrificering).
-Årstallene er historiske: inden fristen i 1960 kommer kun Falcon (1955). Metro
+Heron og Swift kræver køreledninger (afsnit 5.1). Heron er billig i drift og hurtigere end
+Kestrel; Falcon er lidt hurtigere, dyrere i drift og klarer sig uden ledninger.
+Inden fristen i 1960 kommer Heron (1940, valgt af ejeren) og Falcon (1955). Metro
 Coach og Swift kommer, hvis man spiller videre. Der kommer en nyhed, når et nyt
 køretøj kan købes, og man vælger lokomotiv, når der er flere at vælge imellem.
 
 **Tog (milepæl 4):** et tog er ét lokomotiv plus 1–11 vogne, som alle kører med
 samme vare. Toget fylder 1 felt pr. 2 vogne (lokomotivet medregnet) og skal
-kunne holde ved den længste perron på hver station i ruten. Falcon og Swift
+kunne holde ved den længste perron på hver station i ruten. De andre lokomotiver
 låses op med årstallet (se ovenfor). Tog kører 30 % langsommere op ad bakke.
 
 **Andre vogne:** i togets panel vælges både antal vogne og hvad de skal køre med.
@@ -618,7 +647,7 @@ Normal. Konkurs gælder stadig.
 - **Tilstande:** Se · Vej · Jernbane · Station · Depot · Tunnel · Elledning · Nedrivning. Tilstanden
   vælges i en værktøjslinje nederst, hvor tommelfingeren når. En knap 🚗/🚂/⚡
   skifter mellem vejværktøjer (vej, busstop, læsseplads, depot),
-  jernbaneværktøjer (spor, banegård, vigespor, bro, signal, togdepot) og strøm (elledning, transformator). Tunnel findes ved
+  jernbaneværktøjer (spor, banegård, vigespor, bro, signal, togdepot) og strøm (elledning, transformator, køreledninger). Tunnel findes ved
   både vej og jernbane. Kraftværkets panel har også knappen "Build power line".
 - **Se-tilstand:** træk med én finger for at panorere, knib for at zoome, tryk
   for at se info om et felt, et køretøj eller en by.

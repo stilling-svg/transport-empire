@@ -82,7 +82,7 @@ for (const e of catalog()) {
 }
 
 // Pack in rows, tallest first, with a gap so pictures do not bleed when zoomed out.
-const SIZE = 2048;
+const SIZE = 3072;
 const GAP = 4;
 pictures.sort((a, b) => b.img.height - a.img.height || a.name.localeCompare(b.name));
 const frames: Record<string, number[]> = {};

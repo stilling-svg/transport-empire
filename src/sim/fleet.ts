@@ -4,6 +4,7 @@ import { TICKS_PER_DAY } from './constants.ts';
 import { DEPOT_CAPACITY } from './events.ts';
 import { findPathToAny } from './pathfinding.ts';
 import { LOCOS, LOCO_IDS, trainPrice } from './trains.ts';
+import { trimRiders } from './travel.ts';
 import type { LocoId, Vehicle } from './types.ts';
 import { MODELS, stopKindFor, type RoadModelId } from './vehicles.ts';
 import type { World } from './world.ts';
@@ -87,6 +88,7 @@ export function applyReplacement(world: World, v: Vehicle): void {
     v.price = MODELS[to].price;
     v.capacity = MODELS[to].capacity;
     v.load = Math.min(v.load, v.capacity);
+    trimRiders(v);
   }
   v.builtDay = world.day;
   v.reliability = 1;

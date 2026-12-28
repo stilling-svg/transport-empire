@@ -72,6 +72,14 @@
         "runningCost": 5000,
         "fromYear": 1930
       },
+      "heron": {
+        "name": "Heron",
+        "speedKmh": 110,
+        "price": 80000,
+        "runningCost": 3000,
+        "fromYear": 1940,
+        "electric": true
+      },
       "falcon": {
         "name": "Falcon",
         "speedKmh": 120,
@@ -83,8 +91,9 @@
         "name": "Swift",
         "speedKmh": 160,
         "price": 140000,
-        "runningCost": 8000,
-        "fromYear": 1975
+        "runningCost": 5000,
+        "fromYear": 1975,
+        "electric": true
       }
     },
     "wagons": {

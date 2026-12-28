@@ -132,7 +132,7 @@ describe('replacing vehicles', () => {
     expect([replacements(w, v), replacements(w, t)]).toEqual([['bus'], ['kestrel']]);
     expect(w.replaceVehicle(v.id, 'coach').ok).toBe(false);
     toYear(w, 1966);
-    expect([replacements(w, v), replacements(w, t)]).toEqual([['bus', 'coach'], ['kestrel', 'falcon']]);
+    expect([replacements(w, v), replacements(w, t)]).toEqual([['bus', 'coach'], ['kestrel', 'heron', 'falcon']]);
     // 25 % of the old price comes back.
     expect(replacementCost(t, 'falcon')).toBe(77500);
     expect(replacementCost(v, 'coach')).toBe(22000);

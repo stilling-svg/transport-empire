@@ -6,6 +6,7 @@
  * stays where it is until something has changed.
  */
 import { tileLength } from './diagonal.ts';
+import { isElectric, noWires } from './electric.ts';
 import { pathToSiding, type Waiting } from './passing.ts';
 import { anySignals, signalStops, trackPath } from './signals.ts';
 import { tilesOf } from './stations.ts';
@@ -30,6 +31,8 @@ interface Parked {
   /** Goes into its depot next and is off the track then. */
   depot: number;
   holding: boolean;
+  /** Runs only below wires. */
+  electric: boolean;
   /** How many stops it has reached in the thought experiment. */
   moves: number;
 }
@@ -61,6 +64,7 @@ function parked(world: World, v: Vehicle): Parked | null {
     stops: v.orders.length >= 2 ? v.orders.map((_, k) => v.orders[(first + k) % v.orders.length]!.stopId) : [],
     depot: v.goingToDepot ? (world.depots.get(v.depotId)?.tile ?? -1) : -1,
     holding: v.holding === true,
+    electric: isElectric(v.loco),
     moves: 0,
   };
 }
@@ -105,13 +109,14 @@ function joined(world: World, start: number): Set<number> {
 function nextMoves(world: World, trains: readonly Parked[], p: Parked, signals: boolean): Parked[] {
   const on = new Set<number>();
   for (const o of trains) if (o !== p) for (const t of o.tiles) on.add(t);
-  const blocked = (t: number): boolean => on.has(t);
+  const off = p.electric ? noWires(world) : undefined;
+  const blocked = (t: number): boolean => on.has(t) || off?.(t) === true;
   if (p.depot < 0 && p.stops.length === 0) return [];
   const toDepot = p.depot >= 0;
   const all = new Set(toDepot ? [p.depot] : tilesOf(world.stops.get(p.stops[0]!)!, 'rail'));
   const [front, tail] = [p.tiles[0]!, p.tiles[p.tiles.length - 1]!];
   const [ahead, behind] = [p.tiles[1] ?? -1, p.tiles[p.tiles.length - 2] ?? -1];
-  const shorter = (goals: Set<number>, taken?: (t: number) => boolean) => {
+  const shorter = (goals: Set<number>, taken: ((t: number) => boolean) | undefined = off) => {
     const a = trackPath(world, front, goals, ahead, taken);
     const b = p.tiles.length > 1 ? trackPath(world, tail, goals, behind, taken) : null;
     if (b && (!a || b.length + 1 < a.length)) return { path: b, back: true, avoid: behind };

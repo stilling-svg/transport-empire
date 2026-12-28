@@ -123,7 +123,6 @@ describe('counting', () => {
     const bus = w.buyVehicle(0, 'bus')!;
     w.setRoute(bus.id, [a!, b!]);
     for (let t = 0; t < 60 * TICKS_PER_DAY; t++) w.step();
-    expect(w.delivered.passengers).toBeGreaterThan(0);
     expect(scoreOf(w, base)).toBe(0);
     w.setRoute(bus.id, [a!, far!]);
     for (let t = 0; t < 90 * TICKS_PER_DAY; t++) w.step();

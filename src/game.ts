@@ -25,6 +25,8 @@ import { SLOT_NAMES, listSaves, readSave, writeSave, type SlotId } from './ui/st
 import { DIRS, RoadOwner, TICKS_PER_DAY } from './sim/constants.ts';
 import { BANKRUPTCY_LOSE_MONTHS, DEADLINE_YEAR } from './sim/rules.ts';
 import { SCENARIOS, dailyChallenge, endYear, medalFor, scoreOf, scoreText, startChallenge, type Challenge, type ChallengePlan, type Medal } from './sim/challenges.ts';
+import { lacksWires } from './sim/electric.ts';
+import { byTown, changeAt, townsFrom, travelFactor } from './sim/travel.ts';
 import { LEVELS, footprint, headquartersCorner, headquartersProblem, requirements } from './sim/company.ts';
 import { CONTRACTS, activeContracts, contractText, isActive, monthsLeft, type Contract } from './sim/contracts.ts';
 import { isAwarded, placeName, placeTile, type Subsidy } from './sim/subsidies.ts';
@@ -106,6 +108,7 @@ function vehicleStatus(world: World, v: Vehicle): string {
     return stop ? `driving to ${stop.name}` : 'driving';
   }
   if (v.model === 'train' && v.state === 'lost') {
+    if (lacksWires(world, v)) return 'waiting for wires over its route';
     if (atSignal(world, v.tile, v.trail[0] ?? -1)) return 'waiting at a signal';
     return v.holding ? 'waiting on a passing track' : 'waiting for free track';
   }
@@ -670,7 +673,7 @@ export class Game {
           }
         }
         const t = this.pick(x, y);
-        if (tool === 'road' || tool === 'rail' || tool === 'station' || tool === 'siding' || tool === 'bridge' || tool === 'power' || tool === 'demolish') {
+        if (tool === 'road' || tool === 'rail' || tool === 'station' || tool === 'siding' || tool === 'bridge' || tool === 'power' || tool === 'wires' || tool === 'demolish') {
           extendPath(this.dragPath, t, this.world.map.width);
           this.previewDrag();
         } else if (tool === 'tunnel') {
@@ -706,6 +709,7 @@ export class Game {
         else if (tool === 'signal' && this.tapTile >= 0) result = this.placeSignal(this.tapTile);
         else if (tool === 'power' && this.dragPath.length > 0) result = this.buildPower();
         else if (tool === 'transformer' && this.tapTile >= 0) result = this.buildTransformer(this.tapTile);
+        else if (tool === 'wires' && this.dragPath.length > 0) result = this.world.buildWires(this.dragPath);
         else if (tool === 'headquarters' && this.tapTile >= 0) result = this.world.placeHeadquarters(headquartersCorner(this.world, this.tapTile));
         else if (tool === 'demolish' && this.dragPath.length > 0) result = this.world.demolish(this.dragPath);
         else if (tool === 'busstop' && this.tapTile >= 0) result = this.world.placeStop(this.tapTile, 'bus');
@@ -1004,6 +1008,11 @@ export class Game {
       const problem = transformerProblem(this.world, at);
       this.overlay.showTiles(this.world, [at], problem ? PREVIEW_BAD : PREVIEW_OK, 0.45);
       this.toolbar.showHint(problem ?? `Transformer station · ${formatMoney(POWER.transformer)}`, problem ? 'error' : 'ok');
+    } else if (tool === 'wires' && this.dragPath.length > 0) {
+      const plan = this.world.planWires(this.dragPath);
+      const show = plan.ok ? [...new Set(plan.tiles.map((t) => this.world.surface(t)))] : this.dragPath;
+      this.overlay.showTiles(this.world, show, plan.ok ? PREVIEW_OK : PREVIEW_BAD, 0.45);
+      this.toolbar.showHint(plan.ok ? `Wires · ${plan.tiles.length} tiles · ${formatMoney(plan.cost)}` : (plan.reason ?? ''), plan.ok ? 'ok' : 'error');
     } else if (tool === 'headquarters' && this.tapTile >= 0) {
       const at = headquartersCorner(this.world, this.tapTile);
       const problem = headquartersProblem(this.world, at);
@@ -1191,6 +1200,7 @@ export class Game {
         power: 'Power line built',
         transformer: 'Transformer station built',
         headquarters: 'Your headquarters is open',
+        wires: 'Wires hung over the track',
         demolish: 'Removed',
         view: '',
       }[tool];
@@ -1326,6 +1336,7 @@ export class Game {
     else if (world.roads[tile] !== 0) {
       lines.push(hasRail ? 'Level crossing' : water !== WaterKind.None ? 'Road bridge' : 'Road');
     } else if (hasRail) lines.push(water !== WaterKind.None ? 'Railway bridge' : 'Railway track');
+    if (world.wires[tile] !== 0) lines.push('🚈 With wires for electric trains');
     if (world.signals[tile] !== 0) lines.push(`🚦 Signal · ${this.signalNote(tile, world.signals[tile]!)}`);
     if (world.roads[tile + world.size] !== 0) lines.push('A road tunnel runs below');
     else if (deckOf(world, tile)) lines.push(`Railway bridge above · ${deckAt(world, tile).length} tile${deckAt(world, tile).length > 1 ? 's' : ''}`);
@@ -1362,6 +1373,8 @@ export class Game {
               ? `Longest platform ${this.world.longestPlatform(stop)} tiles (trains up to ${this.world.longestPlatform(stop) * 2 - 1} wagons)`
               : '',
             `Waiting: ${waiting.length ? waiting.join(', ') : 'nothing'}`,
+            ...(stop.bound?.length ? [`Passengers want to go to ${this.bound(stop.bound, stopId)}`] : []),
+            ...(stop.towns.length > 0 && calling > 0 ? [this.reachLine(stop)] : []),
             `Supplies: ${supplies.length ? supplies.map(cargoName).join(', ') : 'nothing nearby'}`,
             `Accepts: ${accepts.length ? accepts.map(cargoName).join(', ') : 'nothing nearby'}`,
             `Vehicles calling here: ${calling}`,
@@ -1386,6 +1399,24 @@ export class Game {
       .filter(([, n]) => n > 0)
       .map(([k, n]) => `${n} ${PART_NAMES[k]}${n > 1 ? 's' : ''}`)
       .join(' · ');
+  }
+
+  /** "Ashby 24, Brookfield 9 (change at Hillside)", the biggest groups first. */
+  private bound(list: ReadonlyArray<{ to: number; n: number }>, from = -1): string {
+    const groups = byTown(this.world, list);
+    const text = groups.slice(0, 6).map((g) => {
+      const change = from >= 0 ? changeAt(this.world, from, g.stop) : null;
+      return `${g.name} ${g.n}${change ? ` (change at ${change.name})` : ''}`;
+    });
+    return text.join(', ') + (groups.length > 6 ? ` and ${groups.length - 6} more towns` : '');
+  }
+
+  /** How many towns people can travel to from a stop, and what that does. */
+  private reachLine(stop: Stop): string {
+    const n = townsFrom(this.world, stop).size;
+    if (n === 0) return 'No passengers yet: a route from here must lead to another town';
+    const more = Math.round((travelFactor(n) - 1) * 100);
+    return `People can travel to ${n} town${n > 1 ? 's' : ''} from here${more > 0 ? ` · +${more} % passengers` : ' · more towns bring more passengers'}`;
   }
 
   /** Shows where one more platform tile fits; each tap on such a tile builds it. */
@@ -1550,7 +1581,7 @@ export class Game {
           lines: [
             full
               ? 'This depot is full. Build another train depot to buy more trains.'
-              : 'A train is a Kestrel locomotive plus wagons that all carry one cargo. It must fit the platforms it calls at.',
+              : 'A train is a locomotive plus wagons that all carry one cargo. It must fit the platforms it calls at.',
           ],
           actions: [
             {
@@ -1578,13 +1609,15 @@ export class Game {
       this.chooseTrainCargo(depotId, locos[0]!);
       return;
     }
+    // The newest that can run without wires.
+    const best = locos.filter((l) => !LOCOS[l].electric).pop();
     this.showPanel({
       title: 'Which locomotive?',
-      lines: locos.map((l) => `${LOCOS[l].name}: ${LOCOS[l].speedKmh} km/h · ${formatMoney(LOCOS[l].runningCost)}/year to run`),
+      lines: locos.map((l) => `${LOCOS[l].name}: ${LOCOS[l].speedKmh} km/h · ${formatMoney(LOCOS[l].runningCost)}/year to run${LOCOS[l].electric ? ' · 🚈 needs rail wires' : ''}`),
       actions: [
-        ...locos.map((l, k) => ({
+        ...locos.map((l) => ({
           label: `${LOCOS[l].name} · ${LOCOS[l].speedKmh} km/h · ${formatMoney(LOCOS[l].price)}`,
-          primary: k === locos.length - 1,
+          primary: l === best,
           onClick: () => this.chooseTrainCargo(depotId, l),
         })),
         { label: 'Back', onClick: () => this.showTrainDepot(depotId) },
@@ -1672,12 +1705,14 @@ export class Game {
               ? [`🔧 Gets ${v.pendingWagons} × ${WAGONS[wagonTypeFor(v.pendingCargo ?? v.cargo)].name.toLowerCase()} for ${cargoName(v.pendingCargo ?? v.cargo).toLowerCase()} at its next depot visit`]
               : []),
             `${cargoName(v.cargo)} · ${amount(v.cargo, v.load)} of ${amount(v.cargo, v.capacity)} · ${vehicleStatus(this.world, v)}`,
+            ...(v.riders?.length ? [`Going to ${this.bound(v.riders)}`] : []),
             ...(v.model !== 'train' && this.world.roadSpeed < 1 ? [`${WEATHER_ICONS[weatherAt(this.world.map, this.world.day).kind]} The weather slows it by ${Math.round((1 - this.world.roadSpeed) * 100)} %`] : []),
             `Reliability ${Math.round(v.reliability * 100)} % · ${v.breakdowns} breakdowns · service in ${nextService} days · ${Math.floor(vehicleAgeYears(this.world, v))} years old`,
             `Profit this year ${signed(v.profitThisYear)} · last year ${signed(v.profitLastYear)}`,
             route.length ? `Route: ${route.join('  ')}` : 'No route yet',
             ...(others > 0 ? [`🔗 Shares this route with ${others} other${others > 1 ? 's' : ''}`] : []),
             ...(v.replaceWith ? [`🔧 Becomes a new ${replacementName(v.replaceWith)} at its next depot visit`] : []),
+            ...(lacksWires(this.world, v) ? ['⚠ Needs wires over the whole route and to its depot: ⚡ → Rail wires, then tap the track'] : []),
             ...routeAdvice(this.world, v).map((a) => `⚠ ${a}`),
           ],
           actions: [
@@ -1762,13 +1797,14 @@ export class Game {
     const all = world.vehicles.filter((o) => kindOf(o) === kind && o.cargo === v.cargo && world.depots.has(o.depotId));
     const about = (to: Replacement): string =>
       isLoco(to)
-        ? `${LOCOS[to].name}: ${LOCOS[to].speedKmh} km/h · ${formatMoney(LOCOS[to].runningCost)}/year to run`
+        ? `${LOCOS[to].name}: ${LOCOS[to].speedKmh} km/h · ${formatMoney(LOCOS[to].runningCost)}/year to run${LOCOS[to].electric ? ' · 🚈 needs rail wires' : ''}`
         : `${MODELS[to].name}: ${MODELS[to].speedKmh} km/h · carries ${amount(v.cargo, MODELS[to].capacity)} · ${formatMoney(MODELS[to].runningCost)}/year to run`;
     const order = (list: readonly Vehicle[], to: Replacement): void => {
-      const done = list.filter((o) => world.replaceVehicle(o.id, to).ok).length;
+      const tried = list.map((o) => world.replaceVehicle(o.id, to));
+      const done = tried.filter((x) => x.ok).length;
       const name = replacementName(to);
       this.toolbar.showHint(
-        done === 0 ? 'Not enough money' : `${done > 1 ? `${done} vehicles become` : `${v.name} becomes`} a new ${name} at the next depot visit`,
+        done === 0 ? (tried[0]?.reason ?? 'Not possible') : `${done > 1 ? `${done} vehicles become` : `${v.name} becomes`} a new ${name} at the next depot visit`,
         done === 0 ? 'error' : 'ok',
         true,
       );
@@ -2070,7 +2106,8 @@ export class Game {
     const res = all ? this.world.setSharedRoute(v.id, orders) : this.world.setRoute(v.id, orders);
     this.cancelRouteEdit();
     const saved = all ? `New route saved for ${n} vehicles` : edit.existing ? `New route saved for ${v.name}` : `${v.name} is on its way`;
-    this.toolbar.showHint(res.ok ? saved : (res.reason ?? 'Could not set route'), res.ok ? 'ok' : 'error', true);
+    const gap = res.ok && lacksWires(this.world, v);
+    this.toolbar.showHint(gap ? `${v.name} needs wires over the whole route: ⚡ → Rail wires` : res.ok ? saved : (res.reason ?? 'Could not set route'), res.ok && !gap ? 'ok' : 'error', true);
     if (res.ok || all) this.showVehicle(v.id);
   }
 

@@ -3,6 +3,22 @@ import type { CargoId, StopKind } from './cargo.ts';
 
 export type { CargoId, StopKind };
 
+/** People from one town who are bound for one station. */
+export interface Travellers {
+  /** Stop they want to get to. */
+  to: number;
+  /** Town they come from (-1 = unknown). */
+  home: number;
+  n: number;
+}
+
+/** Travellers on board: where they get off, and where and when they got on. */
+export interface Riders extends Travellers {
+  off: number;
+  from: number;
+  tick: number;
+}
+
 export interface Stop {
   id: number;
   /** First tile, for finding the stop on the map. */
@@ -17,6 +33,8 @@ export interface Stop {
   /** Industries (ids) and towns (ids) inside the catchment area. */
   industries: number[];
   towns: number[];
+  /** Passengers who wait here, by where they want to go (see travel.ts). */
+  bound?: Travellers[];
 }
 
 export interface Depot {
@@ -27,7 +45,7 @@ export interface Depot {
 
 export type ModelId = 'bus' | 'van' | 'truck' | 'coach' | 'train';
 /** Locomotive models (GDD 5.2). */
-export type LocoId = 'kestrel' | 'falcon' | 'swift';
+export type LocoId = 'kestrel' | 'heron' | 'falcon' | 'swift';
 
 export interface Order {
   stopId: number;
@@ -82,6 +100,8 @@ export interface Vehicle {
   load: number;
   loadFrom: number;
   loadTick: number;
+  /** Passengers on board, by where they go (missing in games from before they had a destination). */
+  riders?: Riders[];
   price: number;
   profitThisYear: number;
   profitLastYear: number;

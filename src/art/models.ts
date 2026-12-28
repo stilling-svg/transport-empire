@@ -814,6 +814,24 @@ export function dieselLoco(): Solid[] {
     face([[24, 12.9, 7.6], [24, 19.1, 7.6], [23.2, 19.1, 11.6], [23.2, 12.9, 11.6]], plain(C.GLASS, 1), [1, 0, 0.3]),
   ];
 }
+/** Electric locomotive "Heron" from 1940: a long green box with a bonnet at each end and two pantographs. */
+export function heronLoco(): Solid[] {
+  const side: Material = (a, b) => (b > 5.6 && b < 8.4 && mod(a - 1.6, 4.4) < 2.6 ? [C.GLASS, 0.9] : b > 3 && b < 4 ? [C.CREAM, 0.6] : [C.GREEN, 0.7]);
+  const nose: Material = (a, b) => (b > 2 && b < 3.6 && (a < 1.6 || a > 4.4) ? [C.GLOW, 2] : [C.GREEN, 0.9]);
+  const out: Solid[] = [
+    ...wheels(7, 25, 16, 4, 4, 2),
+    ...box(8, 12.6, 2, 24, 19.4, 11.4, { top: (a, b) => [C.SLATE, Math.abs(b - 3.4) < 1.2 && a % 5 < 3 ? 1 : 0], v: side, u: (a, b) => (b > 5.6 && b < 8.6 && a > 0.8 && a < 6 ? [C.GLASS, 1.4] : [C.GREEN, 0.7]) }),
+    ...box(24, 13, 2, 27.6, 19, 6.4, { top: plain(C.GREEN, 1.2), v: plain(C.GREEN, 0.6), u: nose }),
+    ...box(4.4, 13, 2, 8, 19, 6.4, { top: plain(C.GREEN, 1.2), v: plain(C.GREEN, 0.6), u: nose }),
+  ];
+  for (const u of [12, 20]) {
+    out.push(face([[u - 2, 15.6, 11.4], [u - 2, 16.4, 11.4], [u, 16.4, 16.4], [u, 15.6, 16.4]], plain(C.IRON, 1), [1, 0, 1]));
+    out.push(face([[u + 2, 15.6, 11.4], [u + 2, 16.4, 11.4], [u, 16.4, 16.4], [u, 15.6, 16.4]], plain(C.IRON, 1), [1, 0, 1]));
+    out.push(...box(u - 0.5, 13, 16.4, u + 0.5, 19, 17, plain(C.IRON, 1)));
+  }
+  return out;
+}
+
 /** Electric locomotive "Swift" with its pantograph up. */
 export function electricLoco(): Solid[] {
   const side: Material = (a, b) => (b > 6 && b < 8.6 && (a < 4 || a > 17) ? [C.GLASS, 1] : b > 3 && b < 4.4 ? [C.WHITE, 0.6] : [C.COMPANY, 0.4]);

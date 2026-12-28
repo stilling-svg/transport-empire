@@ -13,6 +13,7 @@ import { DIRS, RoadOwner, TICKS_PER_DAY, dirBetween, dirInfo } from './constants
 import { industryInfo, newIndustryStats, produceDaily } from './economy.ts';
 import { DEPOT_CAPACITY, dailyVehicleEvents, monthlyEvents } from './events.ts';
 import { Finance } from './finance.ts';
+import { WIRE_PRICE, isElectric, planWires, routeWired, tidyWires, type WirePlan } from './electric.ts';
 import { footprint, headquartersProblem, monthlyCompany, newCompany, setHeadquarters, type Company } from './company.ts';
 import type { Challenge } from './challenges.ts';
 import { acceptContract, monthlyContracts, type Contract } from './contracts.ts';
@@ -47,7 +48,7 @@ import { roadSpeedFactor } from './weather.ts';
 import { allSides, twinOf } from './diagonal.ts';
 import { deckAt, deckOf, ontoDeck, planFlyover, type FlyoverPlan } from './flyover.ts';
 import { dailyLogs, rollLogs } from './advice.ts';
-import { COPY_GAP_TICKS, applyReplacement, copyPrice, onSameRoute, replacementCost, replacements, roomForCopies, type Replacement } from './fleet.ts';
+import { COPY_GAP_TICKS, applyReplacement, copyPrice, isLoco, onSameRoute, replacementCost, replacements, roomForCopies, type Replacement } from './fleet.ts';
 import { SIGNAL_PRICE, nextSetting, signalProblem } from './signals.ts';
 import { recordStroke } from './strokes.ts';
 import { cutSide, onItsWay, separateTracks } from './parallel.ts';
@@ -72,6 +73,7 @@ export interface ActionResult {
 }
 
 interface Snapshot {
+  wires: Uint8Array;
   signals: Uint8Array;
   strokes: Uint16Array;
   roads: Uint8Array;
@@ -121,6 +123,8 @@ export class World {
   readonly tunnelHeight: Uint8Array;
   /** Id of the train that has reserved a track tile, or -1. */
   readonly railReserved: Int32Array;
+  /** Track with overhead wires, laid out like `rails` (see electric.ts). */
+  readonly wires: Uint8Array;
   readonly stopAt: Int32Array;
   readonly depotAt: Int32Array;
   readonly stops = new Map<number, Stop>();
@@ -144,6 +148,8 @@ export class World {
   readonly subsidies: Subsidy[] = [];
   nextSubsidyId = 0;
   readonly subsidyRng: Rng;
+  /** Where people want to travel. */
+  readonly travelRng: Rng;
   /** Offers and accepted contracts, oldest first. */
   readonly contracts: Contract[] = [];
   nextContractId = 0;
@@ -191,6 +197,7 @@ export class World {
     this.tunnelHeight = new Uint8Array(n);
     this.roadOwner = new Uint8Array(n);
     this.rails = new Uint8Array(n * 2);
+    this.wires = new Uint8Array(n * 2);
     this.railReserved = new Int32Array(n * 2).fill(-1);
     this.stopAt = new Int32Array(n).fill(-1);
     this.depotAt = new Int32Array(n).fill(-1);
@@ -201,6 +208,7 @@ export class World {
     this.townStats = map.towns.map(() => newTownStats());
     this.townRng = new Rng(`${map.usedSeed}#towns`);
     this.subsidyRng = new Rng(`${map.usedSeed}#subsidies`);
+    this.travelRng = new Rng(`${map.usedSeed}#travel`);
     this.contractRng = new Rng(`${map.usedSeed}#contracts`);
     buildTownRoads(this);
   }
@@ -383,6 +391,7 @@ export class World {
     for (let i = 0; i < this.size; i++) {
       if (this.power[i] !== 0) value += POWER.linePerTile;
       if (this.signals[i] !== 0) value += SIGNAL_PRICE;
+      value += (this.wires[i]! + this.wires[i + this.size]!) * WIRE_PRICE;
       if (hasTransformer(this, i)) value += POWER.transformer;
       if (twinOf(this.rails, i)) value += costs.railPerTile;
       else if (deckOf(this, i)) value += costs.flyoverPerTile;
@@ -464,6 +473,7 @@ export class World {
     if (!this.finance.canAfford(plan.cost)) return { ok: false, cost: plan.cost, reason: NOT_ENOUGH_MONEY };
     this.saveUndo(plan.cost);
     this.layTrack(plan);
+    tidyWires(this);
     this.finance.spend('construction', plan.cost);
     return { ok: true, cost: plan.cost };
   }
@@ -516,11 +526,14 @@ export class World {
         this.rails[i] = this.rails[i]! & ~along;
         this.strokes[i] = 0;
       }
+      // Wires over the old track in this direction go up with it.
+      if (this.wires[i] !== 0) this.wires[i + this.size] = 1;
       this.rails[i + this.size] = along;
       this.tunnelHeight[i] = plan.height;
       this.settle(i);
       this.dirty.add(i);
     }
+    tidyWires(this);
     this.finance.spend('construction', plan.cost);
     return { ok: true, cost: plan.cost };
   }
@@ -568,6 +581,24 @@ export class World {
   buildSiding(drag: readonly number[]): ActionResult {
     const plan = this.planSiding(drag);
     return plan.ok ? this.buildRail(plan.path) : { ok: false, cost: 0, reason: plan.reason };
+  }
+
+  planWires(drag: readonly number[]): WirePlan {
+    return planWires(this, drag);
+  }
+
+  /** Hangs wires over the dragged track, or over all of it after a tap (see electric.ts). */
+  buildWires(drag: readonly number[]): ActionResult {
+    const plan = this.planWires(drag);
+    if (!plan.ok) return { ok: false, cost: 0, reason: plan.reason };
+    if (!this.finance.canAfford(plan.cost)) return { ok: false, cost: plan.cost, reason: NOT_ENOUGH_MONEY };
+    this.saveUndo(plan.cost);
+    for (const t of plan.tiles) {
+      this.wires[t] = 1;
+      this.dirty.add(this.surface(t));
+    }
+    this.finance.spend('construction', plan.cost);
+    return { ok: true, cost: plan.cost };
   }
 
   /**
@@ -990,6 +1021,7 @@ export class World {
     if (tiles.some((i) => this.map.occupant[i] === Occupant.Headquarters)) reason ??= 'Your headquarters can only be moved: ☰ → Company';
     if (removed === 0) return { ok: false, cost: 0, reason: reason ?? 'Nothing to demolish here' };
     this.pushUndo(snapshot);
+    tidyWires(this);
     // Signals beside track that is no longer straight go as well.
     for (let i = 0; i < this.size; i++) if (this.signals[i] !== 0 && signalProblem(this, i)) this.signals[i] = 0;
     for (const v of this.vehicles) {
@@ -1305,6 +1337,7 @@ export class World {
     if (!v) return { ok: false, cost: 0, reason: 'No such vehicle' };
     if (!replacements(this, v).includes(to)) return { ok: false, cost: 0, reason: 'It cannot be replaced with that' };
     if (!this.depots.has(v.depotId)) return { ok: false, cost: 0, reason: 'This vehicle has no depot' };
+    if (isLoco(to) && isElectric(to) && v.orders.length > 1 && !routeWired(this, v)) return { ok: false, cost: 0, reason: `${v.name} first needs wires over its whole route: ⚡ → Rail wires` };
     const cost = replacementCost(v, to);
     if (!this.finance.canAfford(cost)) return { ok: false, cost, reason: NOT_ENOUGH_MONEY };
     v.replaceWith = to;
@@ -1398,6 +1431,7 @@ export class World {
     changed(this.rails, s.rails);
     changed(this.power, s.power);
     changed(this.signals, s.signals);
+    changed(this.wires, s.wires);
     changed(this.map.terrain, s.terrain);
     for (let i = 0; i < this.size; i++) if (this.level[i] !== s.level[i]) this.dirty.add(i);
     changed(this.stopAt, s.stopAt);
@@ -1408,6 +1442,7 @@ export class World {
     this.strokes.set(s.strokes);
     this.portal.set(s.portal);
     this.signals.set(s.signals);
+    this.wires.set(s.wires);
     this.level.set(s.level);
     this.tunnelHeight.set(s.tunnelHeight);
     this.roadOwner.set(s.roadOwner);
@@ -1424,7 +1459,7 @@ export class World {
     for (const st of s.stops) {
       const now = current.get(st.id);
       if (!now) split = true;
-      this.stops.set(st.id, { ...st, tiles: [...st.tiles], kinds: [...st.kinds], waiting: now ? now.waiting : { ...st.waiting } });
+      this.stops.set(st.id, { ...st, tiles: [...st.tiles], kinds: [...st.kinds], waiting: now ? now.waiting : { ...st.waiting }, bound: (now ?? st).bound?.map((g) => ({ ...g })) });
     }
     if (split) this.undoMerge(s, current);
     this.depots.clear();
@@ -1457,7 +1492,7 @@ export class World {
     const lost = new Set(s.stops.filter((st) => !merged.has(st.id)).map((st) => st.id));
     for (const st of s.stops) {
       const joined = [...lost].some((id) => merged.get(st.id)?.tiles.includes(this.stops.get(id)!.tile));
-      if (joined) this.stops.get(st.id)!.waiting = { ...st.waiting };
+      if (joined) Object.assign(this.stops.get(st.id)!, { waiting: { ...st.waiting }, bound: st.bound?.map((g) => ({ ...g })) });
     }
     for (const [id, orders] of s.orders) {
       const v = this.vehicles.find((x) => x.id === id);
@@ -1483,13 +1518,14 @@ export class World {
       strokes: this.strokes.slice(),
       portal: this.portal.slice(),
       signals: this.signals.slice(),
+      wires: this.wires.slice(),
       level: this.level.slice(),
       tunnelHeight: this.tunnelHeight.slice(),
       roadOwner: this.roadOwner.slice(),
       terrain: this.map.terrain.slice(),
       stopAt: this.stopAt.slice(),
       depotAt: this.depotAt.slice(),
-      stops: [...this.stops.values()].map((s) => ({ ...s, tiles: [...s.tiles], kinds: [...s.kinds], waiting: { ...s.waiting } })),
+      stops: [...this.stops.values()].map((s) => ({ ...s, tiles: [...s.tiles], kinds: [...s.kinds], waiting: { ...s.waiting }, bound: s.bound?.map((g) => ({ ...g })) })),
       depots: [...this.depots.values()].map((d) => ({ ...d })),
       orders: this.vehicles.map((v) => [v.id, v.orders.map((o) => ({ ...o }))]),
       headquarters: this.company.headquarters,

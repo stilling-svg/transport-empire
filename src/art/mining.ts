@@ -181,3 +181,20 @@ export function streetLamp(): Solid[] {
     column(16, 6.6, 17.4, 18.6, 2.3, 0.6, iron),
   ];
 }
+
+/** A mast beside track along u, with an arm over the rails that holds the wires. */
+export function catenaryMast(): Solid[] {
+  const iron = plain(C.STEEL, -0.4);
+  return [
+    ...box(15, 1.6, 0, 17.4, 4, 1.4, plain(C.PAVING, 0.2)),
+    ...box(15.6, 2.2, 1.4, 16.8, 3.4, 25, iron),
+    ...box(15.8, 3.4, 22.6, 16.6, 16.4, 23.4, iron),
+    ...box(15.8, 3.4, 18.4, 16.6, 15.6, 19, iron),
+    column(16.2, 16, 18, 22.6, 0.6, 0.6, plain(C.CREAM, 0.6)),
+  ];
+}
+
+/** A plain pole in the middle of a tile, beside a track that crosses it diagonally. */
+export function catenaryPole(): Solid[] {
+  return [...box(14.8, 14.8, 0, 17.2, 17.2, 1.4, plain(C.PAVING, 0.2)), ...box(15.4, 15.4, 1.4, 16.6, 16.6, 24, plain(C.STEEL, -0.4))];
+}

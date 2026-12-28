@@ -16,11 +16,13 @@ import type { CargoId } from './cargo.ts';
 import { DIRS, TICKS_PER_DAY, dirBetween } from './constants.ts';
 import { tileLength } from './diagonal.ts';
 import { loadMore, stopAccepts, stopSupplies, unloadAndLoad } from './economy.ts';
+import { isElectric, lacksWires, noWires } from './electric.ts';
 import { SERVICE_TICKS, needsService, servicedReliability } from './events.ts';
 import { isLocked, keepsLineOpen, leavesLineOpen, opensLine, usesSignals } from './lookahead.ts';
 import { hasSiding, pathToSiding, waitingTrains } from './passing.ts';
 import { atSignal, signalStops, trackPath, wrongWays } from './signals.ts';
 import { tilesOf } from './stations.ts';
+import { trimRiders } from './travel.ts';
 import { linkedTile } from './tunnels.ts';
 import type { LocoId, Order, Vehicle } from './types.ts';
 import { logDeparture } from './advice.ts';
@@ -34,6 +36,8 @@ export interface LocoInfo {
   price: number;
   runningCost: number;
   fromYear: number;
+  /** Needs overhead wires. */
+  electric?: boolean;
 }
 export const LOCOS = T.locomotives as Record<LocoId, LocoInfo>;
 export const LOCO_IDS = Object.keys(LOCOS) as LocoId[];
@@ -97,9 +101,15 @@ export function releaseAll(world: World, v: Vehicle): void {
   for (let i = 0; i < world.railReserved.length; i++) if (world.railReserved[i] === v.id) world.railReserved[i] = -1;
 }
 
-const freeFor = (world: World, v: Vehicle) => (t: number): boolean => {
-  const r = world.railReserved[t]!;
-  return r !== -1 && r !== v.id;
+/** Track without wires that an electric train has to keep off, if it is one. */
+const offWires = (world: World, v: Vehicle): ((t: number) => boolean) | undefined => (isElectric(v.loco) ? noWires(world) : undefined);
+
+const freeFor = (world: World, v: Vehicle): ((t: number) => boolean) => {
+  const off = offWires(world, v);
+  return (t) => {
+    const r = world.railReserved[t]!;
+    return (r !== -1 && r !== v.id) || off?.(t) === true;
+  };
 };
 
 // ---------------------------------------------------------------------------
@@ -187,7 +197,7 @@ export function planTrain(world: World, v: Vehicle): boolean {
   const tail = v.trail.length > 0 ? v.trail[v.trail.length - 1]! : v.tile;
   const beforeTail = v.trail.length > 1 ? v.trail[v.trail.length - 2]! : v.trail.length === 1 ? v.tile : -1;
   /** The shorter way of going on ahead and setting off backwards. */
-  const shorter = (goals: Set<number>, taken?: (t: number) => boolean): { path: number[]; back: boolean } | null => {
+  const shorter = (goals: Set<number>, taken: ((t: number) => boolean) | undefined = offWires(world, v)): { path: number[]; back: boolean } | null => {
     const forward = trackPath(world, v.tile, goals, v.trail[0] ?? -1, taken);
     const backward = v.trail.length > 0 ? trackPath(world, tail, goals, beforeTail, taken) : null;
     if (backward && (!forward || backward.length + 1 < forward.length)) return { path: backward, back: true };
@@ -316,7 +326,7 @@ function goOn(world: World, v: Vehicle): void {
   if (!to || v.path.length < 2) return;
   const [before, end] = [v.path[v.path.length - 2]!, v.path[v.path.length - 1]!];
   const blocked = freeFor(world, v);
-  const seek = (goals: Set<number>, taken?: (t: number) => boolean): number[] | null =>
+  const seek = (goals: Set<number>, taken: ((t: number) => boolean) | undefined = offWires(world, v)): number[] | null =>
     trackPath(world, end, goals, before, taken);
   const allowed = (path: number[], wait: boolean): boolean =>
     !path.slice(1).some((t) => mine.has(t)) &&
@@ -430,11 +440,15 @@ export function applyWagonChange(world: World, v: Vehicle): void {
   world.finance.spend('purchases', cost);
   v.price += target * WAGONS[wagonTypeFor(cargo)].price - v.wagons * WAGONS[wagonTypeFor(v.cargo)].price;
   // What was on board does not belong in the new wagons.
-  if (cargo !== v.cargo) v.load = 0;
+  if (cargo !== v.cargo) {
+    v.load = 0;
+    delete v.riders;
+  }
   v.cargo = cargo;
   v.wagons = target;
   v.capacity = trainCapacity(cargo, target);
   v.load = Math.min(v.load, v.capacity);
+  trimRiders(v);
   if (v.load === 0) v.loadFrom = -1;
 }
 
@@ -472,7 +486,7 @@ export function updateTrain(world: World, v: Vehicle): void {
       v.stuckTicks++;
       if (v.stuckTicks >= STUCK_TICKS && !v.stuckNotified) {
         v.stuckNotified = true;
-        world.addNews(`${v.name} has been waiting a month for free track – build a passing track`, 'bad', v.tile);
+        world.addNews(lacksWires(world, v) ? `${v.name} cannot go on: there are no wires over a part of its route` : `${v.name} has been waiting a month for free track – build a passing track`, 'bad', v.tile);
       }
       if (--v.waitTicks <= 0) planTrain(world, v);
       return;

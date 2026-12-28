@@ -11,8 +11,8 @@ import economy from '../data/economy.json' with { type: 'json' };
 import { TUTORIAL_SEED } from '../mapgen/tutorialMap.ts';
 import { TOWN_ACCEPTS, cargoInfo, type CargoId } from './cargo.ts';
 import { industryInfo, isClosed } from './economy.ts';
-import { placeName, placeTile, type Place } from './subsidies.ts';
-import type { Stop, Vehicle } from './types.ts';
+import { placeName, placeTile, type Around, type Place } from './subsidies.ts';
+import type { Stop } from './types.ts';
 import type { World } from './world.ts';
 
 export const CONTRACTS = data.contracts;
@@ -46,7 +46,7 @@ export function contractText(world: World, c: Contract): string {
 }
 
 const keyOf = (cargo: CargoId, p: Place): string => `${cargo}|${p.kind}${p.id}`;
-const covers = (stop: Stop, p: Place): boolean => (p.kind === 'town' ? stop.towns : stop.industries).includes(p.id);
+const covers = (stop: Around, p: Place): boolean => (p.kind === 'town' ? stop.towns : stop.industries).includes(p.id);
 
 function takes(world: World, p: Place, cargo: CargoId): boolean {
   if (p.kind === 'town') return TOWN_ACCEPTS.includes(cargo);
@@ -54,23 +54,22 @@ function takes(world: World, p: Place, cargo: CargoId): boolean {
 }
 
 /** Counts a delivery: remembers who is supplied with what, and fills contracts. */
-export function countDelivery(world: World, v: Vehicle, stop: Stop): void {
-  const from = world.stops.get(world.stopAt[v.loadFrom] ?? -1);
-  const shuttle = from !== undefined && from.towns.some((id) => stop.towns.includes(id)) && (v.cargo === 'passengers' || v.cargo === 'mail');
-  if (!shuttle) world.company.carried[v.cargo] = (world.company.carried[v.cargo] ?? 0) + v.load;
+export function countDelivery(world: World, cargo: CargoId, amount: number, from: Around | undefined, stop: Stop): void {
+  const shuttle = from !== undefined && from.towns.some((id) => stop.towns.includes(id)) && (cargo === 'passengers' || cargo === 'mail');
+  if (!shuttle) world.company.carried[cargo] = (world.company.carried[cargo] ?? 0) + amount;
   const places: Place[] = [
     ...stop.towns.map((id): Place => ({ kind: 'town', id })),
     ...stop.industries.map((id): Place => ({ kind: 'industry', id })),
   ];
   for (const p of places) {
     // A trip within one town does not bring anybody to it.
-    if (!takes(world, p, v.cargo) || (from && covers(from, p))) continue;
-    world.company.supplied.set(keyOf(v.cargo, p), world.day);
+    if (!takes(world, p, cargo) || (from && covers(from, p))) continue;
+    world.company.supplied.set(keyOf(cargo, p), world.day);
   }
   // One load counts for one contract.
-  const c = world.contracts.find((x) => isActive(x) && x.cargo === v.cargo && covers(stop, x.to) && !(from && covers(from, x.to)));
+  const c = world.contracts.find((x) => isActive(x) && x.cargo === cargo && covers(stop, x.to) && !(from && covers(from, x.to)));
   if (!c) return;
-  c.delivered += v.load;
+  c.delivered += amount;
   if (c.delivered < c.amount) return;
   world.contracts.splice(world.contracts.indexOf(c), 1);
   world.finance.earn(c.bonus, 'contracts');

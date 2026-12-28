@@ -5,6 +5,7 @@
  */
 import costs from '../data/costs.json' with { type: 'json' };
 import economy from '../data/economy.json' with { type: 'json' };
+import { redirect } from './travel.ts';
 import type { GameMap } from '../mapgen/types.ts';
 import { cargoInfo, type CargoId, type StopKind } from './cargo.ts';
 import { computeCatchment } from './economy.ts';
@@ -108,6 +109,7 @@ export function mergeStops(world: World, stops: readonly Stop[]): Stop {
   for (const s of rest) {
     keep.tiles = [...keep.tiles, ...s.tiles];
     keep.kinds = [...keep.kinds, ...s.kinds];
+    if (s.bound) keep.bound = [...(keep.bound ?? []), ...s.bound];
     for (const [cargo, n] of Object.entries(s.waiting) as Array<[CargoId, number]>) {
       keep.waiting[cargo] = Math.min(economy.maxWaitingPerCargo, (keep.waiting[cargo] ?? 0) + n);
     }
@@ -117,6 +119,7 @@ export function mergeStops(world: World, stops: readonly Stop[]): Stop {
     }
     world.stops.delete(s.id);
   }
+  redirect(world, ids, keep.id);
   for (const t of keep.tiles) world.dirty.add(t);
   Object.assign(keep, stopCatchment(world.map, keep));
   for (const v of world.vehicles) {

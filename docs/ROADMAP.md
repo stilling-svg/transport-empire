@@ -211,7 +211,7 @@ en plan før hver af dem.
 2. ✅ Lettere at lære: tutorialen fortsætter med tog, og køretøjer overhaler på veje
 3. ✅ Mål undervejs: kontrakter, selskabets niveau og hovedkontor; køretøjer sænker farten op ad bakke
 4. ✅ Flere måder at spille på: fem scenarier med medaljer og en daglig udfordring (uden fælles rangliste)
-5. ⬜ Dybere jernbane: passagerer med rejsemål og el-drift, med ny balancering
+5. ✅ Dybere jernbane: passagerer med rejsemål og skift, køreledninger og el-lokomotivet Heron (1940)
 6. ⬜ Skibe og havne
 7. ⬜ AI-rivaler
 

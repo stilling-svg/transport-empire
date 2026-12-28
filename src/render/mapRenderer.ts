@@ -15,6 +15,7 @@ import { refreshHarbours } from './coast.ts';
 import { refreshPits } from './pits.ts';
 import { signalsOf, type Signal } from './signals.ts';
 import { refreshTurns } from './trackCrossings.ts';
+import { catenaryLines } from './catenary.ts';
 import { wireLines } from './powerLines.ts';
 import { groundHeight, rampAt } from './slopes.ts';
 import { CHUNK, HEIGHT_STEP, TILE_H, TILE_W, tileCenter, tileTop } from './iso.ts';
@@ -236,6 +237,12 @@ export class MapRenderer {
       for (let k = 2; k < line.length; k += 2) this.wires.lineTo(line[k]!, line[k + 1]!);
     }
     this.wires.stroke({ width: 0.5, color: 0x1c2028, alpha: 0.85 });
+    if (!world.wires.includes(1)) return;
+    for (const line of catenaryLines(world, this.mapView)) {
+      this.wires.moveTo(line[0]!, line[1]!);
+      for (let k = 2; k < line.length; k += 2) this.wires.lineTo(line[k]!, line[k + 1]!);
+    }
+    this.wires.stroke({ width: 0.45, color: 0x1c2028, alpha: 0.7 });
   }
 
   /** Hides chunks outside the view and keeps labels a constant on-screen size. */

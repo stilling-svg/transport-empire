@@ -14,6 +14,8 @@ import { Rng } from '../mapgen/rng.ts';
 import type { GameMap } from '../mapgen/types.ts';
 import { DIRS } from './constants.ts';
 import { newIndustryStats } from './economy.ts';
+import { isElectric, joinedTrack } from './electric.ts';
+import { isLoco } from './fleet.ts';
 import { Finance } from './finance.ts';
 import { separateTracks } from './parallel.ts';
 import { newTownStats } from './towns.ts';
@@ -21,7 +23,7 @@ import type { Stop, StopKind } from './types.ts';
 import { World } from './world.ts';
 
 /** Bump when the save format changes in a way that needs a migration. */
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 const GAME_ID = 'transport-empire';
 
 /** Short facts shown in the load list without reading the whole save. */
@@ -62,6 +64,8 @@ const MIGRATIONS: Record<number, (save: SaveFile) => SaveFile> = {
   5: (save) => save,
   // Version 7 keeps diagonal tracks side by side apart; loadGame does it.
   6: (save) => save,
+  // Version 8 needs wires for electric locomotives; loadGame hangs them where such trains run.
+  7: (save) => save,
 };
 
 /** World fields that are not saved: derived from other state or only for this session. */
@@ -245,6 +249,13 @@ export function loadGame(input: SaveFile | string): World {
     }
   }
   if (from < 7) separateTracks(world, Array.from({ length: world.size }, (_, i) => i));
+  if (from < 8) {
+    for (const v of world.vehicles) {
+      const depot = world.depots.get(v.depotId);
+      if (v.model !== 'train' || !(isElectric(v.loco) || (v.replaceWith && isLoco(v.replaceWith) && isElectric(v.replaceWith)))) continue;
+      for (const at of [depot?.tile, v.tile]) if (at !== undefined) for (const t of joinedTrack(world, at)) world.wires[t] = 1;
+    }
+  }
   // What towns and industries keep count of has grown over time.
   for (const [k, s] of world.townStats.entries()) world.townStats[k] = { ...newTownStats(), ...s };
   for (const [k, s] of world.industryStats.entries()) world.industryStats[k] = { ...newIndustryStats(s.production), ...s };

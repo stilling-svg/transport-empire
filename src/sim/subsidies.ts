@@ -7,7 +7,7 @@ import data from '../data/towns.json' with { type: 'json' };
 import { TOWN_ACCEPTS, type CargoId } from './cargo.ts';
 import { industryInfo, isClosed } from './economy.ts';
 import { industryName } from './events.ts';
-import type { Stop, Vehicle } from './types.ts';
+import type { Stop } from './types.ts';
 import type { World } from './world.ts';
 
 const S = data.subsidies;
@@ -127,20 +127,22 @@ function cargoLabel(c: CargoId): string {
   return c[0]!.toUpperCase() + c.slice(1);
 }
 
-function covers(stop: Stop, p: Place): boolean {
+/** What a stop reaches, or where travellers come from. */
+export type Around = Pick<Stop, 'towns' | 'industries'>;
+
+function covers(stop: Around, p: Place): boolean {
   return p.kind === 'town' ? stop.towns.includes(p.id) : stop.industries.includes(p.id);
 }
 
 /**
- * The pay multiplier for a delivery by `v` at `stop`. Wins an open offer when
+ * The pay multiplier for a delivery at `stop` of something from `from`. Wins an open offer when
  * this is the first delivery on its route.
  */
-export function subsidyMultiplier(world: World, v: Vehicle, stop: Stop): number {
+export function subsidyMultiplier(world: World, cargo: CargoId, from: Around | undefined, stop: Stop): number {
   if (world.subsidies.length === 0) return 1;
-  const fromStop = world.stops.get(world.stopAt[v.loadFrom] ?? -1);
-  if (!fromStop) return 1;
+  if (!from) return 1;
   for (const s of world.subsidies) {
-    if (s.cargo !== v.cargo || !covers(fromStop, s.from) || !covers(stop, s.to)) continue;
+    if (s.cargo !== cargo || !covers(from, s.from) || !covers(stop, s.to)) continue;
     if (!isAwarded(s)) {
       s.awardedUntilDay = world.day + S.awardMonths * DAYS_PER_MONTH;
       world.addNews(
