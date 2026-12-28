@@ -44,6 +44,8 @@ export function writeSettings(params: URLSearchParams, seed: string, s: MapSetti
   if (s.preset === 'custom') params.set('mix', encodeMix(s.mix));
   else params.delete('mix');
   params.set('level', s.difficulty);
+  if (s.rivals === undefined) params.delete('rivals');
+  else params.set('rivals', String(s.rivals));
 }
 
 /** Settings from an address, or null when it has no seed (then the setup screen is shown). */
@@ -55,6 +57,7 @@ export function readSettings(params: URLSearchParams): { seed: string; settings:
   const map = params.get('map');
   const mix = decodeMix(params.get('mix') ?? '');
   const level = params.get('level');
+  const rivals = params.get('rivals');
   const preset: PresetId | undefined =
     map && (map in PRESETS || map === 'custom') ? (map as PresetId) : undefined;
   return {
@@ -65,6 +68,7 @@ export function readSettings(params: URLSearchParams): { seed: string; settings:
       preset: preset === 'custom' && !mix ? 'temperate' : preset,
       mix: preset === 'custom' && mix ? mix : undefined,
       difficulty: level && (DIFFICULTIES as readonly string[]).includes(level) ? (level as Difficulty) : undefined,
+      rivals: rivals !== null && /^\d$/.test(rivals) ? Number(rivals) : undefined,
     }),
   };
 }

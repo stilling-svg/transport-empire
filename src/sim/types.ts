@@ -37,12 +37,15 @@ export interface Stop {
   bound?: Travellers[];
   /** The landing of an oil platform, with the platform's id: it comes and goes with it. */
   rig?: number;
+  /** The rival it belongs to (missing = the player). */
+  owner?: number;
 }
 
 export interface Depot {
   id: number;
   tile: number;
   kind: 'road' | 'rail' | 'ship';
+  owner?: number;
 }
 
 export type ModelId = 'bus' | 'van' | 'truck' | 'coach' | 'train' | ShipId;
@@ -148,6 +151,8 @@ export interface Vehicle {
   stuckNotified: boolean;
   /** Ships: waits for a berth, a bridge or the ship ahead. */
   held?: boolean;
+  /** The rival it belongs to (missing = the player). */
+  owner?: number;
 }
 
 /** Runtime numbers for an industry. */

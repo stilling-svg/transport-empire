@@ -57,7 +57,8 @@ export function touching(world: World, tiles: readonly number[]): Stop[] {
       if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
       const id = world.stopAt[ny * width + nx]!;
       const stop = own.has(id) ? undefined : world.stops.get(id);
-      if (stop) out.add(stop);
+      // Every stop of a rival stands alone, so that each belongs to one line.
+      if (stop && !stop.owner && world.actor === 0) out.add(stop);
     }
   }
   return [...out].sort(byRank);

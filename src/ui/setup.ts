@@ -1,7 +1,7 @@
 /**
  * "New game" screen: map type, terrain sliders in %, map size, towns and seed.
  */
-import { iconize } from './icons.ts';
+import { RIVAL_ICONS, iconize } from './icons.ts';
 import { randomSeedString } from '../mapgen/rng.ts';
 import { DEADLINE_YEAR, difficultyRules } from '../sim/rules.ts';
 import {
@@ -17,6 +17,9 @@ import {
   type PresetId,
   type TerrainMix,
 } from '../mapgen/types.ts';
+
+/** How many rivals a new game suggests. */
+const DEFAULT_RIVALS = 1;
 
 const PRESET_LABELS: Array<{ id: Exclude<PresetId, 'custom'>; icon: string; name: string }> = [
   { id: 'temperate', icon: '🌳', name: 'Temperate' },
@@ -84,6 +87,7 @@ export class SetupScreen {
 
   private render(canCancel: boolean): void {
     const s = this.settings;
+    const rivals = (s.rivals ??= DEFAULT_RIVALS);
     this.root.innerHTML = `
       <div class="setup-card" role="dialog" aria-label="New game">
         <h2>New game</h2>
@@ -131,6 +135,11 @@ export class SetupScreen {
           ).join('')}
         </div>
         <div class="setup-note" id="setup-goal">${difficultyNote(s.difficulty)}</div>
+        <div class="setup-label">Rival companies</div>
+        <div class="presets rivals">
+          ${[0, 1, 2, 3].map((n) => `<button type="button" class="preset${rivals === n ? ' active' : ''}" data-rivals="${n}">${n === 0 ? 'None' : `<span class="icon">${RIVAL_ICONS.slice(1, n + 1).join('')}</span>${n}`}</button>`).join('')}
+        </div>
+        <div class="setup-note">Computer companies that build roads and compete with you for passengers and freight. The more there are, the harder it gets.</div>
         <div class="setup-row">
           <label>Seed
             <input id="setup-seed" type="text" autocomplete="off" spellcheck="false" value="${this.seed}" />
@@ -160,6 +169,12 @@ export class SetupScreen {
           o.classList.toggle('active', o === b);
         }
         this.root.querySelector('#setup-goal')!.textContent = difficultyNote(this.settings.difficulty);
+      });
+    }
+    for (const b of this.root.querySelectorAll<HTMLButtonElement>('[data-rivals]')) {
+      b.addEventListener('click', () => {
+        this.settings.rivals = Number(b.dataset.rivals);
+        for (const o of this.root.querySelectorAll<HTMLButtonElement>('[data-rivals]')) o.classList.toggle('active', o === b);
       });
     }
     for (const input of this.root.querySelectorAll<HTMLInputElement>('input[data-mix]')) {

@@ -9,7 +9,7 @@ import { Rng } from '../mapgen/rng.ts';
 import { Occupant, Terrain, WaterKind, type GameMap } from '../mapgen/types.ts';
 import { dateOf, monthIndex } from './calendar.ts';
 import type { CargoId, StopKind } from './cargo.ts';
-import { DIRS, RoadOwner, TICKS_PER_DAY, dirBetween, dirInfo } from './constants.ts';
+import { DIRS, RoadOwner, TICKS_PER_DAY, dirBetween, dirInfo, ownerOf } from './constants.ts';
 import { industryInfo, newIndustryStats, produceDaily } from './economy.ts';
 import { DEPOT_CAPACITY, dailyVehicleEvents, monthlyEvents } from './events.ts';
 import { Finance } from './finance.ts';
@@ -19,6 +19,7 @@ import { updateDrawbridges, type Drawbridge } from './drawbridges.ts';
 import { isRoadVehicle, isShip, isShipModel } from './shipModels.ts';
 import { SHIPYARD_PRICE, inShipyard, planQuay, shipAt, type QuayPlan } from './ships.ts';
 import { berthOf } from './water.ts';
+import { dailyRivals, foundRivals, rivalAccounts, type Rival } from './rivals.ts';
 import type { Challenge } from './challenges.ts';
 import { acceptContract, monthlyContracts, type Contract } from './contracts.ts';
 import { monthlySubsidies, type Subsidy } from './subsidies.ts';
@@ -141,7 +142,14 @@ export class World {
   readonly stops = new Map<number, Stop>();
   readonly depots = new Map<number, Depot>();
   readonly vehicles: Vehicle[] = [];
-  readonly finance: Finance;
+  /** The money of the company that acts right now: the player's, except inside `as`. */
+  finance: Finance;
+  /** The company that acts right now: 0 is the player, 1 and up are rivals. */
+  actor = 0;
+  private own: Finance;
+  readonly rivals: Rival[] = [];
+  /** Decides what rivals do; separate, so everything else stays the same with and without them. */
+  readonly rivalRng: Rng;
   /** Money terms, payment and goal for the chosen difficulty. */
   readonly rules: DifficultyRules;
   status: GameStatus = 'playing';
@@ -197,6 +205,7 @@ export class World {
     this.map = map;
     this.rules = difficultyRules(map.settings?.difficulty ?? 'normal');
     this.finance = new Finance(this.rules);
+    this.own = this.finance;
     const n = map.width * map.height;
     this.size = n;
     this.roads = new Uint8Array(n * 2);
@@ -221,7 +230,9 @@ export class World {
     this.subsidyRng = new Rng(`${map.usedSeed}#subsidies`);
     this.travelRng = new Rng(`${map.usedSeed}#travel`);
     this.contractRng = new Rng(`${map.usedSeed}#contracts`);
+    this.rivalRng = new Rng(`${map.usedSeed}#rivals`);
     buildTownRoads(this);
+    foundRivals(this, map.settings?.rivals ?? 0);
   }
 
   /** Days since 1 January 1930. */
@@ -246,8 +257,56 @@ export class World {
     if (this.drawbridges.size > 0) updateDrawbridges(this);
     const occ = buildOccupancy(this);
     for (const v of this.vehicles) {
+      const owner = v.owner ?? 0;
+      if (owner !== this.actor) this.act(owner);
       if (v.model === 'train') updateTrain(this, v);
       else updateVehicle(this, v, occ);
+    }
+    if (this.actor !== 0) this.act(0);
+  }
+
+  private act(company: number): void {
+    this.actor = company;
+    this.finance = company === 0 ? this.own : this.rivals[company - 1]!.finance;
+  }
+
+  /** The name of the rival that acts right now. */
+  get actorName(): string {
+    return this.rivals[this.actor - 1]?.name ?? '';
+  }
+
+  /**
+   * Lets a rival use the same actions as the player, with its own money. What it
+   * builds is written into the undo snapshots, so undo only takes back the player's work.
+   */
+  as<T>(company: number, work: () => T): T {
+    const before = company > 0 && this.undoStack.length > 0 ? this.snapshot(0) : null;
+    const was = this.actor;
+    this.act(company);
+    try {
+      return work();
+    } finally {
+      this.act(was);
+      if (before) this.keepInUndo(before);
+    }
+  }
+
+  private keepInUndo(before: Snapshot): void {
+    for (let i = 0; i < this.size; i++) {
+      const [was, now] = [before.roads[i]!, this.roads[i]!];
+      const [ownerWas, owner] = [before.roadOwner[i]!, this.roadOwner[i]!];
+      const other = this.map.terrain[i] !== before.terrain[i] || this.level[i] !== before.level[i] || this.stopAt[i] !== before.stopAt[i] || this.depotAt[i] !== before.depotAt[i];
+      if (was === now && ownerWas === owner && !other) continue;
+      for (const s of this.undoStack) {
+        s.roads[i] = (s.roads[i]! | (now & ~was)) & ~(was & ~now);
+        if (s.roads[i] === 0) s.roadOwner[i] = RoadOwner.None;
+        // Where the rival built onto a road of the player that undo takes away, its own part stays.
+        else if (ownerWas !== owner || s.roadOwner[i] === RoadOwner.None) s.roadOwner[i] = owner === RoadOwner.Player ? ownerOf(1) : owner;
+        if (this.map.terrain[i] !== before.terrain[i]) s.terrain[i] = this.map.terrain[i]!;
+        if (this.level[i] !== before.level[i]) s.level[i] = this.level[i]!;
+        if (this.stopAt[i] !== before.stopAt[i]) s.stopAt[i] = this.stopAt[i]!;
+        if (this.depotAt[i] !== before.depotAt[i]) s.depotAt[i] = this.depotAt[i]!;
+      }
     }
   }
 
@@ -268,6 +327,7 @@ export class World {
     powerDaily(this);
     dailyVehicleEvents(this);
     dailyLogs(this);
+    dailyRivals(this);
     const month = monthIndex(this.day);
     if (month !== this.currentMonth) {
       this.monthly(month % 12 === 0);
@@ -279,6 +339,7 @@ export class World {
   private monthly(newYear: boolean): void {
     const f = this.finance;
     for (const v of this.vehicles) {
+      if (v.owner) continue;
       const cost = Math.round((this.runningCostOf(v) * this.modifiers.running) / 12);
       f.spend('running', cost);
       v.profitThisYear -= cost;
@@ -287,6 +348,7 @@ export class World {
     f.chargeInterest();
     powerMonthly(this);
     f.rollMonth(newYear, dateOf(this.day - 1).year);
+    rivalAccounts(this, newYear);
     for (const s of this.industryStats) {
       s.producedLastMonth = s.producedThisMonth;
       s.transportedLastMonth = s.transportedThisMonth;
@@ -334,6 +396,7 @@ export class World {
 
   /** A town near these tiles that refuses new stations, or null. */
   private refusingTown(tiles: readonly number[], kind: StopKind): string | null {
+    if (this.actor > 0) return null;
     const { towns } = stopCatchment(this.map, { tiles: [...tiles], kinds: tiles.map(() => kind) });
     for (const id of towns) {
       const rep = this.townStats[id]!.reputation;
@@ -397,9 +460,17 @@ export class World {
     return dirBetween(this.map.width, this.surface(a), this.surface(b));
   }
 
-  /** What the player's roads, track, bridges, stops and depots would cost to build again. */
-  infrastructureValue(): number {
+  /** What a company's roads, stops and depots would cost to build again; for the player also track, bridges and lines. */
+  infrastructureValue(company = 0): number {
     let value = 0;
+    if (company > 0) {
+      for (let i = 0; i < this.size; i++) {
+        if (this.roadOwner[i] === ownerOf(company) && this.depotAt[i]! < 0) value += this.map.water[i] !== WaterKind.None ? costs.bridgePerTile : costs.roadPerTile;
+      }
+      for (const s of this.stops.values()) if (s.owner === company) for (const k of s.kinds) value += priceOf(k);
+      for (const d of this.depots.values()) if (d.owner === company) value += costs.depot;
+      return value;
+    }
     for (let i = 0; i < this.size; i++) {
       if (this.power[i] !== 0) value += POWER.linePerTile;
       if (this.signals[i] !== 0) value += SIGNAL_PRICE;
@@ -415,9 +486,9 @@ export class World {
       if (this.rails[i] !== 0 && this.depotAt[i]! < 0) value += bridge ? costs.bridgePerTile : costs.railPerTile;
     }
     for (const s of this.stops.values()) {
-      if (s.rig === undefined) for (const k of s.kinds) value += priceOf(k);
+      if (s.rig === undefined && !s.owner) for (const k of s.kinds) value += priceOf(k);
     }
-    for (const d of this.depots.values()) value += d.kind === 'ship' ? SHIPYARD_PRICE : costs.depot;
+    for (const d of this.depots.values()) if (!d.owner) value += d.kind === 'ship' ? SHIPYARD_PRICE : costs.depot;
     return value;
   }
 
@@ -458,7 +529,7 @@ export class World {
     this.saveUndo(plan.cost);
     for (const [i, bit] of plan.links) {
       this.roads[i] = this.roads[i]! | bit;
-      if (this.roadOwner[i] === RoadOwner.None) this.roadOwner[i] = RoadOwner.Player;
+      if (this.roadOwner[i] === RoadOwner.None) this.roadOwner[i] = ownerOf(this.actor);
       this.dirty.add(i);
     }
     for (const t of plan.tiles) {
@@ -818,13 +889,48 @@ export class World {
       if (kind === 'rail' && !hadRail) stop.name = this.stopName(tiles[0]!, kind, stop.industries, stop);
     } else {
       const reach = stopCatchment(this.map, { tiles: [...tiles], kinds });
-      stop = { id: this.nextStopId++, tile: tiles[0]!, tiles: [...tiles], kinds, name: this.stopName(tiles[0]!, kind, reach.industries), waiting: {}, ...reach };
+      stop = { id: this.nextStopId++, tile: tiles[0]!, tiles: [...tiles], kinds, name: this.stopName(tiles[0]!, kind, reach.industries), waiting: {}, ...reach, ...this.mark() };
       this.stops.set(stop.id, stop);
     }
     for (const t of tiles) this.stopAt[t] = stop.id;
     // The whole station: its other platforms may get a roof or a new place for the house.
     for (const t of stop.tiles) this.dirty.add(t);
     return near.length > 0 ? `now part of ${stop.name}` : undefined;
+  }
+
+  /** Marks something new as a rival's when one acts. */
+  private mark(): { owner?: number } {
+    return this.actor > 0 ? { owner: this.actor } : {};
+  }
+
+  /** The name of the rival a tile belongs to, by its stop, depot or road, or null. */
+  rivalAt(i: number): string | null {
+    const id = this.stops.get(this.stopAt[i]!)?.owner ?? this.depots.get(this.depotAt[i]!)?.owner ?? this.roadOwner[i]! - RoadOwner.Player;
+    return id > 0 ? (this.rivals[id - 1]?.name ?? null) : null;
+  }
+
+  /** Stops go on town streets, on the company's own roads and on those of a bankrupt company. */
+  mayStopOn(i: number): boolean {
+    const owner = this.roadOwner[i]!;
+    return owner === RoadOwner.Town || owner === ownerOf(this.actor) || (owner > RoadOwner.Player && (this.rivals[owner - RoadOwner.Player - 1]?.closed ?? true));
+  }
+
+  /** A rival gives up a stop. */
+  withdraw(stopId: number): void {
+    const stop = this.stops.get(stopId);
+    if (!stop || (stop.owner ?? 0) !== this.actor) return;
+    this.builds++;
+    for (const t of [...stop.tiles]) this.removeStop(t);
+  }
+
+  /** A rival gives up a depot (when no vehicle belongs to it any more). */
+  withdrawDepot(depotId: number): void {
+    const depot = this.depots.get(depotId);
+    if (!depot || (depot.owner ?? 0) !== this.actor || this.vehiclesIn(depotId).length > 0) return;
+    this.builds++;
+    this.depots.delete(depotId);
+    this.depotAt[depot.tile] = -1;
+    this.clearRoadTile(depot.tile);
   }
 
   /** Other stations that could become one with this one. */
@@ -973,6 +1079,10 @@ export class World {
         removed++;
         continue;
       }
+      if (this.actor === 0 && (this.stops.get(this.stopAt[i]!)?.owner || this.depots.get(this.depotAt[i]!)?.owner)) {
+        reason ??= `This belongs to ${this.rivalAt(i)}`;
+        continue;
+      }
       if (this.quays.has(i)) {
         const why = this.demolishQuay(i);
         if (why) reason ??= why;
@@ -1029,11 +1139,13 @@ export class World {
         removed++;
         continue;
       }
-      if (this.roadOwner[i] === RoadOwner.Player) {
+      if (this.roadOwner[i] !== RoadOwner.Town && this.mayStopOn(i)) {
         this.clearRoadTile(i);
         removed++;
       } else if (this.roadOwner[i] === RoadOwner.Town && this.stopAt[i]! < 0) {
         reason ??= 'Town roads cannot be demolished';
+      } else if (this.roadOwner[i]! > RoadOwner.Player) {
+        reason ??= `This road belongs to ${this.rivalAt(i)}`;
       }
     }
 
@@ -1061,6 +1173,8 @@ export class World {
       return { ok: false, cost: 0, reason: 'Stops must be placed on a road' };
     }
     if (this.rails[i] !== 0) return { ok: false, cost: 0, reason: 'Not on a level crossing' };
+    // Everybody drives on all roads, but nobody stops on those of others.
+    if (!this.mayStopOn(i)) return { ok: false, cost: 0, reason: `This road belongs to ${this.rivalAt(i) ?? 'another company'}` };
     if (deckOf(this, i) !== 0) return { ok: false, cost: 0, reason: 'Not below a bridge' };
     if (this.map.water[i] !== WaterKind.None) return { ok: false, cost: 0, reason: 'Not on a bridge' };
     if (this.portal[i] !== 0) return { ok: false, cost: 0, reason: 'Not in a tunnel entrance' };
@@ -1185,9 +1299,9 @@ export class World {
       this.saveUndo(price);
       layer[i] = d.bit;
       layer[n] = layer[n]! | d.opposite;
-      if (kind === 'road') this.roadOwner[i] = RoadOwner.Player;
+      if (kind === 'road') this.roadOwner[i] = ownerOf(this.actor);
       const id = this.nextDepotId++;
-      this.depots.set(id, { id, tile: i, kind });
+      this.depots.set(id, { id, tile: i, kind, ...this.mark() });
       this.depotAt[i] = id;
       this.clearForBuilding(i);
       // Level with the road or track it stands beside.
@@ -1227,7 +1341,7 @@ export class World {
 
   /** "Train 4": the next number no vehicle has had since the highest one still in use. */
   freeName(kind: string): string {
-    const used = this.vehicles.filter((v) => v.name.startsWith(`${kind} `)).map((v) => Number(v.name.slice(kind.length + 1)) || 0);
+    const used = this.vehicles.filter((v) => (v.owner ?? 0) === this.actor && v.name.startsWith(`${kind} `)).map((v) => Number(v.name.slice(kind.length + 1)) || 0);
     return `${kind} ${Math.max(0, ...used) + 1}`;
   }
 
@@ -1262,6 +1376,7 @@ export class World {
       loadFrom: -1,
       loadTick: 0,
       price: info.price,
+      ...this.mark(),
       profitThisYear: 0,
       profitLastYear: 0,
       builtDay: this.day,
@@ -1476,7 +1591,7 @@ export class World {
     const kind = stopKindFor(v.model);
     const orders = route
       .map((r) => (typeof r === 'number' ? { stopId: r, fullLoad: false } : { ...r }))
-      .filter((o) => hasKind(this.stops.get(o.stopId), kind));
+      .filter((o) => hasKind(this.stops.get(o.stopId), kind) && (this.stops.get(o.stopId)!.owner ?? 0) === (v.owner ?? 0));
     if (orders.length < 2) return { ok: false, cost: 0, reason: 'Choose at least two stops' };
     if (v.model === 'train') {
       const len = trainLength(Math.max(v.wagons, v.pendingWagons));
@@ -1544,7 +1659,9 @@ export class World {
     const current = new Map(this.stops);
     let split = false;
     for (const st of [...current.values(), ...s.stops]) for (const t of st.tiles) this.dirty.add(t);
-    const rigs = [...this.stops.values()].filter((st) => st.rig !== undefined);
+    const foreign = (x: { rig?: number; owner?: number }): boolean => x.rig !== undefined || x.owner !== undefined;
+    const rigs = [...this.stops.values()].filter(foreign);
+    const depots = [...this.depots.values()].filter(foreign);
     this.stops.clear();
     this.quays.clear();
     for (const [i, bit] of s.quays) this.quays.set(i, bit);
@@ -1553,20 +1670,21 @@ export class World {
       if (!now) split = true;
       this.stops.set(st.id, { ...st, tiles: [...st.tiles], kinds: [...st.kinds], waiting: now ? now.waiting : { ...st.waiting }, bound: (now ?? st).bound?.map((g) => ({ ...g })) });
     }
-    // Oil platforms come and go by themselves.
-    for (const st of [...this.stops.values()].filter((x) => x.rig !== undefined && !rigs.some((r) => r.id === x.id))) {
+    // Oil platforms and rivals come and go by themselves.
+    for (const st of [...this.stops.values()].filter((x) => foreign(x) && !rigs.some((r) => r.id === x.id))) {
       this.stops.delete(st.id);
       this.quays.delete(st.tile);
       this.stopAt[st.tile] = -1;
     }
     for (const st of rigs) {
       this.stops.set(st.id, st);
-      this.quays.set(st.tile, 4);
-      this.stopAt[st.tile] = st.id;
+      if (st.rig !== undefined) this.quays.set(st.tile, 4);
+      for (const t of st.tiles) this.stopAt[t] = st.id;
     }
     if (split) this.undoMerge(s, current);
     this.depots.clear();
-    for (const d of s.depots) this.depots.set(d.id, { ...d });
+    for (const d of s.depots) if (!foreign(d)) this.depots.set(d.id, { ...d });
+    for (const d of depots) this.depots.set(d.id, d);
     if (s.cost > 0) this.finance.spend('construction', -s.cost);
     // Vehicles left without a road or track under them are sold; the rest re-plan.
     for (let k = this.vehicles.length - 1; k >= 0; k--) {
@@ -1582,7 +1700,7 @@ export class World {
         continue;
       }
       const gone = isShip(v) ? v.state === 'idle' && !this.depots.has(v.depotId) : this.roads[v.tile] === 0;
-      if (gone) this.sellVehicle(v.id);
+      if (gone) this.as(v.owner ?? 0, () => this.sellVehicle(v.id));
       else if (v.state !== 'idle') {
         if (v.loadingAt >= 0 && !this.stops.has(v.loadingAt)) v.loadingAt = -1;
         if (v.state !== 'loading' || v.loadingAt < 0) planToTarget(this, v);
@@ -1640,12 +1758,14 @@ export class World {
 
   private pushUndo(s: Snapshot): void {
     this.builds++;
+    if (this.actor > 0) return;
     this.undoStack.push(s);
     if (this.undoStack.length > MAX_UNDO) this.undoStack.shift();
   }
 
   private saveUndo(cost: number): void {
-    this.pushUndo(this.snapshot(cost));
+    if (this.actor > 0) this.builds++;
+    else this.pushUndo(this.snapshot(cost));
   }
 
   // -------------------------------------------------------------------------
@@ -1707,7 +1827,7 @@ export class World {
       if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
       const n = ny * width + nx;
       this.roads[n] = this.roads[n]! & ~d.opposite;
-      if (this.roads[n] === 0 && this.roadOwner[n] === RoadOwner.Player) this.roadOwner[n] = RoadOwner.None;
+      if (this.roads[n] === 0 && this.roadOwner[n]! >= RoadOwner.Player) this.roadOwner[n] = RoadOwner.None;
       if (this.roads[n] === 0 && this.stopAt[n]! >= 0) this.removeStop(n);
       this.settle(n);
       this.dirty.add(n);
@@ -1736,7 +1856,7 @@ export class World {
       base = ind ? `${town} ${industryInfo(ind.type).name}` : `${town} Freight`;
     }
     const taken = [...this.stops.values()].filter(
-      (s) => s !== self && (s.name === base || s.name.startsWith(`${base} `)),
+      (s) => s !== self && (s.owner ?? 0) === this.actor && (s.name === base || s.name.startsWith(`${base} `)),
     ).length;
     return taken === 0 ? base : `${base} ${taken + 1}`;
   }

@@ -26,6 +26,9 @@ export interface TownStats {
   /** Passengers and mail picked up in the town. */
   pickedThisMonth: number;
   pickedLastMonth: number;
+  /** Everything the player's own vehicles did for the town: only that counts for the reputation. */
+  yoursThisMonth: number;
+  yoursLastMonth: number;
   foodThisMonth: number;
   foodLastMonth: number;
   planksThisMonth: number;
@@ -55,6 +58,8 @@ export function newTownStats(): TownStats {
     reputation: data.reputation.start,
     pickedThisMonth: 0,
     pickedLastMonth: 0,
+    yoursThisMonth: 0,
+    yoursLastMonth: 0,
     foodThisMonth: 0,
     foodLastMonth: 0,
     planksThisMonth: 0,
@@ -79,6 +84,7 @@ export function recordTownCargo(world: World, towns: readonly number[], cargo: C
   for (const id of towns) {
     const s = world.townStats[id];
     if (!s) continue;
+    if (world.actor === 0 && (delivered || cargo === 'passengers' || cargo === 'mail')) s.yoursThisMonth += amount;
     if (cargo === 'passengers' || cargo === 'mail') s.pickedThisMonth += amount;
     else if (delivered && cargo === 'food') s.foodThisMonth += amount;
     else if (delivered && cargo === 'planks') s.planksThisMonth += amount;
@@ -106,6 +112,7 @@ export function growthRate(s: TownStats): number {
 
 /** Lowers the reputation of towns near a tile where trees were felled. */
 export function treesFelled(world: World, tile: number): void {
+  if (world.actor > 0) return;
   const { width } = world.map;
   const x = tile % width;
   const y = (tile - x) / width;
@@ -122,6 +129,8 @@ export function monthlyTowns(world: World): void {
   world.map.towns.forEach((town, id) => {
     const s = world.townStats[id]!;
     s.pickedLastMonth = s.pickedThisMonth;
+    s.yoursLastMonth = s.yoursThisMonth;
+    s.yoursThisMonth = 0;
     s.foodLastMonth = s.foodThisMonth;
     s.planksLastMonth = s.planksThisMonth;
     s.fuelLastMonth = s.fuelThisMonth;
@@ -134,7 +143,7 @@ export function monthlyTowns(world: World): void {
 
     // Reputation: good service raises it; without service it drifts back to the start value.
     const r = data.reputation;
-    const served = s.pickedLastMonth > 0 || s.foodLastMonth > 0 || s.planksLastMonth > 0 || s.fuelLastMonth > 0 || s.carsLastMonth > 0 || s.powerLastMonth > 0;
+    const served = s.yoursLastMonth > 0 || s.powerLastMonth > 0;
     if (served) s.reputation = Math.min(100, s.reputation + r.servedPerMonth);
     else if (s.reputation < r.start) s.reputation = Math.min(r.start, s.reputation + r.drift);
     else if (s.reputation > r.start) s.reputation = Math.max(r.start, s.reputation - r.drift);

@@ -55,6 +55,7 @@ function takes(world: World, p: Place, cargo: CargoId): boolean {
 
 /** Counts a delivery: remembers who is supplied with what, and fills contracts. */
 export function countDelivery(world: World, cargo: CargoId, amount: number, from: Around | undefined, stop: Stop): void {
+  if (world.actor > 0) return; // only the player has contracts
   const shuttle = from !== undefined && from.towns.some((id) => stop.towns.includes(id)) && (cargo === 'passengers' || cargo === 'mail');
   if (!shuttle) world.company.carried[cargo] = (world.company.carried[cargo] ?? 0) + amount;
   const places: Place[] = [

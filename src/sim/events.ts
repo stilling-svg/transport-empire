@@ -72,7 +72,7 @@ export function dailyVehicleEvents(world: World): void {
       v.brokenTicks = world.eventRng.int(R.breakdownDaysMin, R.breakdownDaysMax) * TICKS_PER_DAY;
       v.breakdowns++;
       // The red warning sign on the vehicle is enough; no headline.
-      news(world, `${v.name} has broken down`, 'bad', v.tile, true);
+      if (!v.owner) news(world, `${v.name} has broken down`, 'bad', v.tile, true);
     }
   }
 }

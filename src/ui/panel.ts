@@ -13,8 +13,8 @@ export interface PanelContent {
   lines?: string[];
   /** Something drawn, between the lines and the table. */
   chart?: HTMLElement;
-  /** Figures in columns; the first cell of each row is its name. */
-  table?: { head: string[]; rows: string[][] };
+  /** Figures in columns; the first cell of each row is its name and the last row the total (unless `total` is false). */
+  table?: { head: string[]; rows: string[][]; total?: boolean };
   actions?: PanelAction[];
   /** Shows the actions as a grid of icons (the ☰ menu). */
   grid?: boolean;
@@ -68,7 +68,7 @@ export class Panel {
     for (const line of content.lines ?? []) this.root.append(element('div', 'panel-line', line));
     if (content.chart) this.root.append(content.chart);
     if (content.table) {
-      const table = element('table', 'panel-table');
+      const table = element('table', `panel-table${content.table.total === false ? ' plain' : ''}`);
       const row = (cells: string[], tag: string): void => {
         const tr = document.createElement('tr');
         cells.forEach((c, k) => {

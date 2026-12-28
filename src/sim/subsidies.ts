@@ -27,6 +27,8 @@ export interface Subsidy {
   offerEndsDay: number;
   /** Set when won: the bonus is paid until this day. */
   awardedUntilDay: number;
+  /** The rival that won it (missing = the player). */
+  owner?: number;
   multiplier: number;
 }
 
@@ -144,11 +146,13 @@ export function subsidyMultiplier(world: World, cargo: CargoId, from: Around | u
   if (!from) return 1;
   for (const s of world.subsidies) {
     if (s.cargo !== cargo || !covers(from, s.from) || !covers(stop, s.to)) continue;
+    if (isAwarded(s) && (s.owner ?? 0) !== world.actor) return 1;
     if (!isAwarded(s)) {
+      if (world.actor > 0) s.owner = world.actor;
       s.awardedUntilDay = world.day + S.awardMonths * DAYS_PER_MONTH;
       world.addNews(
-        `Subsidy won! ${cargoLabel(s.cargo)} from ${placeName(world, s.from)} to ${placeName(world, s.to)} pays ×${s.multiplier} for 2 years`,
-        'good',
+        `${world.actor > 0 ? `${world.actorName} won a subsidy:` : 'Subsidy won!'} ${cargoLabel(s.cargo)} from ${placeName(world, s.from)} to ${placeName(world, s.to)} pays ×${s.multiplier} for 2 years`,
+        world.actor > 0 ? 'info' : 'good',
         stop.tile,
       );
     }

@@ -32,6 +32,7 @@ Så vises menuen med knappen **Play the shared map**, så intet spil overskrives
 | Kortstørrelse | Small 64x64 · Medium 128x128 · Large 256x256 | Medium |
 | Sværhedsgrad | Easy · Normal · Hard · Sandbox (fri, uden mål) | Normal |
 | Antal byer | Few · Normal · Many | Normal |
+| Rivaler | 0 · 1 · 2 · 3 | 1 |
 | Seed | Tilfældigt (🎲) eller indtastet | Tilfældigt |
 
 Korttyperne (andel af hele kortet i %):
@@ -418,7 +419,6 @@ skilles ad gratis.
 | Lukket godsvogn | Vogn | 1930 | 25 t fødevarer/planker | – | $7.000 | $400 |
 | Tankvogn | Vogn | 1930 | 25 t råolie/brændstof | – | $7.000 | $400 |
 | Biltransportvogn | Vogn | 1930 | 25 t biler | – | $7.000 | $400 |
-
 | Seagull Ferry | Skib | 1930 | 100 passagerer | 50 km/t | $40.000 | $4.000 |
 | Mariner Freighter | Skib | 1930 | 150 t gods eller post (vælg vare) | 36 km/t | $50.000 | $5.000 |
 | Pelican Tanker | Skib | 1930 | 150 t råolie/brændstof | 36 km/t | $55.000 | $5.000 |
@@ -671,6 +671,31 @@ Normal. Konkurs gælder stadig.
   kan kopieres som tekst. Der er ingen fælles rangliste (kræver en server).
 - Udfordringer har deres eget autosave, så det almindelige spil aldrig overskrives.
   Hovedmenuen viser en ekstra knap, når en udfordring er i gang.
+
+## 7¾. Rivaler
+Valgt af ejeren den 28. december 2026. Tal og navne ligger i `rivals.json`.
+
+- **Antal:** 0–3 vælges på startskærmen; et nyt spil foreslår 1. Scenarier, den daglige
+  udfordring, tutorialen og ældre gemte spil har ingen. Kortet er det samme med og uden rivaler.
+- **Samme regler:** Rivaler har samme startpenge, lån, priser, betaling, vedligehold og nedbrud som
+  spilleren. De kører kun lastbiler og busser, ikke tog, skibe eller post.
+- **Personlighed:** *Forsigtig* låner lidt, åbner sjældent ruter og holder sig fra steder, andre
+  betjener. *Støt* går efter god fragt. *Aggressiv* låner alt, hvad den kan, udvider hurtigt og
+  går efter de byer og industrier, spilleren betjener. Med tre rivaler er der én af hver.
+- **Hver måned** køber en rival flere vogne, hvor der hober sig gods op, udskifter gamle, bygger en
+  forsvunden vej igen og lukker ruter, der giver underskud efter 18 måneder.
+- **Størrelse:** Højst 16, 28 eller 40 køretøjer pr. rival på et lille, mellem eller stort kort.
+- **Konkurrence:** Henter flere selskaber på samme sted, deles varerne ligeligt mellem selskaberne og
+  derefter mellem hvert selskabs stop. Et tilskud går til den, der leverer først, og kun vinderen får bonus.
+- **Veje er gratis for alle.** Ingen kan fjerne andres veje, stop eller depoter eller sætte stop på
+  andres veje. Fortryd fjerner kun spillerens eget byggeri.
+- **Omdømme, kontrakter, niveau og mål** tæller kun spillerens egne leverancer. Byer og
+  industrier vokser også af rivalernes kørsel.
+- **Konkurs:** Seks måneder med minus og fuldt lån. Vogne, stop og depoter forsvinder, og vejene må
+  alle bruge og fjerne.
+- **Overblik:** ☰ → Companies viser en rangliste med værdi, årets resultat og antal køretøjer. Tryk på en
+  rival for at se dens ruter. Rivalernes farver er blå, violet og gul. Nyheder fortæller om deres første rute,
+  ruter ved spillerens steder, vundne tilskud og konkurs.
 
 ## 8. Styring og UI (touch først)
 

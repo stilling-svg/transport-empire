@@ -130,6 +130,23 @@ export function workingIndustries(world: World): Set<number> {
   return working;
 }
 
+/** Splits an amount evenly, whole units only. */
+function evenly(amount: number, parts: number): number[] {
+  return Array.from({ length: parts }, (_, k) => Math.floor(amount / parts) + (k < amount % parts ? 1 : 0));
+}
+
+/** What each stop gets: the companies at a place share alike, and so do the stops of one company. */
+export function sharesOf(stops: readonly Stop[], amount: number): number[] {
+  const owners = [...new Set(stops.map((s) => s.owner ?? 0))].sort((a, b) => a - b);
+  const out = new Array<number>(stops.length).fill(0);
+  const each = evenly(amount, owners.length);
+  owners.forEach((owner, o) => {
+    const own = stops.map((_, k) => k).filter((k) => (stops[k]!.owner ?? 0) === owner);
+    evenly(each[o]!, own.length).forEach((n, k) => (out[own[k]!] = n));
+  });
+  return out;
+}
+
 /** Hands `amount` of cargo to the served stops around a source. Returns how much was taken. */
 function distribute(
   world: World,
@@ -148,18 +165,14 @@ function distribute(
   }
   if (targets.length === 0) return 0;
   targets.sort((a, b) => a.id - b.id);
-  const share = Math.floor(amount / targets.length);
-  let rest = amount - share * targets.length;
   let taken = 0;
-  for (const stop of targets) {
-    const add = share + (rest > 0 ? 1 : 0);
-    if (rest > 0) rest--;
+  sharesOf(targets, amount).forEach((add, k) => {
+    const stop = targets[k]!;
     const now = stop.waiting[cargo] ?? 0;
-    const room = Math.max(0, economy.maxWaitingPerCargo - now);
-    const put = Math.min(add, room);
+    const put = Math.min(add, Math.max(0, economy.maxWaitingPerCargo - now));
     stop.waiting[cargo] = now + put;
     taken += put;
-  }
+  });
   return taken;
 }
 
@@ -212,7 +225,8 @@ export function produceDaily(world: World): void {
       if (cargo === 'mail') distribute(world, served, cargo, made, (s) => s.towns.includes(id));
       else {
         const open = stops.filter((_, k) => reach[k]! > 0);
-        open.forEach((s, k) => addTravellers(world, s, id, Math.floor(made / open.length) + (k < made % open.length ? 1 : 0)));
+        const shares = sharesOf(open, made);
+        open.forEach((s, k) => addTravellers(world, s, id, shares[k]!));
       }
     }
   });
@@ -288,7 +302,7 @@ export function unloadAndLoad(world: World, v: Vehicle, stop: Stop): number {
       stats.receivedThisMonth += v.load;
       if (world.map.industries[factory]!.type === 'power_station') stats.stock = Math.min(stats.stock, POWER.maxStore);
     }
-    world.delivered[v.cargo] = (world.delivered[v.cargo] ?? 0) + v.load;
+    if (world.actor === 0) world.delivered[v.cargo] = (world.delivered[v.cargo] ?? 0) + v.load;
     recordTownCargo(world, stop.towns, v.cargo, v.load, true);
     countDelivery(world, v.cargo, v.load, from, stop);
     v.load = 0;
@@ -301,6 +315,7 @@ export function unloadAndLoad(world: World, v: Vehicle, stop: Stop): number {
 function receive(world: World, v: Vehicle, paid: number): void {
   world.finance.earn(paid);
   v.profitThisYear += paid;
+  if (world.actor > 0) return;
   world.deliveries.push({ tile: v.tile, amount: paid, tick: world.tick });
   if (world.deliveries.length > 50) world.deliveries.shift();
 }
@@ -331,7 +346,7 @@ function travellersArrive(world: World, v: Vehicle, stop: Stop, here: number): n
     far += distance * g.n;
     pace += timeFactor('passengers', days) * g.n;
     if (!g.arrived) continue;
-    world.delivered.passengers = (world.delivered.passengers ?? 0) + g.n;
+    if (world.actor === 0) world.delivered.passengers = (world.delivered.passengers ?? 0) + g.n;
     recordTownCargo(world, stop.towns, 'passengers', g.n, true);
     countDelivery(world, 'passengers', g.n, from, stop);
   }

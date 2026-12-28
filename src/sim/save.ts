@@ -23,7 +23,7 @@ import type { Stop, StopKind } from './types.ts';
 import { World } from './world.ts';
 
 /** Bump when the save format changes in a way that needs a migration. */
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 const GAME_ID = 'transport-empire';
 
 /** Short facts shown in the load list without reading the whole save. */
@@ -68,10 +68,12 @@ const MIGRATIONS: Record<number, (save: SaveFile) => SaveFile> = {
   7: (save) => save,
   // Version 9 adds ships; older games start without any.
   8: (save) => save,
+  // Version 10 adds rivals; older games go on without any.
+  9: (save) => save,
 };
 
 /** World fields that are not saved: derived from other state or only for this session. */
-const SKIP = new Set(['map', 'rules', 'dirty', 'undoStack', 'labelsDirty', 'builds', 'waterChanges', 'speedDay', 'speedNow', 'festivalMultiplier']);
+const SKIP = new Set(['map', 'rules', 'dirty', 'undoStack', 'labelsDirty', 'builds', 'waterChanges', 'actor', 'own', 'speedDay', 'speedNow', 'festivalMultiplier']);
 
 // ---------------------------------------------------------------------------
 // Encoding of values that JSON cannot hold directly
@@ -258,6 +260,9 @@ export function loadGame(input: SaveFile | string): World {
       for (const at of [depot?.tile, v.tile]) if (at !== undefined) for (const t of joinedTrack(world, at)) world.wires[t] = 1;
     }
   }
+  world.rivals.forEach((r) => {
+    r.finance = restoreInto(new Finance(world.rules), r.finance) as Finance;
+  });
   // What towns and industries keep count of has grown over time.
   for (const [k, s] of world.townStats.entries()) world.townStats[k] = { ...newTownStats(), ...s };
   for (const [k, s] of world.industryStats.entries()) world.industryStats[k] = { ...newIndustryStats(s.production), ...s };

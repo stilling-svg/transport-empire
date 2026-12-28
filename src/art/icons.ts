@@ -25,6 +25,7 @@ const COLOURS: Record<string, number> = {
   e: 0xa3683d, // wood
   E: 0x6b4029,
   n: 0xe3c88c, // sand
+  v: 0x8045b6, // violet
 };
 
 type Draw = (p: Pen) => void;
@@ -178,6 +179,7 @@ export const ICONS: Record<string, Draw> = {
   lock: (p) => p.box(4, 7, 9, 7, 'y').box(4, 13, 9, 1, 'Y').box(5, 3, 1, 4, 's').box(11, 3, 1, 4, 's').box(6, 2, 5, 1, 's').box(8, 9, 1, 3, 'd'),
   calendar: (p) => p.box(2, 3, 12, 11, 'w').box(2, 3, 12, 3, 'r').box(4, 1, 1, 3, 's').box(11, 1, 1, 3, 's').box(4, 8, 2, 2, 's').box(7, 8, 2, 2, 's').box(10, 8, 2, 2, 's').box(4, 11, 2, 2, 's').box(7, 11, 2, 2, 'r'),
   pennant: (p) => p.box(3, 1, 1, 14, 's').rows(4, 2, 'rrrr......', 'rrrrrrr...', 'rrrrrrrrr.', 'rrrrrrr...', 'rrrr......').box(1, 14, 5, 1, 'g'),
+  ...Object.fromEntries((['r', 'b', 'v', 'y'] as const).map((c, k): [string, Draw] => [`company${k}`, (p) => p.box(2, 5, 12, 8, c).box(3, 3, 7, 2, c).box(3, 6, 3, 3, 't').box(7, 6, 3, 3, 't').box(11, 6, 2, 3, 't').box(2, 12, 12, 1, 'd').box(4, 12, 2, 2, 'k').box(10, 12, 2, 2, 'k')])),
   catenary: (p) => p.box(2, 1, 1, 13, 's').box(2, 2, 7, 1, 's').line(0, 4, 15, 4, 'y').line(6, 7, 9, 4, 'g').line(12, 7, 9, 4, 'g').box(4, 7, 11, 5, 'r').box(6, 8, 3, 2, 't').box(10, 8, 3, 2, 't').box(4, 11, 11, 1, 'R').box(5, 12, 2, 2, 'd').box(12, 12, 2, 2, 'd').box(1, 14, 14, 1, 'g'),
   ship: (p) => p.box(6, 1, 2, 4, 'r').box(6, 1, 2, 1, 'k').box(3, 5, 8, 3, 'w').box(4, 6, 1, 1, 'B').box(6, 6, 1, 1, 'B').box(8, 6, 1, 1, 'B').box(12, 3, 1, 5, 'e').box(1, 8, 14, 2, 'r').box(2, 10, 12, 1, 'r').box(3, 11, 10, 1, 'R').box(0, 12, 16, 1, 't').box(0, 13, 16, 2, 'b'),
   harbour: (p) => p.box(7, 1, 2, 13, 's').box(4, 4, 8, 2, 's').disc(7.5, 2, 2, 's').disc(7.5, 2, 0.8, 'd').line(1, 9, 5, 14, 's').line(2, 9, 6, 14, 's').line(14, 9, 10, 14, 's').line(13, 9, 9, 14, 's').box(5, 13, 6, 2, 's').box(0, 8, 3, 1, 's').box(13, 8, 3, 1, 's'),

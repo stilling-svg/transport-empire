@@ -48,7 +48,7 @@ export function roomForCopies(world: World, v: Vehicle): number[] {
       ? seaPath(world, berthOf(world, own.tile), berthOf(world, to))
       : findPathToAny(own.kind === 'rail' ? world.rails : world.roads, world.map.width, world.map.height, own.tile, new Set([to]));
   const others = [...world.depots.values()]
-    .filter((d) => d !== own && d.kind === own.kind)
+    .filter((d) => d !== own && d.kind === own.kind && d.owner === own.owner)
     .map((d) => ({ d, path: reach(d.tile) }))
     .filter((x) => x.path !== null)
     .sort((a, b) => a.path!.length - b.path!.length || a.d.id - b.d.id);
@@ -78,7 +78,7 @@ export function applyReplacement(world: World, v: Vehicle): void {
   delete v.replaceWith;
   const cost = replacementCost(v, to);
   if (!world.finance.canAfford(cost)) {
-    world.addNews(`Not enough money to replace ${v.name}`, 'bad', v.tile);
+    if (!v.owner) world.addNews(`Not enough money to replace ${v.name}`, 'bad', v.tile);
     return;
   }
   world.finance.spend('purchases', cost);

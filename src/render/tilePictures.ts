@@ -393,7 +393,7 @@ function standing(world: World, view: MapView, u: number, v: number, i: number):
     const strip = alongU ? 'u' : 'v';
     const turn = alongU ? 0 : 3;
     const depot = world.depots.get(world.depotAt[i]!);
-    if (depot) return { name: `${depot.kind === 'rail' ? 'train_depot' : 'road_depot'}.${FACING[lowest(rail || road)]}`, back: 0, strip: '', lift: 0 };
+    if (depot) return { name: `${depot.kind === 'rail' ? 'train_depot' : 'road_depot'}.${FACING[lowest(rail || road)]}${depot.owner ? `@${depot.owner}` : ''}`, back: 0, strip: '', lift: 0 };
     const into = view.maskToView(world.portal[i]!);
     if (into) {
       // Seen from behind, the entrance stands in front of what drives into it.
@@ -416,7 +416,7 @@ function standing(world: World, view: MapView, u: number, v: number, i: number):
       const part = k === platforms.length >> 1 ? 'house' : k % 3 === 2 ? 'plain' : 'canopy';
       return { name: `platform.${part}.${turn}`, back: 0, strip, lift: 0 };
     }
-    if (stop) return { name: `${kindAt(stop, i) === 'truck' ? 'loading_bay' : 'bus_stop'}.${turn}`, back: 0, strip, lift: 0 };
+    if (stop) return { name: `${kindAt(stop, i) === 'truck' ? 'loading_bay' : 'bus_stop'}.${turn}${stop.owner ? `@${stop.owner}` : ''}`, back: 0, strip, lift: 0 };
     if (map.water[i] !== WaterKind.None) {
       return { name: `bridge_front.${rail ? 'rail' : 'road'}.${bridgeKind(world, i)}.${turn}`, back: 0, strip: '', lift: world.level[i]! - map.heights[i]!, front: alongU ? 'u' : 'v' };
     }

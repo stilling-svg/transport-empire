@@ -346,7 +346,7 @@ export class MapRenderer {
         const o = tileObject(world, view, u, v);
         this.objects[v * view.viewWidth + u] = o;
         if (!o) return;
-        const shadow = frame(`${o.name.replace('.lit', '')}.s`, true);
+        const shadow = frame(`${o.name.replace('.lit', '').replace(/@\d$/, '')}.s`, true);
         if (shadow) q.add(shadow, px, py - TILE_H * -o.back - o.lift * HEIGHT_STEP);
       });
       diagonal(s, (u, v) => {

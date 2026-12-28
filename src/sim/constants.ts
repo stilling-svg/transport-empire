@@ -47,3 +47,5 @@ export const RoadOwner = {
   Town: 1,
   Player: 2,
 } as const;
+/** The road owner number of a company: 0 is the player, 1 and up are rivals. */
+export const ownerOf = (company: number): number => RoadOwner.Player + company;

@@ -66,7 +66,9 @@ import { Hud, formatDate, formatMoney } from './ui/hud.ts';
 import { yearChart } from './ui/chart.ts';
 import { copyPrice, kindOf, onSameRoute, replacementCost, replacementName, replacements, isLoco, type Replacement } from './sim/fleet.ts';
 import { losesMoney, routeAdvice } from './sim/advice.ts';
-import { Panel } from './ui/panel.ts';
+import { Panel, type PanelAction } from './ui/panel.ts';
+import { RIVAL_ICONS } from './ui/icons.ts';
+import { crew, describeRival, ranking } from './sim/rivals.ts';
 import { MEDAL_ICON, MEDAL_NAME, bestOf, noteResult } from './ui/results.ts';
 import { writeSettings } from './ui/settingsUrl.ts';
 import { Toolbar, type Tool } from './ui/toolbar.ts';
@@ -1216,7 +1218,7 @@ export class Game {
       return stop ? [reach(stop.tiles, stop.kinds, true)] : [];
     }
     const fresh = this.stopBeingBuilt();
-    const out = [...world.stops.values()].filter((s) => hasKind(s, kind)).map((s) => reach(s.tiles, s.kinds, s.id === this.extending && fresh.length === 0));
+    const out = [...world.stops.values()].filter((s) => !s.owner && hasKind(s, kind)).map((s) => reach(s.tiles, s.kinds, s.id === this.extending && fresh.length === 0));
     if (fresh.length > 0) out.push(reach(fresh, fresh.map(() => kind), true));
     return out;
   }
@@ -1378,10 +1380,12 @@ export class Game {
     }
     const water = map.water[tile]!;
     const lines = [`Height ${map.heights[tile]}`];
+    const company = world.rivalAt(tile);
     const hasRail = world.rails[tile] !== 0;
     if (world.portal[tile] !== 0) lines.push(`${hasRail ? 'Railway' : 'Road'} tunnel · ${world.tunnelAt(tile).length} tiles`);
     else if (world.roads[tile] !== 0) {
       lines.push(hasRail ? 'Level crossing' : water !== WaterKind.None ? 'Road bridge' : 'Road');
+      if (company) lines.push(`Built by ${company} · everybody may drive here`);
     } else if (hasRail) lines.push(water !== WaterKind.None ? 'Railway bridge' : 'Railway track');
     if (spanAt(world, tile)) lines.push('🚢 Opens for ships');
     if (world.wires[tile] !== 0) lines.push('🚈 With wires for electric trains');
@@ -1403,6 +1407,7 @@ export class Game {
         this.closePanel();
         return;
       }
+      const rival = this.ownerLine(stop.owner);
       const supplies = stopSupplies(this.world, stop);
       const accepts = ALL_CARGO.filter((c) =>
         stopAccepts(this.world, stop, c),
@@ -1410,12 +1415,13 @@ export class Game {
       const waiting = (Object.entries(stop.waiting) as Array<[CargoId, number]>)
         .filter(([, n]) => n > 0)
         .map(([c, n]) => `${cargoName(c)} ${amount(c, n)}`);
-      const others = this.world.joinable(stopId);
+      const others = rival ? [] : this.world.joinable(stopId);
       const calling = this.world.vehicles.filter((v) => v.orders.some((o) => o.stopId === stopId)).length;
       this.showPanel(
         {
           title: stop.name,
           lines: [
+            rival,
             this.stationParts(stop),
             hasKind(stop, 'rail')
               ? `Longest platform ${this.world.longestPlatform(stop)} tiles (trains up to ${this.world.longestPlatform(stop) * 2 - 1} wagons)`
@@ -1430,6 +1436,7 @@ export class Game {
           ].filter(Boolean),
           actions: [
             ...(others.length ? [{ label: 'Join into one station', primary: true, onClick: () => this.joinStations(stopId) }] : []),
+            ...(rival ? [this.openRivals()] : []),
             ...(hasKind(stop, 'rail') ? [{ label: '🚉 Add platform tiles', onClick: () => this.extendStation(stopId) }] : []),
           ],
         },
@@ -1563,7 +1570,38 @@ export class Game {
   // -------------------------------------------------------------------------
   // Depots and vehicles
 
+  /** Whose something is, when it belongs to a rival. */
+  private ownerLine(owner: number | undefined): string {
+    return owner ? `${RIVAL_ICONS[owner]} Belongs to ${this.world.rivals[owner - 1]!.name}` : '';
+  }
+
+  private openRivals(): PanelAction {
+    return { label: '🏁 All companies', onClick: () => this.showRanking() };
+  }
+
+  /** A rival's depot: to look at only. */
+  private showRivalDepot(depotId: number): void {
+    const render = (): void => {
+      const depot = this.world.depots.get(depotId);
+      if (!depot) return this.closePanel();
+      const list = this.world.vehiclesIn(depotId);
+      this.showPanel(
+        {
+          title: `Depot · ${list.length} vehicle${list.length === 1 ? '' : 's'}`,
+          lines: [this.ownerLine(depot.owner)],
+          actions: [...list.map((v) => ({ label: v.name, onClick: () => this.showVehicle(v.id) })), this.openRivals()],
+        },
+        render,
+      );
+    };
+    render();
+  }
+
   private showDepot(depotId: number): void {
+    if (this.world.depots.get(depotId)?.owner) {
+      this.showRivalDepot(depotId);
+      return;
+    }
     if (this.world.depots.get(depotId)?.kind === 'ship') {
       this.showShipyard(depotId);
       return;
@@ -1783,12 +1821,18 @@ export class Game {
         const here = k === v.orderIndex ? '▶ ' : '';
         return `${here}${k + 1}. ${name}${o.fullLoad ? ' (full load)' : ''}`;
       });
-      const others = onSameRoute(this.world, v).length - 1;
+      const rival = this.ownerLine(v.owner);
+      const others = rival ? 0 : onSameRoute(this.world, v).length - 1;
+      const follow: PanelAction =
+        this.following === v.id
+          ? { label: '🎥 Stop following', onClick: () => (this.stopFollowing(), render()) }
+          : { label: '🎥 Follow', onClick: () => this.startFollowing(v.id) };
       const nextService = Math.max(0, Math.round(v.lastServiceDay + SERVICE_INTERVAL_DAYS - this.world.day));
       this.showPanel(
         {
           title: v.name,
           lines: [
+            ...(rival ? [rival] : []),
             ...(v.model === 'train' ? [this.world.trainDescription(v)] : []),
             ...(v.model === 'train' && (v.pendingWagons !== v.wagons || v.pendingCargo)
               ? [`🔧 Gets ${v.pendingWagons} × ${WAGONS[wagonTypeFor(v.pendingCargo ?? v.cargo)].name.toLowerCase()} for ${cargoName(v.pendingCargo ?? v.cargo).toLowerCase()} at its next depot visit`]
@@ -1802,9 +1846,9 @@ export class Game {
             ...(others > 0 ? [`🔗 Shares this route with ${others} other${others > 1 ? 's' : ''}`] : []),
             ...(v.replaceWith ? [`🔧 Becomes a new ${replacementName(v.replaceWith)} at its next depot visit`] : []),
             ...(lacksWires(this.world, v) ? ['⚠ Needs wires over the whole route and to its depot: ⚡ → Rail wires, then tap the track'] : []),
-            ...routeAdvice(this.world, v).map((a) => `⚠ ${a}`),
+            ...(rival ? [] : routeAdvice(this.world, v).map((a) => `⚠ ${a}`)),
           ],
-          actions: [
+          actions: rival ? [follow, this.openRivals()] : [
             { label: 'Edit route', primary: true, onClick: () => this.startRouteEdit(v.id, true) },
             { label: 'Copy', onClick: () => this.showCopies(v.id) },
             ...(others > 0 ? [{ label: 'On this route', onClick: () => this.showVehicleList(v.id) }] : []),
@@ -1812,9 +1856,7 @@ export class Game {
             ...(v.model === 'train'
               ? [{ label: 'Change wagons', onClick: () => this.chooseNewWagons(v.id) }]
               : []),
-            this.following === v.id
-              ? { label: '🎥 Stop following', onClick: () => (this.stopFollowing(), render()) }
-              : { label: '🎥 Follow', onClick: () => this.startFollowing(v.id) },
+            follow,
             {
               label: 'Send for service',
               disabled: v.goingToDepot || v.state === 'servicing',
@@ -2093,6 +2135,11 @@ export class Game {
       this.toolbar.showHint('Tap a stop to add it to the route', 'error', true);
       return;
     }
+    const owner = this.world.stops.get(stopId)?.owner;
+    if (owner) {
+      this.toolbar.showHint(`This stop belongs to ${this.world.rivals[owner - 1]!.name}`, 'error', true);
+      return;
+    }
     if (!this.world.stopFits(stopId, v.model)) {
       const need = STOP_KIND_NAMES[stopKindFor(v.model)];
       this.toolbar.showHint(`${v.name} can only use ${need}`, 'error', true);
@@ -2112,7 +2159,7 @@ export class Game {
       if (rig) return rig.id;
     }
     const own = world.stops.get(world.stopAt[tile]!);
-    if (own) return own.id;
+    if (own && !own.owner) return own.id;
     const near = DIRS.map((d) => world.stops.get(world.stopAt[tile + d.dx + d.dy * map.width] ?? -1)).find((s) => hasKind(s, 'dock'));
     return near?.id ?? -1;
   }
@@ -2355,6 +2402,7 @@ export class Game {
         { label: '🏘 Towns', onClick: () => this.showTownList() },
         { label: '💰 Finances', onClick: () => this.showFinances() },
         { label: '🏢 Company', onClick: () => this.showCompany() },
+        ...(this.world.rivals.length > 0 ? [{ label: '🏁 Companies', onClick: () => this.showRanking() }] : []),
         { label: '📜 Contracts', onClick: () => this.showContracts() },
         { label: '🏆 Subsidies', onClick: () => this.showSubsidies() },
         { label: '📰 News', onClick: () => this.showNews() },
@@ -2436,7 +2484,7 @@ export class Game {
     const render = (): void => {
       const w = this.world;
       const one = w.vehicles.find((v) => v.id === sharing);
-      const list = [...(one ? onSameRoute(w, one) : w.vehicles)].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+      const list = [...(one ? onSameRoute(w, one) : w.vehicles.filter((v) => !v.owner))].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
       this.showPanel(
         {
           title: one ? `🔗 Same route (${list.length})` : `🚌 Vehicles (${list.length})`,
@@ -2457,7 +2505,7 @@ export class Game {
 
   private showStationList(): void {
     const w = this.world;
-    const list = [...w.stops.values()].sort((a, b) => a.name.localeCompare(b.name));
+    const list = [...w.stops.values()].filter((st) => !st.owner).sort((a, b) => a.name.localeCompare(b.name));
     const icon = { rail: '🚉', bus: '🚏', truck: '📦', dock: '⚓' } as const;
     this.showPanel({
       title: `🚉 Stations (${list.length})`,
@@ -2800,6 +2848,59 @@ export class Game {
   }
 
   /** The company's level, what the next one takes, and the headquarters. */
+  /** All companies side by side: what they are worth, earn and run. */
+  private showRanking(): void {
+    const render = (): void => {
+      const w = this.world;
+      const list = ranking(w);
+      const first = w.finance.years.length === 0;
+      this.showPanel(
+        {
+          title: '🏁 Companies',
+          lines: ['Value is money, vehicles and everything built, minus the loan.'],
+          table: {
+            head: ['', 'Value', first ? 'Profit so far' : 'Profit last year', 'Vehicles'],
+            rows: list.map((c, k) => [
+              `${c.closed ? '💀' : `${k + 1}.`} ${RIVAL_ICONS[c.company]} ${c.name}`,
+              c.closed ? 'Bankrupt' : c.value < 0 ? `-${formatMoney(-c.value)}` : formatMoney(c.value),
+              c.closed ? '' : signed(c.profit),
+              c.closed ? '' : String(c.vehicles),
+            ]),
+            total: false,
+          },
+          actions: w.rivals.filter((r) => !r.closed).map((r) => ({ label: `${RIVAL_ICONS[r.id]} ${r.name}`, onClick: () => this.showRival(r.id) })),
+        },
+        render,
+      );
+    };
+    this.selectTool('view');
+    render();
+  }
+
+  /** One rival: its character and its lines. */
+  private showRival(id: number): void {
+    const render = (): void => {
+      const w = this.world;
+      const r = w.rivals[id - 1]!;
+      const name = (stop: number): string => w.stops.get(stop)?.name ?? '?';
+      this.showPanel(
+        {
+          title: `${RIVAL_ICONS[id]} ${r.name}`,
+          lines: [r.closed ? 'Bankrupt. Its roads are free for anyone to use or remove.' : describeRival(r), ...(r.closed ? [] : [r.lines.length ? 'Tap a line to see it.' : 'It has not opened any lines yet.'])],
+          actions: [
+            ...r.lines.map((l) => ({
+              label: `${cargoName(l.cargo)}: ${name(l.stops[0])} → ${name(l.stops[1])} · ${crew(w, l).length} vehicles`,
+              onClick: () => this.showPlace(w.stops.get(l.stops[0])?.tile ?? 0),
+            })),
+            this.openRivals(),
+          ],
+        },
+        render,
+      );
+    };
+    render();
+  }
+
   private showCompany(): void {
     const render = (): void => {
       const w = this.world;
@@ -2835,7 +2936,8 @@ export class Game {
       const w = this.world;
       const day = w.day;
       const offers = w.subsidies.filter((s) => !isAwarded(s));
-      const won = w.subsidies.filter(isAwarded);
+      const won = w.subsidies.filter((s) => isAwarded(s) && !s.owner);
+      const lost = w.subsidies.filter((s) => isAwarded(s) && s.owner);
       const months = (d: number): string => `${Math.max(0, Math.ceil((d - day) / 30))} months`;
       const route = (s: Subsidy): string =>
         `${cargoName(s.cargo)}: ${placeName(w, s.from)} → ${placeName(w, s.to)}`;
@@ -2844,6 +2946,7 @@ export class Game {
         offers.length ? '— On offer —' : 'No offers right now. New ones come every few months.',
         ...offers.map((s) => `${route(s)} · offer ends in ${months(s.offerEndsDay)}`),
         ...(won.length ? ['— Won —', ...won.map((s) => `🏆 ${route(s)} · ×${s.multiplier} for ${months(s.awardedUntilDay)}`)] : []),
+        ...(lost.length ? ['— Won by others —', ...lost.map((s) => `${RIVAL_ICONS[s.owner!]} ${route(s)}`)] : []),
       ];
       this.showPanel(
         {

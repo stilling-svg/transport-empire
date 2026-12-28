@@ -90,7 +90,10 @@ export interface MapSettings {
   preset: PresetId;
   mix: TerrainMix;
   difficulty: Difficulty;
+  /** How many computer companies there are (none when missing). The map is the same with and without them. */
+  rivals?: number;
 }
+export const MAX_RIVALS = 3;
 
 export const DEFAULT_SETTINGS: MapSettings = {
   size: 'medium',
@@ -110,6 +113,7 @@ export function completeSettings(partial: Partial<MapSettings> = {}): MapSetting
     preset,
     mix: normalizeMix(mix),
     difficulty: partial.difficulty ?? DEFAULT_SETTINGS.difficulty,
+    ...(partial.rivals === undefined ? {} : { rivals: Math.max(0, Math.min(MAX_RIVALS, Math.round(partial.rivals))) }),
   };
 }
 

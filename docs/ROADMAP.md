@@ -203,7 +203,7 @@ Færdig når:
 - [ ] 60 fps på iPhone 12 i et sent spil
 - [ ] Mindst 5 testspillere har spillet et helt spil igennem
 
-## Udvidelser valgt af ejeren (28. december 2026) 🟨
+## Udvidelser valgt af ejeren (28. december 2026) ✅
 **Mål:** Alle 13 forslag bygges i syv etaper. Hver etape udgives for sig, og ejeren godkender
 en plan før hver af dem.
 
@@ -213,7 +213,7 @@ en plan før hver af dem.
 4. ✅ Flere måder at spille på: fem scenarier med medaljer og en daglig udfordring (uden fælles rangliste)
 5. ✅ Dybere jernbane: passagerer med rejsemål og skift, køreledninger og el-lokomotivet Heron (1940)
 6. ✅ Skibe og havne: færge, fragtskib og tankskib, værft, klapbroer og olieplatforme fra 1940
-7. ⬜ AI-rivaler
+7. ✅ AI-rivaler: 0–3 selskaber med egen farve, økonomi og personlighed, som kører lastbiler og busser
 
 Milepæl 8 venter, til ejeren beder om den.
 

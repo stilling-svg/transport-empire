@@ -48,7 +48,7 @@ export function requirements(world: World, level: number): Requirement[] {
 export function monthlyCompany(world: World): void {
   const { company } = world;
   world.townStats.forEach((s, id) => {
-    const served = s.pickedLastMonth + s.foodLastMonth + s.planksLastMonth + s.fuelLastMonth + s.carsLastMonth + s.powerLastMonth > 0;
+    const served = s.yoursLastMonth + s.powerLastMonth > 0;
     if (served && !company.towns.includes(id)) company.towns.push(id);
   });
   if (company.level >= LEVELS.length || requirements(world, company.level + 1).some((r) => r.have < r.need)) return;

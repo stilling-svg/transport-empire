@@ -581,7 +581,7 @@ select {
   color: #9c2a20;
 }
 
-.panel-table tr:last-child td {
+.panel-table:not(.plain) tr:last-child td {
   border-top: 2px solid var(--paper-ink);
   font-weight: 700;
 }
@@ -880,6 +880,15 @@ select {
   gap: 4px;
 }
 
+.presets.rivals .icon {
+  display: flex;
+}
+
+.presets.rivals .icon .pi + .pi {
+  margin-left: -10px;
+}
+
+.presets.rivals,
 .presets.difficulty {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }

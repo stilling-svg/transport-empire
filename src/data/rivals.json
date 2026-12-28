@@ -1,0 +1,39 @@
+{
+  "companies": ["Blackwood & Sons", "Northern Star", "Titan Haulage", "Marlow Transport", "Redfern Lines", "Atlas Carriers"],
+  "maxVehicles": { "small": 16, "medium": 28, "large": 40 },
+  "firstMonth": 2,
+  "minDistance": 14,
+  "maxDistance": 48,
+  "reserve": 15000,
+  "loadsWaitingForMore": 1.6,
+  "maxPerLine": 8,
+  "replaceAfterYears": 22,
+  "giveUpAfterMonths": 18,
+  "bankruptMonths": 6,
+  "personalities": {
+    "cautious": {
+      "about": "Careful: borrows little and keeps away from places that others serve.",
+      "monthsBetweenLines": 11,
+      "loanShare": 0.35,
+      "contested": 0.25,
+      "yours": 0.25,
+      "buses": 1.4
+    },
+    "steady": {
+      "about": "Steady: looks for good freight and expands when there is money.",
+      "monthsBetweenLines": 7,
+      "loanShare": 0.7,
+      "contested": 0.55,
+      "yours": 0.55,
+      "buses": 0.8
+    },
+    "aggressive": {
+      "about": "Aggressive: borrows all it can and goes for the towns and industries you serve.",
+      "monthsBetweenLines": 4,
+      "loanShare": 1,
+      "contested": 0.7,
+      "yours": 1.5,
+      "buses": 1
+    }
+  }
+}

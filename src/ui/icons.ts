@@ -12,8 +12,11 @@ export const EMOJI: Record<string, string> = {
   '✨': 'sparkle', '⚠': 'warning', '🔧': 'wrench', '⏳': 'hourglass', '✓': 'check', '✅': 'check', '⬜': 'todo', '🟢': 'good', '🔴': 'bad',
   '🔵': 'info', '🏁': 'flag', '💀': 'skull', '⏰': 'clock', '🚪': 'door', '🙂': 'easy', '💼': 'case', '🔥': 'fire', '🏖': 'parasol',
   '🌳': 'tree', '🌲': 'pine', '🏜': 'cactus', '🌴': 'palm', '🏔': 'mountain', '⛰': 'mountain', '🏝': 'island', '✏': 'pencil', '🌊': 'wave',
-  '🌾': 'grass', '🕳': 'tunnel', '🎲': 'dice', '☀': 'sun', '⛅': 'cloud', '🌧': 'rain', '⛈': 'storm', '❄': 'snow', '🎵': 'music', '🔊': 'sound', '🎥': 'camera', '⚡': 'power', '🔌': 'transformer', '🔍': 'search', '🗺': 'map', '⛏': 'coal', '🍞': 'bread', '🪚': 'saw', '🛢': 'oil', '⛽': 'refinery', '🪨': 'ore', '🔩': 'steel', '🚘': 'car', '🏢': 'office', '📜': 'contract', '🥉': 'bronze', '🥈': 'silver', '🥇': 'gold', '🔒': 'lock', '📅': 'calendar', '🚩': 'pennant', '🚈': 'catenary', '🚢': 'ship', '⚓': 'harbour', '🛠': 'shipyard', '🏗': 'rig',
+  '🌾': 'grass', '🕳': 'tunnel', '🎲': 'dice', '☀': 'sun', '⛅': 'cloud', '🌧': 'rain', '⛈': 'storm', '❄': 'snow', '🎵': 'music', '🔊': 'sound', '🎥': 'camera', '⚡': 'power', '🔌': 'transformer', '🔍': 'search', '🗺': 'map', '⛏': 'coal', '🍞': 'bread', '🪚': 'saw', '🛢': 'oil', '⛽': 'refinery', '🪨': 'ore', '🔩': 'steel', '🚘': 'car', '🏢': 'office', '📜': 'contract', '🥉': 'bronze', '🥈': 'silver', '🥇': 'gold', '🔒': 'lock', '📅': 'calendar', '🚩': 'pennant', '🚈': 'catenary', '🚢': 'ship', '⚓': 'harbour', '🛠': 'shipyard', '🏗': 'rig', '🟥': 'company0', '🟦': 'company1', '🟪': 'company2', '🟨': 'company3',
 };
+
+/** The companies by number: the player first. */
+export const RIVAL_ICONS = ['🟥', '🟦', '🟪', '🟨'] as const;
 
 const PATTERN = new RegExp(`(${Object.keys(EMOJI).join('|')})\\uFE0F?`, 'gu');
 
