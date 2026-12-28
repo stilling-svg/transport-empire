@@ -122,7 +122,7 @@ function prism(ps: ReadonlyArray<readonly [number, number]>, z0: number, z1: num
   return out;
 }
 
-function hull(u: number, v: number, long: number, wide: number, z: number, paint: Ramp, deck: Material): Solid[] {
+export function hull(u: number, v: number, long: number, wide: number, z: number, paint: Ramp, deck: Material): Solid[] {
   const l = long / 2;
   const w = wide / 2;
   const line = (k: number): Array<[number, number]> => [[u - l * k, v - w * 0.7 * k], [u + l * 0.45 * k, v - w * k], [u + l * k, v], [u + l * 0.45 * k, v + w * k], [u - l * k, v + w * 0.7 * k]];

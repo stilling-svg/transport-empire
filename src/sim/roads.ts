@@ -29,6 +29,8 @@ export interface RoadState {
   level: Uint8Array;
   /** How high the tunnel below a tile lies, or the deck of a railway bridge above it (see flyover.ts). */
   tunnelHeight: Uint8Array;
+  /** Harbours, shipyards and platforms in the water, with the side ships come to (see water.ts). */
+  quays?: ReadonlyMap<number, number>;
 }
 
 export interface PlannedTile {

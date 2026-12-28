@@ -3,7 +3,7 @@ import cargoData from '../data/cargo.json' with { type: 'json' };
 import economy from '../data/economy.json' with { type: 'json' };
 
 export type CargoId = 'passengers' | 'mail' | 'food' | 'coal' | 'grain' | 'wood' | 'planks' | 'oil' | 'fuel' | 'ore' | 'steel' | 'cars';
-export type StopKind = 'bus' | 'truck' | 'rail';
+export type StopKind = 'bus' | 'truck' | 'rail' | 'dock';
 export type Sensitivity = 'high' | 'medium' | 'low';
 
 export interface CargoInfo {
@@ -12,7 +12,7 @@ export interface CargoInfo {
   baseRate: number;
   fastDays: number;
   sensitivity: Sensitivity;
-  /** The road stop type that handles this cargo (train stations take everything). */
+  /** The road stop type that handles this cargo (train stations and harbours take everything). */
   stop: 'bus' | 'truck';
   color: string;
 }

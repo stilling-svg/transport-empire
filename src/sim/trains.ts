@@ -19,6 +19,8 @@ import { loadMore, stopAccepts, stopSupplies, unloadAndLoad } from './economy.ts
 import { isElectric, lacksWires, noWires } from './electric.ts';
 import { SERVICE_TICKS, needsService, servicedReliability } from './events.ts';
 import { isLocked, keepsLineOpen, leavesLineOpen, opensLine, usesSignals } from './lookahead.ts';
+import { holdLine, spanClosed } from './drawbridges.ts';
+import { isRoadVehicle } from './shipModels.ts';
 import { hasSiding, pathToSiding, waitingTrains } from './passing.ts';
 import { atSignal, signalStops, trackPath, wrongWays } from './signals.ts';
 import { tilesOf } from './stations.ts';
@@ -403,7 +405,7 @@ export function crossingClosed(world: World, tile: number): boolean {
 }
 
 function roadVehicleOn(world: World, tile: number): boolean {
-  return world.vehicles.some((x) => x.model !== 'train' && x.tile === tile && x.state === 'driving');
+  return world.vehicles.some((x) => isRoadVehicle(x) && x.tile === tile && x.state === 'driving');
 }
 
 // ---------------------------------------------------------------------------
@@ -507,7 +509,10 @@ export function updateTrain(world: World, v: Vehicle): void {
       const tilesPerDay = LOCOS[v.loco].speedKmh * vehicleData.kmhToTilesPerDay;
       // A diagonal tile is shorter, so the train gets through it sooner.
       const lengthOf = (t: number): number => tileLength(world.rails, world.map.width, t);
-      v.progress += (tilesPerDay * (uphill ? T.uphillSpeedFactor : 1)) / TICKS_PER_DAY / lengthOf(v.progress < 0.5 ? v.tile : next);
+      // It stops in front of a bridge that opens for a ship.
+      const step = (tilesPerDay * (uphill ? T.uphillSpeedFactor : 1)) / TICKS_PER_DAY / lengthOf(v.progress < 0.5 ? v.tile : next);
+      if (v.progress <= holdLine(v) && v.progress + step > holdLine(v) && next < world.size && world.map.water[next] !== 0 && spanClosed(world, next)) return;
+      v.progress += step;
       const length = trainLength(v.wagons);
       while (v.progress >= 1) {
         v.progress -= 1;

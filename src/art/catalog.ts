@@ -8,12 +8,13 @@
 import * as S from './coast.ts';
 import * as C from './colors.ts';
 import { STEP, cliff, land, rail, railCrossing, road, waves } from './ground.ts';
-import { BLENDS, BOATS, CLUMPS, CORNERS, EDGE_CROSSINGS, GATE_FRAMES, HEADINGS, HOUSES, ITEMS, MANY_LINES, PEOPLE, PERIOD, PROMENADES, PUFFS, PUMP_FRAMES, FLAMES, GLOW_FRAMES, HEADQUARTERS, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, SHORES, SHOVEL_FRAMES, MASTS, TOWN_CARS, WATER_FRAMES, type Kind, type Soil } from './kinds.ts';
+import { BLENDS, BOATS, CLUMPS, CORNERS, EDGE_CROSSINGS, GATE_FRAMES, LEAF_FRAMES, WAKES, HEADINGS, HOUSES, ITEMS, MANY_LINES, PEOPLE, PERIOD, PROMENADES, PUFFS, PUMP_FRAMES, FLAMES, GLOW_FRAMES, HEADQUARTERS, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, SHORES, SHOVEL_FRAMES, MASTS, TOWN_CARS, WATER_FRAMES, type Kind, type Soil } from './kinds.ts';
 import * as M from './models.ts';
 import { ramps } from './ramps.ts';
 import * as P from './mining.ts';
 import * as H from './headquarters.ts';
 import * as O from './oil.ts';
+import * as V from './ships.ts';
 import * as T from './steel.ts';
 import { face, pitched, place, type Material, type Solid } from './raster.ts';
 
@@ -190,6 +191,9 @@ export function catalog(): Entry[] {
   turned('steel_mill', T.steelMill(0), true);
   for (let k = 1; k < GLOW_FRAMES; k++) for (let r = 0; r < 4; r++) out.push({ name: `steel_mill.${r}.${k}`, solids: T.turnedMill(k, r) });
   turned('car_factory', T.carFactory(), true);
+  turned('oil_rig', V.oilRig(), true);
+  turned('harbour', V.harbour());
+  turned('shipyard', V.shipyard());
   for (let k = 0; k < BOATS; k++) turned(`boat.${k}`, S.boat(k));
   for (let k = 0; k < REEDS; k++) for (let r = 0; r < 4; r++) out.push({ name: `reeds.${k}.${r}`, solids: place(S.reeds(k), 0, 0, 0, r), soft: true });
   turned('jetty', S.jetty());
@@ -227,6 +231,13 @@ export function catalog(): Entry[] {
   for (const r of [0, 3]) {
     for (const side of [0, 1] as const) {
       for (let k = 0; k < GATE_FRAMES; k++) out.push({ name: `gate.${r === 0 ? 0 : 1}.${side}.${k}`, solids: place(M.gate(side, k / (GATE_FRAMES - 1)), 0, 0, 0, r) });
+    }
+  }
+  // Bridges that open.
+  for (const r of [0, 3]) {
+    out.push({ name: `seam.${r}`, solids: place(floor(V.seam), 0, 0, 0, r), ground: true });
+    for (const way of ['road', 'rail']) for (const side of [0, 1] as const) {
+      for (let k = 0; k < LEAF_FRAMES; k++) out.push({ name: `leaf.${way}.${r === 0 ? 0 : 1}.${side}.${k}`, solids: place(V.leaf(way === 'rail', side, k / (LEAF_FRAMES - 1)), 0, 0, 0, r) });
     }
   }
   // Small things; the origin is the point on the ground below them.
@@ -267,6 +278,14 @@ export function catalog(): Entry[] {
   for (const kind of ['oil', 'fuel'] as const) {
     moving(`truck.${kind}`, O.tankLorry(kind));
     moving(`wagon.${kind}`, O.tankWagon(kind));
+  }
+  // Ships stay level.
+  for (let k = 0; k < HEADINGS; k++) {
+    const afloat = (name: string, solids: Solid[], more: Partial<Entry> = {}): void => void out.push({ name: `${name}.${k}`, solids: place(place(solids, 0, 0, 0, (k * 4) / HEADINGS), -16, -16), ...more });
+    afloat('ferry', V.ferry());
+    for (const load of [...LOADS, 'cars', 'mail'] as const) afloat(`freighter.${load}`, V.freighter(load));
+    for (const kind of ['oil', 'fuel'] as const) afloat(`tanker.${kind}`, V.tanker(kind));
+    for (let w = 0; w < WAKES; w++) afloat(`wake.${w}`, V.wake(w), { ground: true, alpha: 0.7 });
   }
   moving('truck.cars', T.carLorry());
   moving('carrier.cars', T.carWagon(true));

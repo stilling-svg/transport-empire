@@ -23,6 +23,7 @@ export const MARKS: Record<IndustryType, Mark> = {
   iron_mine: { icon: '🪨', name: 'Iron', colour: 0x4a86bd, round: true },
   steel_mill: { icon: '🔩', name: 'Steel', colour: 0x4a86bd, round: false },
   car_factory: { icon: '🚘', name: 'Cars', colour: 0x4a86bd, round: false },
+  oil_rig: { icon: '🏗', name: 'Platform', colour: 0x2f3138, round: true },
 };
 export const MARK_TYPES = Object.keys(MARKS) as IndustryType[];
 

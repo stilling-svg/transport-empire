@@ -60,6 +60,51 @@
       ],
       "stop": "bus",
       "fromYear": 1965
+    },
+    "ferry": {
+      "name": "Seagull Ferry",
+      "speedKmh": 50,
+      "capacity": 100,
+      "price": 40000,
+      "runningCost": 4000,
+      "cargo": [
+        "passengers"
+      ],
+      "stop": "dock",
+      "fromYear": 1930
+    },
+    "freighter": {
+      "name": "Mariner Freighter",
+      "speedKmh": 36,
+      "capacity": 150,
+      "price": 50000,
+      "runningCost": 5000,
+      "cargo": [
+        "coal",
+        "grain",
+        "wood",
+        "food",
+        "planks",
+        "ore",
+        "steel",
+        "cars",
+        "mail"
+      ],
+      "stop": "dock",
+      "fromYear": 1930
+    },
+    "tanker": {
+      "name": "Pelican Tanker",
+      "speedKmh": 36,
+      "capacity": 150,
+      "price": 55000,
+      "runningCost": 5000,
+      "cargo": [
+        "oil",
+        "fuel"
+      ],
+      "stop": "dock",
+      "fromYear": 1930
     }
   },
   "trains": {

@@ -15,6 +15,7 @@ import { Occupant, Terrain, WaterKind, type IndustryType } from '../mapgen/types
 import { TICKS_PER_DAY } from './constants.ts';
 import { industryInfo, newIndustryStats } from './economy.ts';
 import { deckOf } from './flyover.ts';
+import { closeRig, maybeOpenRig } from './rigs.ts';
 import { stopCatchment } from './stations.ts';
 import type { NewsKind, Vehicle } from './types.ts';
 import type { World } from './world.ts';
@@ -96,6 +97,7 @@ export function monthlyEvents(world: World): void {
   const grace = inGracePeriod(world);
   industryMonth(world, grace);
   maybeOpenIndustry(world);
+  maybeOpenRig(world);
   tickModifiers(world);
   if (world.eventRng.next() < E.chancePerMonth) shortEvent(world, grace);
 }
@@ -190,10 +192,11 @@ function closeIndustry(world: World, id: number): void {
       const i = (ind.y + dy) * map.width + ind.x + dx;
       map.occupant[i] = Occupant.None;
       map.occupantId[i] = -1;
-      map.terrain[i] = Terrain.Rough;
+      if (map.water[i] === WaterKind.None) map.terrain[i] = Terrain.Rough;
       world.dirty.add(i);
     }
   }
+  if (ind.type === 'oil_rig') closeRig(world, id);
   world.labelsDirty = true;
   news(world, `${industryName(world, id)} has closed down`, 'bad', ind.y * map.width + ind.x);
 }
@@ -234,15 +237,15 @@ function maybeOpenIndustry(world: World): void {
   addIndustry(world, type, spot);
 }
 
-/** A free, flat 2x2 spot away from towns and roads, preferably one that `suits`, or -1. */
-function findIndustrySpot(world: World, type: IndustryType, suits?: (x: number, y: number) => boolean): number {
+/** A free, flat 2x2 spot away from towns and roads, preferably (or `always`) one that `suits`, or -1. */
+export function findIndustrySpot(world: World, type: IndustryType, suits?: (x: number, y: number) => boolean, always = false): number {
   const { map } = world;
   const { width, height } = map;
   const standing = map.industries.filter((_, id) => !world.industryStats[id]!.closed);
   for (let attempt = 0; attempt < 400; attempt++) {
     const x = world.eventRng.int(2, width - 4);
     const y = world.eventRng.int(2, height - 4);
-    if (suits && attempt < 350 && !suits(x, y)) continue;
+    if (suits && (always || attempt < 350) && !suits(x, y)) continue;
     if (!farFromSupply(type, x, y, standing)) continue;
     let ok = true;
     let lo = 99;
@@ -284,7 +287,7 @@ export function addIndustry(world: World, type: IndustryType, tile: number): num
       const i = (y + dy) * map.width + x + dx;
       map.occupant[i] = Occupant.Industry;
       map.occupantId[i] = id;
-      map.terrain[i] = Terrain.Grass;
+      if (map.water[i] === WaterKind.None) map.terrain[i] = Terrain.Grass;
       world.dirty.add(i);
     }
   }
@@ -319,7 +322,7 @@ function tickModifiers(world: World): void {
   }
 }
 
-const BOOMS: Partial<Record<IndustryType, string>> = { farm: 'A record harvest', coal_mine: 'A rich new coal seam', forest: 'A stand of fine timber', oil_field: 'A gushing new oil well', iron_mine: 'A rich new vein of iron ore' };
+const BOOMS: Partial<Record<IndustryType, string>> = { farm: 'A record harvest', coal_mine: 'A rich new coal seam', forest: 'A stand of fine timber', oil_field: 'A gushing new oil well', iron_mine: 'A rich new vein of iron ore', oil_rig: 'A gushing new oil well' };
 
 type ShortEvent = keyof typeof E.weights;
 

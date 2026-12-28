@@ -5,6 +5,8 @@ import { tilesOf } from '../sim/stations.ts';
 import type { Vehicle } from '../sim/types.ts';
 import { stopKindFor } from '../sim/vehicles.ts';
 import { canTilt } from './slopes.ts';
+import { isShip } from '../sim/shipModels.ts';
+import { shipGoal } from './shipView.ts';
 import type { World } from '../sim/world.ts';
 import { HEIGHT_STEP, TILE_H, TILE_W, tileTop } from './iso.ts';
 import { HIGHLIGHT, PREVIEW_BAD, PREVIEW_OK } from './palette.ts';
@@ -53,6 +55,19 @@ export class Overlay {
     const stops = v.orders.map((o) => world.stops.get(o.stopId)).filter((s) => s !== undefined);
     const next = v.orders[v.orderIndex]?.stopId;
     for (const s of stops) for (const t of tilesOf(s, stopKindFor(v.model))) this.diamond(world, t, s.id === next && !v.goingToDepot ? HIGHLIGHT : 0x8fd3ff, 0.45);
+    if (isShip(v)) {
+      const { width } = world.map;
+      const course = v.path.slice(v.pathIndex).map((i, k) => (k === 0 ? shipGoal(world, v) : { x: (i % width) + 0.5, y: Math.floor(i / width) + 0.5 }));
+      if (course.length < 2) return;
+      course.forEach((p, k) => {
+        const { u, v: w } = this.view.pointToView(p.x, p.y);
+        const [x, y] = [(u - w) * (TILE_W / 2), (u + w) * (TILE_H / 2) - (world.map.heights[v.tile]! - 0.5) * HEIGHT_STEP];
+        if (k === 0) this.gfx.moveTo(x, y);
+        else this.gfx.lineTo(x, y);
+      });
+      this.gfx.stroke({ width: 2, color: HIGHLIGHT, alpha: 0.65, cap: 'round', join: 'round' });
+      return;
+    }
     // The line starts just ahead of the vehicle and bends like the road or track.
     const rest = v.path.slice(v.pathIndex).reverse();
     const start = rest.length - 1 - v.progress - 0.45;

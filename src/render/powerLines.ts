@@ -18,7 +18,7 @@ const degree = (bits: number): number => DIRS.filter((d) => bits & d.bit).length
 
 export function hasMast(world: World, i: number): boolean {
   const bits = world.power[i]!;
-  if (bits === 0 || world.roads[i] !== 0 || world.rails[i] !== 0 || world.map.occupant[i] !== Occupant.None || world.depotAt[i]! >= 0) return false;
+  if (bits === 0 || world.roads[i] !== 0 || world.rails[i] !== 0 || world.map.occupant[i] !== Occupant.None || world.depotAt[i]! >= 0 || world.quays.has(i)) return false;
   if (hasTransformer(world, i)) return true;
   const { width } = world.map;
   return (degree(bits) !== 2 || (i % width + Math.floor(i / width)) % 2 === 0) && !pitsOf(world).has(i);

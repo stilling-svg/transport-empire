@@ -257,7 +257,7 @@ export function newIndustryStats(production: number): IndustryStats {
  */
 export function unloadAndLoad(world: World, v: Vehicle, stop: Stop): number {
   let paid = 0;
-  const here = callTile(stop, v);
+  const here = callTile(world, stop, v);
   if (v.riders) paid = travellersArrive(world, v, stop, here);
   else if (v.load > 0 && world.stopAt[v.loadFrom] !== stop.id && stopAccepts(world, stop, v.cargo)) {
     const w = world.map.width;
@@ -346,7 +346,7 @@ export function loadMore(world: World, v: Vehicle, stop: Stop): void {
   if (v.cargo === 'passengers') {
     // Passengers from before they had a destination ride on until they are dropped off.
     if (v.load > 0 && !v.riders) return;
-    const local = board(world, v, stop, callTile(stop, v));
+    const local = board(world, v, stop, callTile(world, stop, v));
     if (local > 0) recordTownCargo(world, stop.towns, 'passengers', local, false);
     return;
   }
@@ -361,7 +361,7 @@ export function loadMore(world: World, v: Vehicle, stop: Stop): void {
   const take = Math.min(v.capacity - v.load, waiting);
   if (take <= 0) return;
   if (v.load === 0) {
-    v.loadFrom = callTile(stop, v);
+    v.loadFrom = callTile(world, stop, v);
     v.loadTick = world.tick;
   }
   v.load += take;

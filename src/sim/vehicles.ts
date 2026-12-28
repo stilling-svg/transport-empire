@@ -1,5 +1,5 @@
 /**
- * Road vehicle behaviour: drive to the next stop in the orders, unload and
+ * Road vehicle behaviour (ships share the parts about stops, routes and service; see ships.ts): drive to the next stop in the orders, unload and
  * load there, repeat. Vehicles queue behind each other in their lane, overtake
  * where the road is clear (see overtaking.ts) and wait
  * when the stop they are heading for is full.
@@ -14,6 +14,10 @@ import { loadMore, unloadAndLoad } from './economy.ts';
 import { SERVICE_TICKS, needsService, servicedReliability } from './events.ts';
 import { mustGiveWay, reserve, returnToLane, tryOvertake } from './overtaking.ts';
 import { findRoadPath } from './pathfinding.ts';
+import { holdLine, spanClosed } from './drawbridges.ts';
+import { isRoadVehicle, isShip } from './shipModels.ts';
+import { pathToHarbour, sail, shipAt } from './ships.ts';
+import { berthOf, seaPath } from './water.ts';
 import { tilesOf } from './stations.ts';
 import type { ModelId, Stop, Vehicle } from './types.ts';
 import { logDeparture } from './advice.ts';
@@ -27,11 +31,12 @@ export interface ModelInfo {
   price: number;
   runningCost: number;
   cargo: CargoId[];
-  stop: 'bus' | 'truck';
+  stop: 'bus' | 'truck' | 'dock';
   /** First year the model can be bought. */
   fromYear: number;
 }
 
+/** Everything that is not a train: road vehicles and ships. */
 export type RoadModelId = Exclude<ModelId, 'train'>;
 export const MODELS = vehicleData.models as Record<RoadModelId, ModelInfo>;
 
@@ -59,7 +64,7 @@ function linked(world: World, a: number, b: number): boolean {
   return d !== 0 && (world.roads[a]! & d) !== 0 && (world.roads[b]! & back) !== 0;
 }
 
-function targetStop(world: World, v: Vehicle) {
+export function targetStop(world: World, v: Vehicle) {
   const order = v.orders[v.orderIndex];
   return order ? world.stops.get(order.stopId) : undefined;
 }
@@ -69,6 +74,7 @@ function targetStop(world: World, v: Vehicle) {
  * nearest with room, counting the vehicles that load there or are on their way.
  */
 function pathToStop(world: World, v: Vehicle, stop: Stop): number[] | null {
+  if (isShip(v)) return pathToHarbour(world, v, stop);
   const { width, height } = world.map;
   const tiles = tilesOf(stop, stopKindFor(v.model));
   if (tiles.length === 1) return findRoadPath(world.roads, width, height, v.tile, tiles[0]!);
@@ -78,7 +84,7 @@ function pathToStop(world: World, v: Vehicle, stop: Stop): number[] | null {
     const path = findRoadPath(world.roads, width, height, v.tile, t);
     if (!path) continue;
     const taken = world.vehicles.filter(
-      (o) => o !== v && o.model !== 'train' && (o.loadingAt >= 0 ? o.tile === t : o.state === 'driving' && !o.goingToDepot && o.path[o.path.length - 1] === t),
+      (o) => o !== v && isRoadVehicle(o) && (o.loadingAt >= 0 ? o.tile === t : o.state === 'driving' && !o.goingToDepot && o.path[o.path.length - 1] === t),
     ).length;
     const score = path.length + taken * 0.5 + Math.max(0, taken + 1 - economy.maxLoadersPerStop) * 100;
     if (score >= bestScore) continue;
@@ -94,9 +100,11 @@ export function planToTarget(world: World, v: Vehicle): void {
   v.orders = v.orders.filter((o) => world.stopFits(o.stopId, v.model));
   if (v.goingToDepot) {
     const depot = world.depots.get(v.depotId);
-    const path = depot
-      ? findRoadPath(world.roads, world.map.width, world.map.height, v.tile, depot.tile)
-      : null;
+    const path = !depot
+      ? null
+      : isShip(v)
+        ? seaPath(world, v.tile, berthOf(world, depot.tile))
+        : findRoadPath(world.roads, world.map.width, world.map.height, v.tile, depot.tile);
     if (depot && path) {
       v.path = path;
       v.pathIndex = 0;
@@ -130,7 +138,7 @@ export function planToTarget(world: World, v: Vehicle): void {
   }
   v.path = path;
   if (path.length === 1) {
-    if (world.loadersAt(v.tile) < economy.maxLoadersPerStop) arrive(world, v);
+    if (isShip(v) ? !shipAt(world, v.tile, v) : world.loadersAt(v.tile) < economy.maxLoadersPerStop) arrive(world, v);
     else {
       // Already at the stop but it is full: try again shortly.
       v.state = 'lost';
@@ -139,7 +147,7 @@ export function planToTarget(world: World, v: Vehicle): void {
   } else v.state = 'driving';
 }
 
-function arrive(world: World, v: Vehicle): void {
+export function arrive(world: World, v: Vehicle): void {
   const stop = targetStop(world, v)!;
   v.state = 'loading';
   v.loadingAt = stop.id;
@@ -158,7 +166,7 @@ function depart(world: World, v: Vehicle): void {
   planToTarget(world, v);
 }
 
-function enterDepot(v: Vehicle): void {
+export function enterDepot(v: Vehicle): void {
   v.state = 'servicing';
   v.waitTicks = SERVICE_TICKS;
   v.progress = 0;
@@ -197,7 +205,7 @@ export interface Occupancy {
 export function buildOccupancy(world: World): Occupancy {
   const occ: Occupancy = { lanes: new Map(), reserved: new Set() };
   for (const v of world.vehicles) {
-    if (v.state !== 'driving' || v.model === 'train') continue;
+    if (v.state !== 'driving' || !isRoadVehicle(v)) continue;
     const next = v.path[v.pathIndex + 1];
     if (next === undefined) continue;
     if (v.passing) {
@@ -265,6 +273,10 @@ export function updateVehicle(world: World, v: Vehicle, occ: Occupancy): void {
       planToTarget(world, v);
       return;
     case 'driving': {
+      if (isShip(v)) {
+        sail(world, v);
+        return;
+      }
       if (v.brokenTicks > 0) {
         v.brokenTicks--; // standing still; vehicles behind have to wait
         return;
@@ -288,6 +300,8 @@ export function updateVehicle(world: World, v: Vehicle, occ: Occupancy): void {
       // Stop in front of a level crossing while a train is coming.
       // (one that is already past the gate drives on; the train waits for it).
       if (world.rails[next] !== 0 && v.progress <= 0.42 && crossingClosed(world, next)) step = Math.min(step, 0.36 - v.progress);
+      // The same in front of a bridge that opens for a ship.
+      if (world.map.water[next] !== 0 && v.progress <= holdLine(v) && spanClosed(world, next)) step = Math.min(step, holdLine(v) - 0.02 - v.progress);
       // Wait in front of a full stop.
       const stop = v.goingToDepot ? undefined : targetStop(world, v);
       const lastEdge = v.pathIndex === v.path.length - 2;

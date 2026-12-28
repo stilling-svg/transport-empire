@@ -22,7 +22,7 @@ import { Coach, type CoachButton } from './ui/coach.ts';
 import { TUTORIAL_SEED, tutorialMap } from './mapgen/tutorialMap.ts';
 import { TUTORIAL_STEPS } from './sim/tutorial.ts';
 import { SLOT_NAMES, listSaves, readSave, writeSave, type SlotId } from './ui/storage.ts';
-import { DIRS, RoadOwner, TICKS_PER_DAY } from './sim/constants.ts';
+import { DIRS, dirInfo, RoadOwner, TICKS_PER_DAY } from './sim/constants.ts';
 import { BANKRUPTCY_LOSE_MONTHS, DEADLINE_YEAR } from './sim/rules.ts';
 import { SCENARIOS, dailyChallenge, endYear, medalFor, scoreOf, scoreText, startChallenge, type Challenge, type ChallengePlan, type Medal } from './sim/challenges.ts';
 import { lacksWires } from './sim/electric.ts';
@@ -44,7 +44,10 @@ import { reachArea, reached } from './sim/reach.ts';
 import { deckAt, deckOf } from './sim/flyover.ts';
 import costs from './data/costs.json' with { type: 'json' };
 import { SIGNAL_PRICE, atSignal, nextSetting, roomAt, signalProblem } from './sim/signals.ts';
-import type { LocoId, Order, Stop, StopKind, Vehicle } from './sim/types.ts';
+import type { LocoId, Order, ShipId, Stop, StopKind, Vehicle } from './sim/types.ts';
+import { SHIP_IDS, isRoadVehicle, isShip } from './sim/shipModels.ts';
+import { HARBOUR_PRICE, SHIPYARD_PRICE } from './sim/ships.ts';
+import { berthOf, bodyOf, spanAt } from './sim/water.ts';
 import { MODELS, stopKindFor, type RoadModelId } from './sim/vehicles.ts';
 import { LOCOS, LOCO_IDS, MAX_WAGONS, WAGONS, trainCapacity, trainLength, trainPrice, routeCarries, wagonChangeCost, wagonTypeFor } from './sim/trains.ts';
 import type { ActionResult } from './sim/world.ts';
@@ -86,8 +89,8 @@ const WATER_NAMES: Record<number, string> = {
 const WEATHER_ICONS: Record<WeatherKind, string> = { clear: '☀', cloudy: '⛅', rain: '🌧', storm: '⛈', snow: '❄' };
 const WEATHER_NAMES: Record<WeatherKind, string> = { clear: 'Clear', cloudy: 'Cloudy', rain: 'Rain', storm: 'Thunderstorm', snow: 'Snowfall' };
 const SEASON_NAMES: Record<Season, string> = { winter: 'Winter', spring: 'Spring', summer: 'Summer', autumn: 'Autumn' };
-const PART_NAMES: Record<StopKind, string> = { rail: 'platform tile', bus: 'bus stop', truck: 'loading bay' };
-const STOP_KIND_NAMES = { bus: 'bus stops', truck: 'loading bays', rail: 'train stations' } as const;
+const PART_NAMES: Record<StopKind, string> = { rail: 'platform tile', bus: 'bus stop', truck: 'loading bay', dock: 'harbour' };
+const STOP_KIND_NAMES = { bus: 'bus stops', truck: 'loading bays', rail: 'train stations', dock: 'harbours and oil platforms' } as const;
 const ALL_CARGO: CargoId[] = ['passengers', 'mail', 'coal', 'grain', 'wood', 'food', 'planks', 'oil', 'fuel', 'ore', 'steel', 'cars'];
 
 const VEHICLE_STATE: Record<string, string> = {
@@ -98,9 +101,26 @@ const VEHICLE_STATE: Record<string, string> = {
   servicing: 'being serviced',
 };
 
+function shipStatus(world: World, v: Vehicle): string {
+  if (v.brokenTicks > 0) return `broken down (${Math.ceil(v.brokenTicks / TICKS_PER_DAY)} days)`;
+  if (v.state === 'driving') {
+    if (v.held) {
+      const next = v.path[v.pathIndex + 1];
+      return next !== undefined && spanAt(world, next) ? 'waiting for a bridge to open' : 'waiting for room in the harbour';
+    }
+    if (v.goingToDepot) return 'heading to the shipyard for service';
+    const stop = world.stops.get(v.orders[v.orderIndex]?.stopId ?? -1);
+    return stop ? `sailing to ${stop.name}` : 'sailing';
+  }
+  if (v.state === 'lost') return 'finds no way over the water';
+  if (v.state === 'loading') return 'in harbour';
+  return v.state === 'idle' ? 'in the shipyard, no route' : 'being serviced';
+}
+
 function vehicleStatus(world: World, v: Vehicle): string {
   if (v.state === 'servicing' && v.orders.length > 1 && v.arrivals === 0) return 'about to leave the depot';
   if (v.passing) return 'overtaking';
+  if (isShip(v)) return shipStatus(world, v);
   if (v.brokenTicks > 0) return `broken down (${Math.ceil(v.brokenTicks / TICKS_PER_DAY)} days)`;
   if (v.goingToDepot && v.state === 'driving') return 'heading to the depot for service';
   if (v.state === 'driving') {
@@ -149,7 +169,7 @@ const HOLD_AFTER = 380;
 const HOLD_EVERY = 150;
 
 /** The tools that build stops, and what they build. */
-const REACH_TOOLS: Partial<Record<Tool, StopKind>> = { busstop: 'bus', truckstop: 'truck', station: 'rail' };
+const REACH_TOOLS: Partial<Record<Tool, StopKind>> = { busstop: 'bus', truckstop: 'truck', station: 'rail', harbour: 'dock' };
 
 export class Game {
   private readonly renderer = new MapRenderer();
@@ -714,6 +734,8 @@ export class Game {
         else if (tool === 'demolish' && this.dragPath.length > 0) result = this.world.demolish(this.dragPath);
         else if (tool === 'busstop' && this.tapTile >= 0) result = this.world.placeStop(this.tapTile, 'bus');
         else if (tool === 'truckstop' && this.tapTile >= 0) result = this.world.placeStop(this.tapTile, 'truck');
+        else if (tool === 'harbour' && this.tapTile >= 0) result = this.world.placeHarbour(this.tapTile);
+        else if (tool === 'shipyard' && this.tapTile >= 0) result = this.world.placeShipyard(this.tapTile);
         else if (tool === 'depot' && this.tapTile >= 0) result = this.world.placeDepot(this.tapTile);
         // There is only one, so there is nothing more to build with this tool.
         if (result?.ok && tool === 'headquarters') this.selectTool('view');
@@ -1018,6 +1040,12 @@ export class Game {
       const problem = headquartersProblem(this.world, at);
       this.overlay.showTiles(this.world, footprint(this.world, at), problem ? PREVIEW_BAD : PREVIEW_OK, 0.45);
       this.toolbar.showHint(problem ?? 'Headquarters · free', problem ? 'error' : 'ok');
+    } else if ((tool === 'harbour' || tool === 'shipyard') && this.tapTile >= 0) {
+      const plan = this.world.planQuay(this.tapTile);
+      this.overlay.showTiles(this.world, [plan.ok ? plan.tile : this.tapTile], plan.ok ? PREVIEW_OK : PREVIEW_BAD, 0.45);
+      if (!plan.ok) this.toolbar.showHint(plan.reason, 'error');
+      else if (tool === 'shipyard') this.toolbar.showHint(`Shipyard · ${formatMoney(SHIPYARD_PRICE)}${this.waterNote(plan)}`, 'ok');
+      else this.toolbar.showHint(`Harbour · ${formatMoney(HARBOUR_PRICE)}${this.joinNote([plan.tile])} · ${this.reachNote([plan.tile], 'dock')}${this.waterNote(plan)}`, 'ok');
     } else if (this.tapTile >= 0) {
       this.overlay.showTiles(this.world, [this.tapTile], PREVIEW_OK, 0.35);
       const kind = REACH_TOOLS[tool];
@@ -1137,10 +1165,23 @@ export class Game {
     return names.length ? `reaches ${names.join(' and ')}` : `reaches no town${kind === 'bus' ? '' : ' or industry'}`;
   }
 
+  /** Which towns and industries lie at the same water, so the player sees where ships could go. */
+  private waterNote(plan: { tile: number; dir: number }): string {
+    const { world } = this;
+    const d = dirInfo(plan.dir);
+    const body = bodyOf(world, plan.tile + d.dx + d.dy * world.map.width);
+    const harbours = [...world.quays.keys()].filter((q) => world.depotAt[q]! < 0 && bodyOf(world, berthOf(world, q)) === body).length;
+    return harbours > 0 ? ` · ${harbours} harbour${harbours > 1 ? 's' : ''} on this water` : ' · no harbour on this water yet';
+  }
+
   /** The stop tiles under the finger, before it is lifted. */
   private stopBeingBuilt(): number[] {
     const tool = this.toolbar.current;
     if (tool === 'station') return this.world.newPlatform(this.dragPath);
+    if (tool === 'harbour') {
+      const plan = this.tapTile >= 0 ? this.world.planQuay(this.tapTile) : null;
+      return plan?.ok ? [plan.tile] : [];
+    }
     return this.tapTile >= 0 && this.world.stopAt[this.tapTile]! < 0 ? [this.tapTile] : [];
   }
 
@@ -1190,6 +1231,8 @@ export class Game {
         busstop: 'Bus stop built',
         truckstop: 'Loading bay built',
         depot: 'Depot built',
+        harbour: 'Harbour built',
+        shipyard: 'Shipyard built · tap it to buy ships',
         rail: 'Track built',
         station: 'Station built',
         raildepot: 'Train depot built',
@@ -1304,8 +1347,12 @@ export class Game {
       return;
     }
     const stopId = world.stopAt[tile]!;
-    if (stopId >= 0) {
+    if (stopId >= 0 && world.stops.get(stopId)?.rig === undefined) {
       this.showStop(stopId);
+      return;
+    }
+    if (map.water[tile] !== WaterKind.None && map.occupant[tile] === Occupant.Industry) {
+      this.showIndustry(map.occupantId[tile]!);
       return;
     }
     if (map.occupant[tile] === Occupant.Headquarters) {
@@ -1336,6 +1383,7 @@ export class Game {
     else if (world.roads[tile] !== 0) {
       lines.push(hasRail ? 'Level crossing' : water !== WaterKind.None ? 'Road bridge' : 'Road');
     } else if (hasRail) lines.push(water !== WaterKind.None ? 'Railway bridge' : 'Railway track');
+    if (spanAt(world, tile)) lines.push('🚢 Opens for ships');
     if (world.wires[tile] !== 0) lines.push('🚈 With wires for electric trains');
     if (world.signals[tile] !== 0) lines.push(`🚦 Signal · ${this.signalNote(tile, world.signals[tile]!)}`);
     if (world.roads[tile + world.size] !== 0) lines.push('A road tunnel runs below');
@@ -1480,6 +1528,7 @@ export class Game {
         const lacks = store.filter((s) => s.have <= 0);
         if (lacks.length === 1) lines.push(`⚠ Waiting for ${cargoName(lacks[0]!.c).toLowerCase()}`);
       }
+      if (ind.type === 'oil_rig') lines.push('🚢 Only ships get here: add the platform to the route of a tanker');
       const share = Math.round(farmFactor(this.world.day) * 100);
       if (ind.type === 'farm' && share !== 100) lines.push(share > 100 ? `🌾 Harvest time: ${share} % of the usual grain` : `🌾 Quiet season: ${share} % of the usual grain`);
       if (st.closingIn > 0) lines.push(`⚠ Closes in ${st.closingIn} months unless you start serving it`);
@@ -1515,6 +1564,10 @@ export class Game {
   // Depots and vehicles
 
   private showDepot(depotId: number): void {
+    if (this.world.depots.get(depotId)?.kind === 'ship') {
+      this.showShipyard(depotId);
+      return;
+    }
     if (this.world.depots.get(depotId)?.kind === 'rail') {
       this.showTrainDepot(depotId);
       return;
@@ -1557,6 +1610,42 @@ export class Game {
       );
     };
     render();
+  }
+
+  private showShipyard(depotId: number): void {
+    const render = (): void => {
+      if (!this.world.depots.has(depotId)) {
+        this.closePanel();
+        return;
+      }
+      const list = this.world.vehiclesIn(depotId);
+      const about = (m: ShipId): string => `${MODELS[m].name}: ${MODELS[m].capacity} ${m === 'ferry' ? 'passengers' : 't'} · ${MODELS[m].speedKmh} km/h · ${formatMoney(MODELS[m].runningCost)}/year to run`;
+      this.showPanel(
+        {
+          title: `Shipyard · ${list.length} / ${DEPOT_CAPACITY} ships`,
+          lines: list.length >= DEPOT_CAPACITY ? ['This shipyard is full. Build another one to buy more ships.'] : [...SHIP_IDS.map(about), 'Buy a ship, then tap the harbours it should visit.'],
+          actions: [
+            ...SHIP_IDS.map((m) => ({
+              label: `${MODELS[m].name} ${formatMoney(MODELS[m].price)}`,
+              primary: m === 'ferry',
+              disabled: this.world.buyProblem(depotId, m) !== null,
+              onClick: () => (m === 'ferry' ? this.buy(depotId, m) : this.chooseShipCargo(depotId, m)),
+            })),
+            ...list.map((v) => ({ label: `${v.brokenTicks > 0 ? '⚠ ' : ''}${v.name}`, onClick: () => this.showVehicle(v.id) })),
+          ],
+        },
+        render,
+      );
+    };
+    render();
+  }
+
+  private chooseShipCargo(depotId: number, model: ShipId): void {
+    this.showPanel({
+      title: `What should the ${model} carry?`,
+      lines: ['A ship carries one kind of cargo.'],
+      actions: [...MODELS[model].cargo.map((c) => ({ label: cargoName(c), onClick: () => this.buy(depotId, model, c) })), { label: 'Back', onClick: () => this.showShipyard(depotId) }],
+    });
   }
 
   private chooseTruckCargo(depotId: number): void {
@@ -1706,7 +1795,7 @@ export class Game {
               : []),
             `${cargoName(v.cargo)} · ${amount(v.cargo, v.load)} of ${amount(v.cargo, v.capacity)} · ${vehicleStatus(this.world, v)}`,
             ...(v.riders?.length ? [`Going to ${this.bound(v.riders)}`] : []),
-            ...(v.model !== 'train' && this.world.roadSpeed < 1 ? [`${WEATHER_ICONS[weatherAt(this.world.map, this.world.day).kind]} The weather slows it by ${Math.round((1 - this.world.roadSpeed) * 100)} %`] : []),
+            ...(isRoadVehicle(v) && this.world.roadSpeed < 1 ? [`${WEATHER_ICONS[weatherAt(this.world.map, this.world.day).kind]} The weather slows it by ${Math.round((1 - this.world.roadSpeed) * 100)} %`] : []),
             `Reliability ${Math.round(v.reliability * 100)} % · ${v.breakdowns} breakdowns · service in ${nextService} days · ${Math.floor(vehicleAgeYears(this.world, v))} years old`,
             `Profit this year ${signed(v.profitThisYear)} · last year ${signed(v.profitLastYear)}`,
             route.length ? `Route: ${route.join('  ')}` : 'No route yet',
@@ -1999,7 +2088,7 @@ export class Game {
   private addRouteStop(tile: number): void {
     const edit = this.routeEdit!;
     const v = this.world.vehicles.find((x) => x.id === edit.vehicleId);
-    const stopId = tile >= 0 ? this.world.stopAt[tile]! : -1;
+    const stopId = v && isShip(v) ? this.harbourNear(tile) : tile >= 0 ? this.world.stopAt[tile]! : -1;
     if (!v || stopId < 0) {
       this.toolbar.showHint('Tap a stop to add it to the route', 'error', true);
       return;
@@ -2011,6 +2100,21 @@ export class Game {
     }
     edit.orders.push({ stopId, fullLoad: false });
     this.showRouteEditor();
+  }
+
+  /** The harbour or platform at a tapped tile or right beside it: a ship lying there may be in the way. */
+  private harbourNear(tile: number): number {
+    if (tile < 0) return -1;
+    const { world } = this;
+    const { map } = world;
+    if (map.occupant[tile] === Occupant.Industry) {
+      const rig = [...world.stops.values()].find((s) => s.rig === map.occupantId[tile]);
+      if (rig) return rig.id;
+    }
+    const own = world.stops.get(world.stopAt[tile]!);
+    if (own) return own.id;
+    const near = DIRS.map((d) => world.stops.get(world.stopAt[tile + d.dx + d.dy * map.width] ?? -1)).find((s) => hasKind(s, 'dock'));
+    return near?.id ?? -1;
   }
 
   /** Small menu for one stop in the route being edited. */
@@ -2354,7 +2458,7 @@ export class Game {
   private showStationList(): void {
     const w = this.world;
     const list = [...w.stops.values()].sort((a, b) => a.name.localeCompare(b.name));
-    const icon = { rail: '🚉', bus: '🚏', truck: '📦' } as const;
+    const icon = { rail: '🚉', bus: '🚏', truck: '📦', dock: '⚓' } as const;
     this.showPanel({
       title: `🚉 Stations (${list.length})`,
       lines: list.length ? [] : ['No stations yet.'],

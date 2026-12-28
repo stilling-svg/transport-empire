@@ -6,6 +6,7 @@ import economy from '../data/economy.json' with { type: 'json' };
 import { Occupant, type GameMap } from '../mapgen/types.ts';
 import type { StopKind } from './cargo.ts';
 import { isClosed } from './economy.ts';
+import { isWide } from './stations.ts';
 import type { World } from './world.ts';
 
 /** All tiles in reach of these stop tiles. */
@@ -13,7 +14,7 @@ export function reachArea(map: GameMap, tiles: readonly number[], kinds: readonl
   const { width, height } = map;
   const area = new Set<number>();
   tiles.forEach((tile, k) => {
-    const r = kinds[k] === 'rail' ? economy.stationCatchmentRadius : economy.catchmentRadius;
+    const r = isWide(kinds[k]!) ? economy.stationCatchmentRadius : economy.catchmentRadius;
     const x0 = tile % width;
     const y0 = (tile - x0) / width;
     for (let y = Math.max(0, y0 - r); y <= Math.min(height - 1, y0 + r); y++) {

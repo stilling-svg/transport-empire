@@ -5,6 +5,8 @@
  */
 import costs from '../data/costs.json' with { type: 'json' };
 import economy from '../data/economy.json' with { type: 'json' };
+import { isShip } from './shipModels.ts';
+import { quayAt } from './water.ts';
 import { redirect } from './travel.ts';
 import type { GameMap } from '../mapgen/types.ts';
 import { cargoInfo, type CargoId, type StopKind } from './cargo.ts';
@@ -23,17 +25,20 @@ export const tilesOf = (stop: Stop, kind: StopKind): number[] => stop.tiles.filt
 
 export const kindAt = (stop: Stop, tile: number): StopKind | undefined => stop.kinds[stop.tiles.indexOf(tile)];
 
-export const priceOf = (kind: StopKind): number => (kind === 'rail' ? costs.stationPerTile : kind === 'bus' ? costs.busStop : costs.truckStop);
+/** Platforms and harbours take all cargo and reach further than road stops. */
+export const isWide = (kind: StopKind): boolean => kind === 'rail' || kind === 'dock';
 
-/** Whether some part of the stop handles a cargo: road stops by type, platforms everything. */
+export const priceOf = (kind: StopKind): number => (kind === 'dock' ? costs.harbour : kind === 'rail' ? costs.stationPerTile : kind === 'bus' ? costs.busStop : costs.truckStop);
+
+/** Whether some part of the stop handles a cargo: road stops by type, platforms and harbours everything. */
 export function handles(stop: Stop, cargo: CargoId): boolean {
-  return stop.kinds.some((k) => k === 'rail' || cargoInfo(cargo).stop === k);
+  return stop.kinds.some((k) => isWide(k) || cargoInfo(cargo).stop === k);
 }
 
-/** Industries and towns in reach of any part of a stop: road stops reach 3 tiles, platforms 4. */
+/** Industries and towns in reach of any part of a stop: road stops reach 3 tiles, platforms and harbours 4. */
 export function stopCatchment(map: GameMap, stop: Pick<Stop, 'tiles' | 'kinds'>): { industries: number[]; towns: number[] } {
   const near = (rail: boolean): { industries: number[]; towns: number[] } =>
-    computeCatchment(map, stop.tiles.filter((_, k) => (stop.kinds[k] === 'rail') === rail), rail ? economy.stationCatchmentRadius : economy.catchmentRadius);
+    computeCatchment(map, stop.tiles.filter((_, k) => isWide(stop.kinds[k]!) === rail), rail ? economy.stationCatchmentRadius : economy.catchmentRadius);
   const [road, rail] = [near(false), near(true)];
   const both = (a: number[], b: number[]): number[] => [...new Set([...a, ...b])].sort((x, y) => x - y);
   return { industries: both(road.industries, rail.industries), towns: both(road.towns, rail.towns) };
@@ -139,7 +144,11 @@ export function mergeStops(world: World, stops: readonly Stop[]): Stop {
 }
 
 /** Where a vehicle stands when it calls at a stop, for measuring how far cargo has travelled. */
-export function callTile(stop: Stop, v: Vehicle): number {
+export function callTile(world: World, stop: Stop, v: Vehicle): number {
   if (v.model === 'train') return tilesOf(stop, 'rail')[0] ?? stop.tile;
+  if (isShip(v)) {
+    const at = quayAt(world, v.tile);
+    return stop.tiles.includes(at) ? at : (tilesOf(stop, 'dock')[0] ?? stop.tile);
+  }
   return stop.tiles.includes(v.tile) ? v.tile : stop.tile;
 }

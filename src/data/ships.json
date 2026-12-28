@@ -1,0 +1,20 @@
+{
+  "bridge": {
+    "liftDays": 0.6,
+    "maxOpenDays": 5,
+    "restDays": 2,
+    "callDistance": 3
+  },
+  "maxBankHeight": 2,
+  "shoreCost": 0.8,
+  "berthCost": 3,
+  "bridgeCost": 4,
+  "rigs": {
+    "fromYear": 1940,
+    "firstChancePerMonth": 0.08,
+    "moreChancePerMonth": 0.02,
+    "max": { "small": 1, "medium": 2, "large": 4 },
+    "minWater": 120,
+    "minFromLand": 3
+  }
+}

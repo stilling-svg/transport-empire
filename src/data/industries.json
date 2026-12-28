@@ -108,5 +108,14 @@
       "steel"
     ],
     "productionPerMonth": 0
+  },
+  "oil_rig": {
+    "name": "Oil Platform",
+    "color": "0x4b5560",
+    "produces": [
+      "oil"
+    ],
+    "accepts": [],
+    "productionPerMonth": 80
   }
 }

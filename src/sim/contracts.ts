@@ -93,7 +93,7 @@ function wishes(world: World): Array<[CargoId, Place]> {
   const sources = (cargo: CargoId, at: { x: number; y: number }): boolean =>
     industries.some((ind) => {
       const info = industryInfo(ind.type);
-      if (isClosed(world, ind.id) || !info.produces.includes(cargo) || !near(ind, at)) return false;
+      if (ind.type === 'oil_rig' || isClosed(world, ind.id) || !info.produces.includes(cargo) || !near(ind, at)) return false;
       // Goods from a factory: only when one is running, or for a company that can start one.
       return info.accepts.length === 0 || world.industryStats[ind.id]!.receivedLastMonth > 0 || world.company.level >= CONTRACTS.processedFromLevel;
     });

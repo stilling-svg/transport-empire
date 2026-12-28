@@ -23,7 +23,7 @@ import type { Stop, StopKind } from './types.ts';
 import { World } from './world.ts';
 
 /** Bump when the save format changes in a way that needs a migration. */
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 const GAME_ID = 'transport-empire';
 
 /** Short facts shown in the load list without reading the whole save. */
@@ -66,10 +66,12 @@ const MIGRATIONS: Record<number, (save: SaveFile) => SaveFile> = {
   6: (save) => save,
   // Version 8 needs wires for electric locomotives; loadGame hangs them where such trains run.
   7: (save) => save,
+  // Version 9 adds ships; older games start without any.
+  8: (save) => save,
 };
 
 /** World fields that are not saved: derived from other state or only for this session. */
-const SKIP = new Set(['map', 'rules', 'dirty', 'undoStack', 'labelsDirty', 'builds', 'speedDay', 'speedNow', 'festivalMultiplier']);
+const SKIP = new Set(['map', 'rules', 'dirty', 'undoStack', 'labelsDirty', 'builds', 'waterChanges', 'speedDay', 'speedNow', 'festivalMultiplier']);
 
 // ---------------------------------------------------------------------------
 // Encoding of values that JSON cannot hold directly

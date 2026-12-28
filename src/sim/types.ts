@@ -25,7 +25,7 @@ export interface Stop {
   tile: number;
   /** All tiles of the stop: stops side by side are one station. */
   tiles: number[];
-  /** What each of the tiles is: bus stop, loading bay or platform. */
+  /** What each of the tiles is: bus stop, loading bay, platform or harbour. */
   kinds: StopKind[];
   name: string;
   /** Cargo waiting to be picked up. */
@@ -35,15 +35,18 @@ export interface Stop {
   towns: number[];
   /** Passengers who wait here, by where they want to go (see travel.ts). */
   bound?: Travellers[];
+  /** The landing of an oil platform, with the platform's id: it comes and goes with it. */
+  rig?: number;
 }
 
 export interface Depot {
   id: number;
   tile: number;
-  kind: 'road' | 'rail';
+  kind: 'road' | 'rail' | 'ship';
 }
 
-export type ModelId = 'bus' | 'van' | 'truck' | 'coach' | 'train';
+export type ModelId = 'bus' | 'van' | 'truck' | 'coach' | 'train' | ShipId;
+export type ShipId = 'ferry' | 'freighter' | 'tanker';
 /** Locomotive models (GDD 5.2). */
 export type LocoId = 'kestrel' | 'heron' | 'falcon' | 'swift';
 
@@ -143,6 +146,8 @@ export interface Vehicle {
   /** Trains: ticks spent waiting for a free path; warns once when stuck. */
   stuckTicks: number;
   stuckNotified: boolean;
+  /** Ships: waits for a berth, a bridge or the ship ahead. */
+  held?: boolean;
 }
 
 /** Runtime numbers for an industry. */

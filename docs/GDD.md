@@ -65,7 +65,7 @@ kan være lidt højere. Seed, korttype og terræn gemmes i linket.
 6. **Industrier:** placeres efter terræn (miner i bakker, skov i skovområder,
    gårde på sletter, olie i ørken eller på lavt, åbent land) og nær relevante
    aftagere. Olie og derefter stålkæden placeres sidst.
-   **Afstand:** kul- og jernminer, oliefelter, gårde og skove har mindst 10 frie felter til
+   **Afstand:** kul- og jernminer, oliefelter, olieplatforme, gårde og skove har mindst 10 frie felter til
    alle industrier, der kan modtage deres vare. Det gælder også industrier, der åbner senere.
 7. **Landbrugsjord:** lægges rundt om gårde i en afstand af 3 felter. Skov og jungle
    vokser hverken på markerne eller på felterne lige op ad dem. Det gælder også
@@ -129,6 +129,7 @@ Et kort er spilbart, når alle reglerne er opfyldt:
 | Skov | Træ | – | 50 t |
 | Savværk | Planker | Træ | Omdanner 1:1 |
 | Oliefelt | Råolie | – | 50 t |
+| Olieplatform (fra 1940) | Råolie | – | 80 t |
 | Raffinaderi | Brændstof | Råolie | Omdanner 1:1 |
 | Jernmine | Jernmalm | – | 50 t |
 | Stålværk | Stål | Kul og jernmalm | 1 t kul + 1 t malm → 2 t stål |
@@ -138,7 +139,7 @@ Et kort er spilbart, når alle reglerne er opfyldt:
 **Olie:** small/medium/large har 2/3/6 oliefelter og 1/2/4 raffinaderier fra 1930.
 Hvert oliefelt har et raffinaderi inden for rækkevidde, og raffinaderier ligger nær en
 by og helst ved vand. I gemte spil fra før olien åbner de med tiden med en nyhed.
-Olie til havs er ikke med (kræver skibe).
+Olieplatforme til havs åbner fra 1940 (afsnit 5.4).
 
 **Stål og biler:** small/medium/large har 1/3/6 jernminer, 1/2/4 stålværker og 1/2/4
 bilfabrikker fra 1930. Stålværket kræver både kul og jernmalm; er der for lidt af det
@@ -240,6 +241,8 @@ tættere på. Tal ligger i `src/data/travel.json`.
 | Signal | $1.500 | På lige spor; styrer togene (se nedenfor) |
 | Køreledninger | $300 | Over spor, også i tunneler og på broer; nødvendige for el-tog |
 | Banegård | $1.500 pr. perronfelt | Opland 4 felter, 2–6 felter på lige spor; tager alle varer |
+| Havn | $5.000 | I vandet ved kysten; opland 4 felter, tager alle varer (afsnit 5.4) |
+| Værft | $5.000 | Her købes og vedligeholdes skibe; maks. 8 skibe pr. værft |
 | Depot (vej/tog) | $1.000 | Her købes og vedligeholdes køretøjer; maks. 8 køretøjer pr. depot |
 
 **Opland:** En station kan kun hente fra og levere til industrier og huse
@@ -416,6 +419,10 @@ skilles ad gratis.
 | Tankvogn | Vogn | 1930 | 25 t råolie/brændstof | – | $7.000 | $400 |
 | Biltransportvogn | Vogn | 1930 | 25 t biler | – | $7.000 | $400 |
 
+| Seagull Ferry | Skib | 1930 | 100 passagerer | 50 km/t | $40.000 | $4.000 |
+| Mariner Freighter | Skib | 1930 | 150 t gods eller post (vælg vare) | 36 km/t | $50.000 | $5.000 |
+| Pelican Tanker | Skib | 1930 | 150 t råolie/brændstof | 36 km/t | $55.000 | $5.000 |
+
 Heron og Swift kræver køreledninger (afsnit 5.1). Heron er billig i drift og hurtigere end
 Kestrel; Falcon er lidt hurtigere, dyrere i drift og klarer sig uden ledninger.
 Inden fristen i 1960 kommer Heron (1940, valgt af ejeren) og Falcon (1955). Metro
@@ -481,6 +488,29 @@ Køretøjer har en levetid på 25 år. Derefter går de oftere i stykker (afsnit
   `src/data/overtaking.json`. Målt med computerspillere ændrer det næsten ikke
   sværhedsgraden: busspillerens fortjeneste ændrer sig mellem -1 % og +3 %.
 - Køretøjer kan sælges for 75 % af købsprisen.
+
+### 5.4 Skibe og havne
+Tal ligger i `src/data/ships.json`, `costs.json` og `vehicles.json`.
+- **Farvand:** skibe sejler på hav og søer, ikke på floder. Kortene er ikke ændret (valgt af
+  ejeren), så skibe er mest nyttige på økort; på andre kort er vandet delt i mindre søer og bugter.
+- **Havn:** bygges i vandet lige ved land (højst 2 trin højere) med frit vand foran. Et tryk på
+  land tager vandet ved siden af. En havn må ikke lukke en passage. Rører den et busstop eller
+  en banegård, bliver de én station, så passagerer kan skifte mellem skib, bus og tog.
+- **Plads:** ét skib ad gangen pr. havn; andre venter udenfor. Flere havne side om side er én
+  station med flere pladser, og skibene fordeler sig.
+- **Ruter, service, nedbrud, kopiering og udskiftning** virker som for vejkøretøjer. Skibe finder
+  selv vej, holder lidt afstand til kysten og sejler forbi hinanden. Vejret sinker dem ikke.
+- **Klapbroer (valgt af ejeren):** en bro over hav eller sø åbner i ét felt nær midten, hvor der er
+  frit vand på begge sider. Når et skib nærmer sig, stopper trafikken, feltet tømmes, og broen
+  åbner. Broer side om side åbner sammen. Den er åben højst 5 dage og nede mindst 2 dage, så
+  ingen vej bliver spærret for altid. Gælder alle broer, også gamle, uden ekstra pris. Er der ikke
+  frit vand på begge sider, spærrer broen for skibe.
+- **Olieplatforme (valgt af ejeren):** fra 1940 kan der åbne platforme på åbent vand mindst 3
+  felter fra land: højst 1/2/4 på small/medium/large. Der er altid et raffinaderi, som en havn ved
+  samme vand kan nå; ellers åbner der først et. Platformen har sin egen anløbsplads. Kun skibe
+  kan hente olien, så platforme indgår ikke i tilskud og kontrakter.
+- **Målt på 20 kort:** en færge på en god rute tjener sig hjem på 2–4 år, og et fragtskib på 2–8 år.
+  Afstanden betales i lige linje, så en lang omvej rundt om land giver ikke mere.
 
 ## 6. Økonomi
 
@@ -645,9 +675,9 @@ Normal. Konkurs gælder stadig.
 ## 8. Styring og UI (touch først)
 
 - **Tilstande:** Se · Vej · Jernbane · Station · Depot · Tunnel · Elledning · Nedrivning. Tilstanden
-  vælges i en værktøjslinje nederst, hvor tommelfingeren når. En knap 🚗/🚂/⚡
+  vælges i en værktøjslinje nederst, hvor tommelfingeren når. En knap 🚗/🚂/⚡/🚢
   skifter mellem vejværktøjer (vej, busstop, læsseplads, depot),
-  jernbaneværktøjer (spor, banegård, vigespor, bro, signal, togdepot) og strøm (elledning, transformator, køreledninger). Tunnel findes ved
+  jernbaneværktøjer (spor, banegård, vigespor, bro, signal, togdepot) og strøm (elledning, transformator, køreledninger) og skibe (havn, værft). Tunnel findes ved
   både vej og jernbane. Kraftværkets panel har også knappen "Build power line".
 - **Se-tilstand:** træk med én finger for at panorere, knib for at zoome, tryk
   for at se info om et felt, et køretøj eller en by.
@@ -780,6 +810,8 @@ eller starte et rigtigt spil. Det tager omkring 10 minutter.
 - **Banegårdshal (kun udseende):** ligger to eller flere perroner side om side i
   samme station, får de et buet tag af jern og glas med ur i gavlen. Togene kan ses
   gennem glasset. En enkelt perron er stadig åben.
+- **Skibe:** hvide færger, fragtskibe med synlig last og tankskibe, med røg og skum bag sig.
+  Klapbroer løfter to halvdele, og havnen har kran og pakhus.
 - **Tunnelåbninger:** af sten til veje og af mursten til tog. Køretøjerne forsvinder
   ind i mørket og kommer til syne på den anden side.
 - **Læsning og losning:** vognene tømmes og fyldes én ad gangen, mens varer og
@@ -790,7 +822,7 @@ eller starte et rigtigt spil. Det tager omkring 10 minutter.
 - **Musik:** fire egne numre i rolig 1930'er-swing (klarinet, klaver, bas og
   whiskers). De spilles i tilfældig rækkefølge med 18–45 sekunders stilhed imellem.
 - **Effekter:** dunk ved byggeri, brag ved nedrivning, mønt ved betaling, fløjt og
-  dampstød fra damptog, horn fra andre tog, en bus eller lastbil i ny og næ, klokke
+  dampstød fra damptog, horn fra andre tog og skibe, en bus eller lastbil i ny og næ, klokke
   ved vigtige nyheder og fanfare, når målet er nået. Knapper siger et lille klik.
 - **Omgivelser:** regn, torden efter lyn, fugle ved skov (ikke i regn, sne og vinter)
   og svag bymummel ved store byer.

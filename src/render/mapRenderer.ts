@@ -9,6 +9,7 @@ import { Container, Graphics, Text, type Mesh, type MeshGeometry } from 'pixi.js
 import { CHIMNEYS } from '../art/kinds.ts';
 import industries from '../data/industries.json' with { type: 'json' };
 import { Occupant, type IndustryType } from '../mapgen/types.ts';
+import { liftAt } from '../sim/drawbridges.ts';
 import type { World } from '../sim/world.ts';
 import { frame, type Frame } from './atlas.ts';
 import { refreshHarbours } from './coast.ts';
@@ -56,7 +57,7 @@ export interface ViewRect {
 
 /** How far names float above the ground, in world pixels. */
 const TOWN_LABEL = 44;
-const INDUSTRY_LABEL: Record<IndustryType, number> = { coal_mine: 34, power_station: 46, farm: 24, food_factory: 34, forest: 22, sawmill: 24, oil_field: 34, refinery: 45, iron_mine: 34, steel_mill: 42, car_factory: 30 };
+const INDUSTRY_LABEL: Record<IndustryType, number> = { coal_mine: 34, power_station: 46, farm: 24, food_factory: 34, forest: 22, sawmill: 24, oil_field: 34, refinery: 45, iron_mine: 34, steel_mill: 42, car_factory: 30, oil_rig: 58 };
 
 export interface Clip {
   x0: number;
@@ -401,7 +402,9 @@ export class MapRenderer {
         if (u >= view.viewWidth || v >= view.viewHeight) continue;
         const i = tileAt(view, u, v);
         const own = groundHeight(world, i);
-        if (s > 0 && world.level[i]! >= h + 1.5) this.addGround(q, world, u, v, clip);
+        // An open bridge is out of the way.
+        const top = liftAt(world, i) > 0 ? own : world.level[i]!;
+        if (s > 0 && top >= h + 1.5) this.addGround(q, world, u, v, clip);
         const deck = this.decks.get(v * view.viewWidth + u);
         if (deck) {
           // What is on the bridge or its ramp only has the near railing in front of it.

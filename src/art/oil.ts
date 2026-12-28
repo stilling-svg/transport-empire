@@ -8,11 +8,11 @@ const mod = (a: number, n: number): number => ((a % n) + n) % n;
 const brick: Material = (a, b) => [C.BRICK, (hash(Math.floor((a + Math.floor(b / 2) * 2) / 4), Math.floor(b / 2), 5) - 0.5) * 1.1];
 const boards: Material = (a, b) => [C.WOOD, mod(a, 3) < 0.8 ? -0.9 : (hash(Math.floor(a / 3), Math.floor(b / 5)) - 0.5) * 0.7];
 /** Riveted plates of a tank. */
-const plates = (r: Ramp, band: Ramp | null, top: number): Material => (a, b) =>
+export const plates = (r: Ramp, band: Ramp | null, top: number): Material => (a, b) =>
   band && b > top - 4.4 && b < top - 1.6 ? [band, 0.3] : [r, (mod(b, 5) < 0.7 ? -0.8 : 0) + (mod(a + Math.floor(b / 5) * 3, 7) < 0.6 ? -0.5 : 0)];
 
 /** A straight bar from one point to another, made of small blocks. */
-function bar(from: readonly [number, number, number], to: readonly [number, number, number], half: number, mat: Material): Solid[] {
+export function bar(from: readonly [number, number, number], to: readonly [number, number, number], half: number, mat: Material): Solid[] {
   const n = Math.max(1, Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]) / 1.1));
   const out: Solid[] = [];
   for (let k = 0; k <= n; k++) {
@@ -51,7 +51,7 @@ function pumpJack(u: number, v: number, turn: number): Solid[] {
 }
 
 /** A wooden drilling tower that gets narrower towards the top. */
-function derrick(cu: number, cv: number): Solid[] {
+export function derrick(cu: number, cv: number): Solid[] {
   const top = 50;
   const [foot, crown] = [8, 1.8];
   const half = (z: number): number => foot + ((crown - foot) * z) / top;

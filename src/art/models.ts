@@ -755,7 +755,7 @@ export function metroCoach(): Solid[] {
 }
 /** The load on a truck bed or open wagon: a heap, logs, crates or planks. */
 export type Load = 'coal' | 'grain' | 'wood' | 'food' | 'planks' | 'ore' | 'steel' | 'none';
-function cargoOn(load: Load, u0: number, u1: number, z: number): Solid[] {
+export function cargoOn(load: Load, u0: number, u1: number, z: number): Solid[] {
   const heap = (r: Ramp): Solid[] => [ellipsoid((u0 + u1) / 2, 16, z, (u1 - u0) / 2 - 1, 3.4, (a, b) => [r, (hash(Math.floor(a), Math.floor(b), 2) - 0.4) * 2.4])];
   switch (load) {
     case 'coal':

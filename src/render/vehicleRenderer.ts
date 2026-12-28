@@ -1,10 +1,12 @@
 /** Draws road vehicles and trains at their interpolated positions every frame. */
 import { Container, Graphics } from 'pixi.js';
-import { ITEMS } from '../art/kinds.ts';
+import { ITEMS, WAKES } from '../art/kinds.ts';
 import vehicleData from '../data/vehicles.json' with { type: 'json' };
 import { TICKS_PER_DAY } from '../sim/constants.ts';
 import type { Vehicle } from '../sim/types.ts';
 import { ontoDeck } from '../sim/flyover.ts';
+import { isShip } from '../sim/shipModels.ts';
+import { follow, type Afloat } from './shipView.ts';
 import { canTilt } from './slopes.ts';
 import type { World } from '../sim/world.ts';
 import { frame } from './atlas.ts';
@@ -39,6 +41,8 @@ const OPEN_WAGON: readonly string[] = vehicleData.trains.wagons.open.cargo;
 function carPicture(v: Vehicle, k: number, filled: number): string {
   // Nobody can see whether a tank is full.
   if (v.model === 'truck' && (v.cargo === 'oil' || v.cargo === 'fuel')) return `truck.${v.cargo}`;
+  if (v.model === 'freighter') return `freighter.${filled > 0 ? v.cargo : 'none'}`;
+  if (v.model === 'tanker') return `tanker.${v.cargo}`;
   if (v.model === 'truck') return `truck.${filled > 0 ? v.cargo : 'none'}`;
   if (v.model !== 'train') return v.model;
   if (k === 0) return v.loco;
@@ -63,6 +67,7 @@ export class VehicleRenderer {
   /** Last drawn world positions, for tapping vehicles. */
   private positions = new Map<number, { x: number; y: number }>();
   private readonly memory = new Map<number, Memory>();
+  private readonly afloat = new Map<number, Afloat>();
   /** Road vehicles as last drawn (in map tiles), for the town traffic to avoid. */
   readonly obstacles: Obstacle[] = [];
   /** Chimneys of the steam engines as last drawn. */
@@ -95,6 +100,10 @@ export class VehicleRenderer {
         loaders.set(vehicle.tile, slot + 1);
       }
       if (vehicle.state === 'idle' || vehicle.state === 'servicing') continue;
+      if (isShip(vehicle)) {
+        this.drawShip(world, mapView, view, vehicle, cars, animate);
+        continue;
+      }
       const train = vehicle.model === 'train';
       const wagons = train ? vehicle.wagons : 1;
       const since = this.remember(vehicle, world.tick);
@@ -149,8 +158,37 @@ export class VehicleRenderer {
     return any;
   }
 
+  private drawShip(world: World, mapView: MapRenderer['view'], view: ViewRect, ship: Vehicle, cars: Sprite[], animate: boolean): void {
+    const p = follow(world, ship, this.afloat.get(ship.id));
+    this.afloat.set(ship.id, p);
+    const since = this.remember(ship, world.tick);
+    const t = since < 0 || !animate ? 1 : (world.tick - since) / LOADING_TICKS;
+    const filled = since < 0 ? Number(ship.load > 0) : loadingLook(t, this.memory.get(ship.id)!, ship, ship.capacity, 1).filled;
+    const { u, v } = mapView.pointToView(p.x, p.y);
+    const { du, dv } = mapView.stepToView(p.dx, p.dy);
+    const h = world.map.heights[ship.tile]! - 0.5;
+    const x = (u - v) * (TILE_W / 2);
+    const y = (u + v) * (TILE_H / 2) - h * HEIGHT_STEP;
+    this.positions.set(ship.id, { x, y: y - 5 });
+    if (x < view.x - 40 || x > view.x + view.width + 40 || y < view.y - 30 || y > view.y + view.height + 30) return;
+    const moving = ship.state === 'driving' && ship.brokenTicks === 0 && !ship.held;
+    const heading = headingOf(du, dv);
+    if (moving && animate) cars.push({ picture: `wake.${Math.floor(world.tick / 6 + ship.id) % WAKES}.${heading}`, u: u - 0.3, v: v - 0.3, h, x, y });
+    cars.push({ picture: `${carPicture(ship, 0, filled)}.${heading}`, u, v, h, x, y });
+    if (ship.brokenTicks > 0) this.drawWarning(x, y - 4);
+    if (!moving) return;
+    // The funnel is amidships on the ferry and aft on the others.
+    const aft = ship.model === 'ferry' ? -0.1 : -0.36;
+    this.funnels.push({ x: x + (du - dv) * aft * (TILE_W / 2), y: y + (du + dv) * aft * (TILE_H / 2) - (ship.model === 'ferry' ? 10 : 8) });
+  }
+
   /** Where the camera looks to follow a vehicle, also while it is in a tunnel or depot. */
   spot(world: World, map: MapRenderer, vehicle: Vehicle): { x: number; y: number } {
+    if (isShip(vehicle)) {
+      const at = this.afloat.get(vehicle.id) ?? follow(world, vehicle, undefined);
+      const c = map.view.pointToView(at.x, at.y);
+      return { x: (c.u - c.v) * (TILE_W / 2), y: (c.u + c.v) * (TILE_H / 2) - world.map.heights[vehicle.tile]! * HEIGHT_STEP - 4 };
+    }
     const { track, road } = waysOf(world);
     const p = middleOf(vehicle, vehicle.model === 'train' ? track : road);
     const { u, v } = map.view.pointToView(p.x, p.y);
@@ -209,6 +247,7 @@ export class VehicleRenderer {
 
   clear(): void {
     this.memory.clear();
+    this.afloat.clear();
     this.obstacles.length = 0;
     this.funnels.length = 0;
     this.positions.clear();

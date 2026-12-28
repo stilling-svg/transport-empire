@@ -4,7 +4,7 @@ import { DIAGONAL_LENGTH, tileLength } from './diagonal.ts';
 import { above, linkedTile } from './tunnels.ts';
 
 /** Binary min-heap keyed by priority. */
-class MinHeap {
+export class MinHeap {
   private items: number[] = [];
   private prio: number[] = [];
 

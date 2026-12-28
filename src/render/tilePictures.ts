@@ -7,6 +7,8 @@ import { Occupant, Terrain, WaterKind, type IndustryType } from '../mapgen/types
 import { bridgeAt } from '../sim/bridges.ts';
 import { deckAt, deckOf } from '../sim/flyover.ts';
 import { RoadOwner } from '../sim/constants.ts';
+import { liftAt } from '../sim/drawbridges.ts';
+import { quayAt, spanAt } from '../sim/water.ts';
 import { hasTransformer } from '../sim/power.ts';
 import { diagonalOf, isBend, twinOf } from '../sim/diagonal.ts';
 import { crossingAt, turnsAt } from './trackCrossings.ts';
@@ -49,6 +51,7 @@ const INDUSTRY_PICTURE: Record<IndustryType, string> = {
   iron_mine: 'iron_mine',
   steel_mill: 'steel_mill',
   car_factory: 'car_factory',
+  oil_rig: 'oil_rig',
 };
 /** Quarter turns that make a front facing +v look towards a view direction bit. */
 const FACING: Record<number, number> = { 4: 0, 8: 1, 1: 2, 2: 3 };
@@ -270,6 +273,8 @@ export function groundPieces(world: World, view: MapView, u: number, v: number):
   const rail = view.maskToView(world.rails[i]!);
   // Decks of bridges stand on piers, a piece for every step down to the water.
   const up = wet ? world.level[i]! - map.heights[i]! : 0;
+  const raised = wet && (road || rail) ? liftAt(world, i) > 0 : false;
+  if (raised) return out; // the two halves are drawn among the ships (see life.ts)
   if (wet && (road || rail)) {
     const look = `${rail ? 'rail' : 'road'}.${bridgeKind(world, i)}.${(road || rail) & 10 ? 0 : 3}`;
     for (let k = 0; k < up; k++) out.push([`pier.${look}`, 0.5 - k - 1]);
@@ -298,6 +303,7 @@ export function groundPieces(world: World, view: MapView, u: number, v: number):
     return `x${sorted([...lines, ...more])}${turns.length ? `+${sorted(turns)}` : ''}`;
   };
   if (rail) out.push([road ? `cross.${rail & 10 ? 10 : 5}` : `rail.${crossName() ?? wayName(world.rails)}${slope}`, -up]);
+  if (wet && (road || rail) && spanAt(world, i)) out.push([`seam.${(road || rail) & 10 ? 0 : 3}`, -up]);
   return out;
 }
 
@@ -377,7 +383,12 @@ function standing(world: World, view: MapView, u: number, v: number, i: number):
   const r = tileHash(x, y);
   const road = view.maskToView(world.roads[i]!);
   const rail = view.maskToView(world.rails[i]!);
+  const quayDir = world.quays.get(i);
+  if (quayDir !== undefined && map.occupant[i] === Occupant.None) {
+    return { name: `${world.depotAt[i]! >= 0 ? 'shipyard' : 'harbour'}.${FACING[view.maskToView(quayDir)]}`, back: 0, strip: '', lift: -0.5 };
+  }
   if (road || rail) {
+    if (map.water[i] !== WaterKind.None && liftAt(world, i) > 0) return null;
     const alongU = ((rail || road) & 10) !== 0;
     const strip = alongU ? 'u' : 'v';
     const turn = alongU ? 0 : 3;
@@ -429,7 +440,7 @@ function standing(world: World, view: MapView, u: number, v: number, i: number):
     if (u !== Math.max(a.u, b.u) || v !== Math.max(a.v, b.v)) return null;
     let top = 0;
     for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) top = Math.max(top, map.heights[(ind.y + dy) * map.width + ind.x + dx]!);
-    return { name: `${INDUSTRY_PICTURE[ind.type]}.${view.rotation}`, back: -1, strip: '', lift: top - map.heights[i]! };
+    return { name: `${INDUSTRY_PICTURE[ind.type]}.${view.rotation}`, back: -1, strip: '', lift: ind.type === 'oil_rig' ? -0.5 : top - map.heights[i]! };
   }
   if (map.occupant[i] === Occupant.Headquarters) {
     const { level, headquarters } = world.company;
@@ -492,6 +503,8 @@ const TOWARDS: Record<number, number> = { 1: 0, 2: 1, 4: 2, 8: 3 };
 /** Boats, jetties, reeds and rocks in the water. */
 function waterObject(world: World, view: MapView, u: number, v: number, i: number, r: number): TileObject | null {
   const { map } = world;
+  // Ships lie here.
+  if (quayAt(world, i) >= 0) return null;
   const { quays, jetties } = harboursOf(world);
   const on = (name: string): TileObject => ({ name, back: 0, strip: '', lift: -0.5 });
   const from = jetties.get(i);

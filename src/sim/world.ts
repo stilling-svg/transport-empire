@@ -15,6 +15,10 @@ import { DEPOT_CAPACITY, dailyVehicleEvents, monthlyEvents } from './events.ts';
 import { Finance } from './finance.ts';
 import { WIRE_PRICE, isElectric, planWires, routeWired, tidyWires, type WirePlan } from './electric.ts';
 import { footprint, headquartersProblem, monthlyCompany, newCompany, setHeadquarters, type Company } from './company.ts';
+import { updateDrawbridges, type Drawbridge } from './drawbridges.ts';
+import { isRoadVehicle, isShip, isShipModel } from './shipModels.ts';
+import { SHIPYARD_PRICE, inShipyard, planQuay, shipAt, type QuayPlan } from './ships.ts';
+import { berthOf } from './water.ts';
 import type { Challenge } from './challenges.ts';
 import { acceptContract, monthlyContracts, type Contract } from './contracts.ts';
 import { monthlySubsidies, type Subsidy } from './subsidies.ts';
@@ -73,6 +77,7 @@ export interface ActionResult {
 }
 
 interface Snapshot {
+  quays: Array<[number, number]>;
   wires: Uint8Array;
   signals: Uint8Array;
   strokes: Uint16Array;
@@ -125,6 +130,12 @@ export class World {
   readonly railReserved: Int32Array;
   /** Track with overhead wires, laid out like `rails` (see electric.ts). */
   readonly wires: Uint8Array;
+  /** Harbours, shipyards and platforms in the water, with the side where ships lie (see water.ts). */
+  readonly quays = new Map<number, number>();
+  /** Bridges that are opening or were open for a ship just now, by the first tile of the span. */
+  readonly drawbridges = new Map<number, Drawbridge>();
+  /** Goes up when an oil platform opens or closes. */
+  waterChanges = 0;
   readonly stopAt: Int32Array;
   readonly depotAt: Int32Array;
   readonly stops = new Map<number, Stop>();
@@ -232,6 +243,7 @@ export class World {
   step(): void {
     this.tick++;
     if (this.tick % TICKS_PER_DAY === 0) this.daily();
+    if (this.drawbridges.size > 0) updateDrawbridges(this);
     const occ = buildOccupancy(this);
     for (const v of this.vehicles) {
       if (v.model === 'train') updateTrain(this, v);
@@ -403,13 +415,13 @@ export class World {
       if (this.rails[i] !== 0 && this.depotAt[i]! < 0) value += bridge ? costs.bridgePerTile : costs.railPerTile;
     }
     for (const s of this.stops.values()) {
-      for (const k of s.kinds) value += priceOf(k);
+      if (s.rig === undefined) for (const k of s.kinds) value += priceOf(k);
     }
-    value += this.depots.size * costs.depot;
+    for (const d of this.depots.values()) value += d.kind === 'ship' ? SHIPYARD_PRICE : costs.depot;
     return value;
   }
 
-  /** Number of road vehicles loading on a stop tile. */
+  /** Number of road vehicles and ships loading on a stop tile. */
   loadersAt(tile: number): number {
     let n = 0;
     for (const v of this.vehicles) if (v.loadingAt >= 0 && v.tile === tile && v.model !== 'train') n++;
@@ -901,6 +913,7 @@ export class World {
     let reason: string | undefined;
     const busy = new Set<number>();
     for (const v of this.vehicles) {
+      if (isShip(v) && (v.state === 'servicing' || v.state === 'idle')) continue;
       if (v.model === 'train') {
         if (v.state === 'servicing' || v.state === 'idle') busy.add(v.tile);
         continue;
@@ -958,6 +971,12 @@ export class World {
           this.dirty.add(i);
         } else cutPower(this, i);
         removed++;
+        continue;
+      }
+      if (this.quays.has(i)) {
+        const why = this.demolishQuay(i);
+        if (why) reason ??= why;
+        else removed++;
         continue;
       }
       // A bridge goes as a whole.
@@ -1026,7 +1045,7 @@ export class World {
     for (let i = 0; i < this.size; i++) if (this.signals[i] !== 0 && signalProblem(this, i)) this.signals[i] = 0;
     for (const v of this.vehicles) {
       // The end of the way is no longer a stop, or the station lost its last part for this vehicle.
-      const lost = v.model !== 'train' && v.state === 'driving' && !v.goingToDepot && this.stopAt[v.path[v.path.length - 1]!]! < 0;
+      const lost = isRoadVehicle(v) && v.state === 'driving' && !v.goingToDepot && this.stopAt[v.path[v.path.length - 1]!]! < 0;
       if (lost || v.orders.some((o) => !this.stopFits(o.stopId, v.model))) {
         if (v.loadingAt >= 0 && !this.stops.has(v.loadingAt)) v.loadingAt = -1;
         planToTarget(this, v);
@@ -1059,6 +1078,74 @@ export class World {
     this.replanAfterMerge();
     this.finance.spend('construction', cost);
     return { ok: true, cost, reason };
+  }
+
+  /** Where a harbour or shipyard would go after a tap here, or why not. */
+  planQuay(tapped: number): QuayPlan {
+    return planQuay(this, tapped);
+  }
+
+  /** Builds a harbour in the water at the coast. It joins the station it touches. */
+  placeHarbour(tapped: number): ActionResult {
+    const plan = this.planQuay(tapped);
+    if (!plan.ok) return { ok: false, cost: 0, reason: plan.reason };
+    const refused = this.refusingTown([plan.tile], 'dock') ?? this.stationFull([plan.tile]);
+    if (refused) return { ok: false, cost: 0, reason: refused };
+    const cost = priceOf('dock');
+    if (!this.finance.canAfford(cost)) return { ok: false, cost, reason: NOT_ENOUGH_MONEY };
+    this.saveUndo(cost);
+    this.quays.set(plan.tile, plan.dir);
+    const reason = this.addStop([plan.tile], 'dock');
+    this.replanAfterMerge();
+    this.finance.spend('construction', cost);
+    return { ok: true, cost, reason };
+  }
+
+  /** Builds a shipyard, where ships are bought and serviced. */
+  placeShipyard(tapped: number): ActionResult {
+    const plan = this.planQuay(tapped);
+    if (!plan.ok) return { ok: false, cost: 0, reason: plan.reason };
+    const cost = SHIPYARD_PRICE;
+    if (!this.finance.canAfford(cost)) return { ok: false, cost, reason: NOT_ENOUGH_MONEY };
+    this.saveUndo(cost);
+    this.quays.set(plan.tile, plan.dir);
+    const id = this.nextDepotId++;
+    this.depots.set(id, { id, tile: plan.tile, kind: 'ship' });
+    this.depotAt[plan.tile] = id;
+    this.dirty.add(plan.tile);
+    this.finance.spend('construction', cost);
+    return { ok: true, cost };
+  }
+
+  /** Removes a harbour or shipyard; returns why it has to stay, if so. */
+  private demolishQuay(i: number): string | null {
+    const stop = this.stops.get(this.stopAt[i]!);
+    if (stop?.rig !== undefined) return 'The oil platform is not yours';
+    const id = this.depotAt[i]!;
+    if (id >= 0) {
+      if (this.vehicles.some((v) => v.depotId === id)) return 'Sell or move this shipyard’s ships first';
+      this.depots.delete(id);
+      this.depotAt[i] = -1;
+    } else {
+      if (shipAt(this, berthOf(this, i))) return 'A ship is in the harbour';
+      this.removeStop(i);
+    }
+    this.quays.delete(i);
+    this.dirty.add(i);
+    return null;
+  }
+
+  /** The number for a new stop. */
+  takeStopId(): number {
+    return this.nextStopId++;
+  }
+
+  /** A stop has gone without the player's doing: vehicles look for another way, and undo does not bring it back. */
+  forgetStop(id: number): void {
+    for (const v of this.vehicles) {
+      if (v.loadingAt === id) v.loadingAt = -1;
+      if (v.orders.some((o) => o.stopId === id)) planToTarget(this, v);
+    }
   }
 
   placeDepot(i: number, kind: 'road' | 'rail' = 'road'): ActionResult {
@@ -1126,6 +1213,7 @@ export class World {
   buyProblem(depotId: number, model: ModelId, price?: number): string | null {
     const depot = this.depots.get(depotId);
     if (!depot) return 'No such depot';
+    if (isShipModel(model) !== (depot.kind === 'ship')) return isShipModel(model) ? 'Ships are bought in shipyards' : 'Only ships are bought in shipyards';
     if ((model === 'train') !== (depot.kind === 'rail')) {
       return model === 'train' ? 'Trains are bought in train depots' : 'Road vehicles are bought in road depots';
     }
@@ -1148,6 +1236,7 @@ export class World {
     const depot = this.depots.get(depotId);
     const info = MODELS[model];
     if (!depot || !this.isAvailable(model) || this.buyProblem(depotId, model)) return null;
+    const at = depot.kind === 'ship' ? berthOf(this, depot.tile) : depot.tile;
     const carried = cargo && info.cargo.includes(cargo) ? cargo : info.cargo[0]!;
     const id = this.nextVehicleId++;
     const v: Vehicle = {
@@ -1161,8 +1250,8 @@ export class World {
       orders: [],
       orderIndex: 0,
       state: 'idle',
-      tile: depot.tile,
-      path: [depot.tile],
+      tile: at,
+      path: [at],
       pathIndex: 0,
       progress: 0,
       waitTicks: 0,
@@ -1342,7 +1431,7 @@ export class World {
     if (!this.finance.canAfford(cost)) return { ok: false, cost, reason: NOT_ENOUGH_MONEY };
     v.replaceWith = to;
     if (v.state === 'servicing') return { ok: true, cost };
-    if (v.state === 'idle' && this.depotAt[v.tile] === v.depotId) applyReplacement(this, v);
+    if (v.state === 'idle' && (inShipyard(this, v) || this.depotAt[v.tile] === v.depotId)) applyReplacement(this, v);
     else sendForService(this, v);
     return { ok: true, cost };
   }
@@ -1455,11 +1544,25 @@ export class World {
     const current = new Map(this.stops);
     let split = false;
     for (const st of [...current.values(), ...s.stops]) for (const t of st.tiles) this.dirty.add(t);
+    const rigs = [...this.stops.values()].filter((st) => st.rig !== undefined);
     this.stops.clear();
+    this.quays.clear();
+    for (const [i, bit] of s.quays) this.quays.set(i, bit);
     for (const st of s.stops) {
       const now = current.get(st.id);
       if (!now) split = true;
       this.stops.set(st.id, { ...st, tiles: [...st.tiles], kinds: [...st.kinds], waiting: now ? now.waiting : { ...st.waiting }, bound: (now ?? st).bound?.map((g) => ({ ...g })) });
+    }
+    // Oil platforms come and go by themselves.
+    for (const st of [...this.stops.values()].filter((x) => x.rig !== undefined && !rigs.some((r) => r.id === x.id))) {
+      this.stops.delete(st.id);
+      this.quays.delete(st.tile);
+      this.stopAt[st.tile] = -1;
+    }
+    for (const st of rigs) {
+      this.stops.set(st.id, st);
+      this.quays.set(st.tile, 4);
+      this.stopAt[st.tile] = st.id;
     }
     if (split) this.undoMerge(s, current);
     this.depots.clear();
@@ -1478,7 +1581,8 @@ export class World {
         }
         continue;
       }
-      if (this.roads[v.tile] === 0) this.sellVehicle(v.id);
+      const gone = isShip(v) ? v.state === 'idle' && !this.depots.has(v.depotId) : this.roads[v.tile] === 0;
+      if (gone) this.sellVehicle(v.id);
       else if (v.state !== 'idle') {
         if (v.loadingAt >= 0 && !this.stops.has(v.loadingAt)) v.loadingAt = -1;
         if (v.state !== 'loading' || v.loadingAt < 0) planToTarget(this, v);
@@ -1512,6 +1616,7 @@ export class World {
 
   private snapshot(cost: number): Snapshot {
     return {
+      quays: [...this.quays],
       roads: this.roads.slice(),
       rails: this.rails.slice(),
       power: this.power.slice(),
@@ -1624,7 +1729,8 @@ export class World {
     }
     const town = best && best.d <= 24 ? best.name : 'Countryside';
     let base = town;
-    if (kind === 'rail') base = `${town} Station`;
+    if (kind === 'dock') base = `${town} Harbour`;
+    else if (kind === 'rail') base = `${town} Station`;
     else if (kind === 'truck') {
       const ind = industries[0] !== undefined ? this.map.industries[industries[0]] : undefined;
       base = ind ? `${town} ${industryInfo(ind.type).name}` : `${town} Freight`;

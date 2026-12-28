@@ -4,8 +4,8 @@
  * to the water; `level` holds how high the way runs on each tile.
  */
 import costs from '../data/costs.json' with { type: 'json' };
-import { WaterKind } from '../mapgen/types.ts';
-import { dirBetween } from './constants.ts';
+import { Occupant, WaterKind } from '../mapgen/types.ts';
+import { DIRS, dirBetween } from './constants.ts';
 import { builtLevel } from './earthworks.ts';
 import type { RoadState } from './roads.ts';
 
@@ -34,6 +34,9 @@ export function planDecks(state: RoadState, kind: 'road' | 'rail', path: readonl
   return out;
 }
 
+/** Whether ships lie on this water at a harbour or shipyard. */
+const isBerth = (state: RoadState, i: number): boolean => DIRS.some((d) => state.quays?.get(i - d.dx - d.dy * state.map.width) === d.bit);
+
 /** The height of the deck on each tile of a bridge between two banks, or what is wrong. */
 function planSpan(state: RoadState, kind: 'road' | 'rail', from: number | undefined, span: readonly number[], to: number | undefined): number[] | string {
   const { map, level } = state;
@@ -47,6 +50,8 @@ function planSpan(state: RoadState, kind: 'road' | 'rail', from: number | undefi
   if (to === undefined) return 'Drag on to land on the other side of the water';
   const through = dir | dirBetween(width, to, span[span.length - 1]!);
   if (span.some((i) => other[i] !== 0 || (own[i] !== 0 && own[i] !== through))) return 'Another bridge is in the way';
+
+  if (span.some((i) => map.occupant[i] === Occupant.Industry || state.quays?.has(i) || isBerth(state, i))) return 'A harbour is in the way';
 
   const [a, b] = [builtLevel(state, from), builtLevel(state, to)];
   if (own[span[0]!] !== 0) return span.map((i) => level[i]!); // already there

@@ -7,6 +7,7 @@ import { deckOf } from '../sim/flyover.ts';
 import { Occupant, Terrain, WaterKind, type GameMap } from '../mapgen/types.ts';
 import { RoadOwner } from '../sim/constants.ts';
 import { groundHeight } from './slopes.ts';
+import { quayAt } from '../sim/water.ts';
 import type { World } from '../sim/world.ts';
 import { tileHash } from './iso.ts';
 
@@ -206,7 +207,7 @@ function findHarbours(world: World): Harbours {
       if (quays.get(i)!.prop !== 'promenade') continue;
       let at = -1;
       around(map, i, (j, side) => {
-        if (at < 0 && side < 4 && wet(map, j) && map.water[j] !== WaterKind.River && world.roads[j] === 0 && world.rails[j] === 0 && wet(map, 2 * j - i)) at = j;
+        if (at < 0 && side < 4 && wet(map, j) && map.water[j] !== WaterKind.River && world.roads[j] === 0 && world.rails[j] === 0 && !world.quays.has(j) && quayAt(world, j) < 0 && wet(map, 2 * j - i)) at = j;
       });
       if (at < 0) continue;
       jetties.set(at, i);

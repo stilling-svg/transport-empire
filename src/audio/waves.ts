@@ -167,6 +167,12 @@ export const EFFECTS = {
     for (const [f, g] of [[311, 0.5], [370, 0.5], [622, 0.2], [740, 0.2], [1110, 0.08]] as const) ring(out, f, g, 0);
     return finish(shape(out, [[0, 0], [0.04, 1], [1, 0.9], [1.3, 0]]));
   },
+  /** The deep steam horn of a ship leaving harbour. */
+  shiphorn: () => {
+    const out = new Float32Array(frames(2.4));
+    for (const [f, g] of [[98, 0.55], [147, 0.4], [196, 0.3], [294, 0.14], [392, 0.07]] as const) ring(out, f, g, 0);
+    return finish(shape(out, [[0, 0], [0.12, 0.8], [0.3, 1], [1.7, 0.95], [2.4, 0]]));
+  },
   horn: () => {
     const out = new Float32Array(frames(0.6));
     for (const [f, g] of [[349, 0.5], [440, 0.5], [1047, 0.18], [1320, 0.14]] as const) ring(out, f, g, 0);

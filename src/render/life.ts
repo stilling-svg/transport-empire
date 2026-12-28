@@ -4,12 +4,12 @@
  * reads the simulation. Time stands still while the game is paused.
  */
 import { Container, Text } from 'pixi.js';
-import { FLAMES, FLARE, GATE_FRAMES, GLOW_FRAMES, ITEMS, PEOPLE, PUFFS, PUMP_FRAMES, SHOVEL_FRAMES, WATER_FRAMES } from '../art/kinds.ts';
+import { FLAMES, FLARE, GATE_FRAMES, GLOW_FRAMES, ITEMS, LEAF_FRAMES, PEOPLE, PUFFS, PUMP_FRAMES, SHOVEL_FRAMES, WATER_FRAMES } from '../art/kinds.ts';
 import vehicleData from '../data/vehicles.json' with { type: 'json' };
 import { cargoInfo, type CargoId } from '../sim/cargo.ts';
 import { TICKS_PER_DAY } from '../sim/constants.ts';
 import { workingIndustries } from '../sim/economy.ts';
-import { kindAt } from '../sim/stations.ts';
+import { isWide, kindAt } from '../sim/stations.ts';
 import { crossingClosed } from '../sim/trains.ts';
 import type { World } from '../sim/world.ts';
 import { frame } from './atlas.ts';
@@ -146,6 +146,7 @@ export class Life {
       this.working = workingIndustries(world);
     }
     this.addGates(world, map, view, dt, out);
+    this.addLeaves(world, map, view, out);
     this.addSignals(world, map, view, dt, out);
     this.addShovels(world, map, view, out);
     if (this.on) this.addIndustries(world, map, view, out);
@@ -214,6 +215,27 @@ export class Life {
         // Turned a quarter, the two posts stay in the same corners but lie across the other way.
         const [gu, gv] = turn === 0 ? [a, b] : [a, 1 - b];
         out.push({ picture: `gate.${turn}.${side}.${k}`, x: px, y: py, u: u + gu, v: v + gv, h });
+      }
+    }
+  }
+
+  /** The two halves of the bridges that are open for ships. */
+  private addLeaves(world: World, map: MapRenderer, view: ViewRect, out: Sprite[]): void {
+    const { width } = world.map;
+    for (const b of world.drawbridges.values()) {
+      if (b.lift <= 0) continue;
+      for (const tile of b.tiles) {
+        const { u, v } = map.view.toView(tile % width, Math.floor(tile / width));
+        const h = world.level[tile]!;
+        const { px, py } = tileTop(u, v, h);
+        if (!this.onScreen(view, px, py, 50)) continue;
+        const rail = world.rails[tile] !== 0;
+        const turn = map.view.maskToView((rail ? world.rails : world.roads)[tile]!) & 10 ? 0 : 1;
+        for (const side of [0, 1] as const) {
+          const along = side === 0 ? 0.04 : 0.96;
+          const [lu, lv] = turn === 0 ? [along, 0.5] : [0.5, 1 - along];
+          out.push({ picture: `leaf.${rail ? 'rail' : 'road'}.${turn}.${side}.${Math.round(b.lift * (LEAF_FRAMES - 1))}`, x: px, y: py, u: u + lu, v: v + lv, h });
+        }
       }
     }
   }
@@ -329,23 +351,25 @@ export class Life {
       let slot = 0;
       for (const [cargo, amount] of Object.entries(stop.waiting)) {
         // Goods stand at the loading bays and people at the bus stops, and both on platforms.
-        const tiles = stop.tiles.filter((_, k) => stop.kinds[k] === 'rail' || stop.kinds[k] === cargoInfo(cargo as CargoId).stop);
+        const tiles = stop.tiles.filter((_, k) => isWide(stop.kinds[k]!) || stop.kinds[k] === cargoInfo(cargo as CargoId).stop);
         if (tiles.length === 0) continue;
         const n = Math.min(tiles.length * 2 + 2, Math.ceil((amount ?? 0) / 12));
         for (let k = 0; k < n && slot < tiles.length * 5; k++, slot++) {
           const tile = tiles[slot % tiles.length]!;
           const { u, v } = map.view.toView(tile % width, Math.floor(tile / width));
+          const quay = kindAt(stop, tile) === 'dock' ? map.view.maskToView(world.quays.get(tile) ?? 4) : 0;
+          if (quay && stop.rig !== undefined) continue;
           const alongU = (map.view.maskToView((kindAt(stop, tile) === 'rail' ? world.rails : world.roads)[tile]!) & 10) !== 0;
           const along = 0.12 + ((Math.floor(slot / tiles.length) * 0.19 + (tileHash(tile, slot) % 10) / 100) % 0.8);
           const edge = 0.19;
-          const [pu, pv] = alongU ? [u + along, v + edge] : [u + edge, v + 1 - along];
+          const [pu, pv] = quay ? onQuay(u, v, quay, along) : alongU ? [u + along, v + edge] : [u + edge, v + 1 - along];
           const h = heights[tile]!;
           const x = (pu - pv) * (TILE_W / 2);
-          const y = (pu + pv) * (TILE_H / 2) - h * HEIGHT_STEP - (kindAt(stop, tile) === 'bus' ? 0.7 : 1.7);
+          const y = (pu + pv) * (TILE_H / 2) - h * HEIGHT_STEP - (quay ? QUAY_TOP : kindAt(stop, tile) === 'bus' ? 0.7 : 1.7);
           if (!this.onScreen(view, x, y)) continue;
           const picture = cargo === 'passengers' ? `person.${tileHash(slot, tile) % PEOPLE}` : (ITEMS as readonly string[]).includes(cargo) ? `item.${cargo}` : '';
           // Just in front of the platform's own roof and house.
-          if (picture) out.push({ picture, x, y, u: alongU ? pu : u + 0.26, v: alongU ? v + 0.26 : pv, h });
+          if (picture) out.push({ picture, x, y, u: quay || alongU ? pu : u + 0.26, v: quay ? pv : alongU ? v + 0.26 : pv, h });
         }
       }
     }
@@ -382,6 +406,17 @@ export class Life {
     a.text.removeFromParent();
     this.spare.push(a.text);
   }
+}
+
+/** How high the top of a quay is above the level of its tile, in map pixels: water lies half a step lower. */
+const QUAY_TOP = 3.5 - HEIGHT_STEP / 2;
+/** A place along the edge of a quay that faces the view direction `side`. */
+function onQuay(u: number, v: number, side: number, along: number): [number, number] {
+  const near = 0.66;
+  if (side === 4) return [u + along, v + near];
+  if (side === 2) return [u + near, v + along];
+  if (side === 1) return [u + along, v + 1 - near];
+  return [u + 1 - near, v + along];
 }
 
 /** Which of the eight pictures shows something moving this way in the view. */

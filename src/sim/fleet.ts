@@ -7,6 +7,7 @@ import { LOCOS, LOCO_IDS, trainPrice } from './trains.ts';
 import { trimRiders } from './travel.ts';
 import type { LocoId, Vehicle } from './types.ts';
 import { MODELS, stopKindFor, type RoadModelId } from './vehicles.ts';
+import { berthOf, seaPath } from './water.ts';
 import type { World } from './world.ts';
 
 /** Days between copies leaving the depot. */
@@ -42,11 +43,13 @@ export function copyPrice(v: Vehicle): number {
 export function roomForCopies(world: World, v: Vehicle): number[] {
   const own = world.depots.get(v.depotId);
   if (!own) return [];
-  const layer = own.kind === 'rail' ? world.rails : world.roads;
-  const { width, height } = world.map;
+  const reach = (to: number): number[] | null =>
+    own.kind === 'ship'
+      ? seaPath(world, berthOf(world, own.tile), berthOf(world, to))
+      : findPathToAny(own.kind === 'rail' ? world.rails : world.roads, world.map.width, world.map.height, own.tile, new Set([to]));
   const others = [...world.depots.values()]
     .filter((d) => d !== own && d.kind === own.kind)
-    .map((d) => ({ d, path: findPathToAny(layer, width, height, own.tile, new Set([d.tile])) }))
+    .map((d) => ({ d, path: reach(d.tile) }))
     .filter((x) => x.path !== null)
     .sort((a, b) => a.path!.length - b.path!.length || a.d.id - b.d.id);
   return [own, ...others.map((x) => x.d)].flatMap((d) => new Array<number>(Math.max(0, DEPOT_CAPACITY - world.vehiclesIn(d.id).length)).fill(d.id));

@@ -11,11 +11,12 @@ import rules from '../data/overtaking.json' with { type: 'json' };
 import { TICKS_PER_DAY } from './constants.ts';
 import { tileLength } from './diagonal.ts';
 import type { Vehicle } from './types.ts';
+import { isRoadVehicle } from './shipModels.ts';
 import { UPHILL, VEHICLE_GAP, climbs, tilesPerDay, type Occupancy, type RoadModelId } from './vehicles.ts';
 import type { World } from './world.ts';
 
 const speedOf = (v: Vehicle): number => (v.brokenTicks > 0 ? 0 : tilesPerDay(v.model as RoadModelId));
-const onRoad = (v: Vehicle): boolean => v.model !== 'train' && v.state === 'driving' && v.path[v.pathIndex + 1] !== undefined;
+const onRoad = (v: Vehicle): boolean => isRoadVehicle(v) && v.state === 'driving' && v.path[v.pathIndex + 1] !== undefined;
 
 /** Tile `k` of a path is open road where a vehicle may be in the wrong lane. */
 function open(world: World, path: readonly number[], k: number): boolean {

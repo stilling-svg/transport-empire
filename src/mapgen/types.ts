@@ -130,7 +130,8 @@ export type IndustryType =
   | 'refinery'
   | 'iron_mine'
   | 'steel_mill'
-  | 'car_factory';
+  | 'car_factory'
+  | 'oil_rig';
 
 export interface Town {
   id: number;

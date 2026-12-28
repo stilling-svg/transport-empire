@@ -29,5 +29,7 @@
   "flyoverClearance": 3,
   "raisePerStep": 150,
   "maxRaise": 3,
-  "maxFill": 5
+  "maxFill": 5,
+  "harbour": 5000,
+  "shipyard": 5000
 }

@@ -72,6 +72,7 @@ function candidates(world: World): Array<[CargoId, Place, Place]> {
     }
   }
   for (const src of open) {
+    if (src.type === 'oil_rig') continue; // only ships get there
     for (const cargo of industryInfo(src.type).produces as CargoId[]) {
       const from: Place = { kind: 'industry', id: src.id };
       for (const dst of open) {

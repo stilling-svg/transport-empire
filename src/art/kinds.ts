@@ -25,6 +25,9 @@ export const WATER_FRAMES = 8;
 /** Sizes of a puff of smoke, positions of a crossing gate, and kinds of people and town cars. */
 export const PUFFS = 5;
 export const GATE_FRAMES = 5;
+/** Positions of the two halves of an opening bridge, and moments of the foam behind a ship. */
+export const LEAF_FRAMES = 8;
+export const WAKES = 3;
 export const PEOPLE = 6;
 /**
  * Lines that cross at the edge of a tile open to three sides, as [pairs of
@@ -72,6 +75,7 @@ export const CHIMNEYS: Record<string, { at: ReadonlyArray<readonly [number, numb
   iron_mine: { at: [[54, 9.5, 42]], centre: 32, size: 0.8 },
   steel_mill: { at: [[39, 24, 64], [52, 24, 64]], centre: 32, size: 1.4 },
   car_factory: { at: [[9, 9, 44]], centre: 32, size: 0.8 },
+  oil_rig: { at: [[-1, 36, 48]], centre: 32, size: 0.9 },
   cottage_u: { at: [[22.5, 11.5, 27]], centre: 16, size: 0.5 },
   cottage_v: { at: [[11.5, 10.5, 27]], centre: 16, size: 0.5 },
 };
