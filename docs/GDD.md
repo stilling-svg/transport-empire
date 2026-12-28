@@ -441,9 +441,16 @@ Køretøjer har en levetid på 25 år. Derefter går de oftere i stykker (afsnit
   strækninger kan stadig gå i stå. Tog kan også mødes på en banegård med to perroner. Sidder et tog fast i 30
   dage, kommer der en nyhed. Ved endestationer vender toget. Spillerens
   egne signaler deler sporet op, så tog kun reserverer frem til næste signal (afsnit 5.1).
-- Vejkøretøjer kan overhale og møde hinanden. De kører ikke gennem hinanden.
-  (Milepæl 3: køretøjer holder kø bag hinanden i samme vognbane; overhaling kommer
-  senere. Højst 2 køretøjer læsser på et stopfelt ad gangen.)
+- Vejkøretøjer holder kø bag hinanden i deres vognbane og kører ikke gennem hinanden.
+  Højst 2 køretøjer læsser på et stopfelt ad gangen.
+- **Overhaling (valgt af ejeren):** en bus eller lastbil kører selv uden om et langsommere
+  eller defekt køretøj, også flere på stribe, når den kan nå tilbage i sin egen vognbane
+  inden for 14 felter. Stykket skal være lige eller skråt og uden sving, kryds, stop,
+  overkørsler, broer og tunneler, og ingen modkørende må kunne nå frem imens. Lige hurtige
+  køretøjer overhaler ikke hinanden. Modkørende, der kommer til senere, venter før
+  stykket. Et køretøj går ikke i stykker midt i en overhaling. Tal ligger i
+  `src/data/overtaking.json`. Målt med computerspillere ændrer det næsten ikke
+  sværhedsgraden: busspillerens fortjeneste ændrer sig mellem -1 % og +3 %.
 - Køretøjer kan sælges for 75 % af købsprisen.
 
 ## 6. Økonomi
@@ -601,13 +608,15 @@ Passagertaksten var 4, men så vandt fire passagertog alene Normal omkring 1937.
 ## 9½. Tutorial
 
 Et fast, håndlavet kort (40×36, Easy) med to byer, Ashby og Brookfield, en
-kulmine og et kraftværk. En gul boks øverst guider spilleren i 9 trin og går
+kulmine og et kraftværk. En gul boks øverst guider spilleren i 17 trin og går
 selv videre, når trinnet er udført:
 velkomst og styring → vej mellem byerne → to busstop → depot → køb bus og
 giv den en rute → se den køre → vej og læssepladser ved mine og kraftværk →
-køb kullastbil med fuld last → afslutning med tip om tog og ☰-menuen.
+køb kullastbil med fuld last → skift til jernbane → to banegårde → spor →
+togdepot → køb kultog med 3 vogne → første levering → vigespor midtvejs →
+kopiér toget → afslutning med tip om signaler, broer og ☰-menuen.
 Man kan springe over når som helst. Til sidst kan man spille videre på kortet
-eller starte et rigtigt spil. Det tager omkring 5 minutter.
+eller starte et rigtigt spil. Det tager omkring 10 minutter.
 
 ## 10. Grafik og lyd
 

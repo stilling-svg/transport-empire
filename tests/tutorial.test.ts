@@ -52,8 +52,36 @@ describe('tutorial', () => {
     const truck = w.buyVehicle(0, 'truck', 'coal')!;
     const bays = [...w.stops.values()].filter((s) => s.kinds[0] === 'truck').map((s) => s.id);
     expect(w.setRoute(truck.id, [{ stopId: bays[0]!, fullLoad: true }, bays[1]!]).ok).toBe(true);
-    expect(progress(w)).toBe(TUTORIAL_STEPS.length);
+    expect(progress(w)).toBe(9); // the step about the railway is only text
     runDays(w, 90);
     expect(truck.arrivals).toBeGreaterThan(1);
+
+    // The railway: a station at each end, track, a depot and a train.
+    expect(w.placeStation(row(m, 28, 9, 11)).ok).toBe(true);
+    expect(progress(w)).toBe(9);
+    expect(w.placeStation(row(m, 28, 26, 28)).ok).toBe(true);
+    expect(progress(w)).toBe(10);
+    expect(w.buildRail(row(m, 28, 11, 26)).ok).toBe(true);
+    expect(progress(w)).toBe(11);
+    expect(w.placeDepot(29 * W + 13, 'rail').ok).toBe(true);
+    expect(progress(w)).toBe(12);
+    const stations = [...w.stops.values()].filter((s) => s.kinds[0] === 'rail').map((s) => s.id);
+    const depot = [...w.depots.values()].find((d) => d.kind === 'rail')!;
+    const train = w.buyTrain(depot.id, 'coal', 3)!;
+    expect(w.setRoute(train.id, stations).ok).toBe(true);
+    expect(progress(w)).toBe(13);
+    runDays(w, 60);
+    expect(progress(w)).toBe(14);
+
+    // A passing track and a second train; both keep going, and the player still has money.
+    expect(w.buildSiding(row(m, 28, 16, 22)).ok).toBe(true);
+    expect(progress(w)).toBe(15);
+    expect(w.copyVehicle(train.id, 1).ok).toBe(true);
+    expect(progress(w)).toBe(TUTORIAL_STEPS.length);
+    expect(w.money).toBeGreaterThan(0);
+    const before = train.arrivals;
+    runDays(w, 200);
+    expect(train.arrivals).toBeGreaterThan(before + 4);
+    expect(w.vehicles.at(-1)!.arrivals).toBeGreaterThan(4);
   });
 });

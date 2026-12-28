@@ -180,13 +180,13 @@ export class TownLife {
     }
   }
 
-  /** Something close in front, in the same lane. */
+  /** Something close in front, in the same lane (also someone overtaking towards it). */
   private blocked(w: Walker, obstacles: readonly Obstacle[]): boolean {
     const { x, y, dx, dy } = w.place;
     const inFront = (o: Obstacle): boolean => {
       const [ex, ey] = [o.x - x, o.y - y];
       const along = ex * dx + ey * dy;
-      return along > 0.02 && along < 0.55 && Math.abs(ex * dy - ey * dx) < 0.15 && o.dx * dx + o.dy * dy > -0.3;
+      return along > 0.02 && along < 0.55 && Math.abs(ex * dy - ey * dx) < 0.15;
     };
     return obstacles.some(inFront) || this.walkers.some((o) => o.car && o !== w && inFront(o.place));
   }

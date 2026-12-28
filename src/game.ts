@@ -94,6 +94,7 @@ const VEHICLE_STATE: Record<string, string> = {
 
 function vehicleStatus(world: World, v: Vehicle): string {
   if (v.state === 'servicing' && v.orders.length > 1 && v.arrivals === 0) return 'about to leave the depot';
+  if (v.passing) return 'overtaking';
   if (v.brokenTicks > 0) return `broken down (${Math.ceil(v.brokenTicks / TICKS_PER_DAY)} days)`;
   if (v.goingToDepot && v.state === 'driving') return 'heading to the depot for service';
   if (v.state === 'driving') {

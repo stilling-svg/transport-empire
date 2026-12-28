@@ -65,7 +65,7 @@ export function dailyVehicleEvents(world: World): void {
     const old = vehicleAgeYears(world, v) > R.lifespanYears;
     const decay = R.dailyDecay * (old ? R.oldAgeDecayMultiplier : 1);
     v.reliability = Math.max(R.floor, v.reliability - decay);
-    if (grace || v.state !== 'driving' || v.brokenTicks > 0) continue;
+    if (grace || v.state !== 'driving' || v.brokenTicks > 0 || v.passing) continue;
     const risk = (1 - v.reliability) ** 2 * R.breakdownChanceAtZero;
     if (world.eventRng.next() < risk) {
       v.brokenTicks = world.eventRng.int(R.breakdownDaysMin, R.breakdownDaysMax) * TICKS_PER_DAY;

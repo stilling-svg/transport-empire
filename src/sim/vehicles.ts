@@ -1,6 +1,7 @@
 /**
  * Road vehicle behaviour: drive to the next stop in the orders, unload and
- * load there, repeat. Vehicles queue behind each other in their lane and wait
+ * load there, repeat. Vehicles queue behind each other in their lane, overtake
+ * where the road is clear (see overtaking.ts) and wait
  * when the stop they are heading for is full.
  */
 import economy from '../data/economy.json' with { type: 'json' };
@@ -11,6 +12,7 @@ import { TICKS_PER_DAY } from './constants.ts';
 import { tileLength } from './diagonal.ts';
 import { loadMore, unloadAndLoad } from './economy.ts';
 import { SERVICE_TICKS, needsService, servicedReliability } from './events.ts';
+import { mustGiveWay, reserve, returnToLane, tryOvertake } from './overtaking.ts';
 import { findRoadPath } from './pathfinding.ts';
 import { tilesOf } from './stations.ts';
 import type { ModelId, Stop, Vehicle } from './types.ts';
@@ -84,6 +86,7 @@ function pathToStop(world: World, v: Vehicle, stop: Stop): number[] | null {
 
 /** Plans a path to the stop (or depot) the vehicle is heading for. */
 export function planToTarget(world: World, v: Vehicle): void {
+  delete v.passing;
   v.orders = v.orders.filter((o) => world.stopFits(o.stopId, v.model));
   if (v.goingToDepot) {
     const depot = world.depots.get(v.depotId);
@@ -178,20 +181,30 @@ export function sendForService(world: World, v: Vehicle): boolean {
 /** A vehicle in a lane: its progress along the edge and its id (to break ties). */
 type LaneEntry = { progress: number; id: number };
 
-/** Lane occupancy for one tick: key = tile * 16 + direction bit -> vehicles on that edge. */
-export type Occupancy = Map<number, LaneEntry[]>;
+/**
+ * Lane occupancy for one tick: key = tile * 16 + direction bit -> vehicles on that
+ * edge. `reserved` has the lanes that someone overtaking is borrowing.
+ */
+export interface Occupancy {
+  lanes: Map<number, LaneEntry[]>;
+  reserved: Set<number>;
+}
 
 export function buildOccupancy(world: World): Occupancy {
-  const occ: Occupancy = new Map();
+  const occ: Occupancy = { lanes: new Map(), reserved: new Set() };
   for (const v of world.vehicles) {
     if (v.state !== 'driving' || v.model === 'train') continue;
     const next = v.path[v.pathIndex + 1];
     if (next === undefined) continue;
+    if (v.passing) {
+      reserve(world, occ, v);
+      continue;
+    }
     const key = v.tile * 16 + world.dirBetween(v.tile, next);
     const entry = { progress: v.progress, id: v.id };
-    const list = occ.get(key);
+    const list = occ.lanes.get(key);
     if (list) list.push(entry);
-    else occ.set(key, [entry]);
+    else occ.lanes.set(key, [entry]);
   }
   return occ;
 }
@@ -202,7 +215,7 @@ function roomAhead(world: World, occ: Occupancy, v: Vehicle): number {
   const a = v.tile;
   const b = v.path[v.pathIndex + 1]!;
   let room = Infinity;
-  for (const q of occ.get(a * 16 + world.dirBetween(a, b)) ?? []) {
+  for (const q of occ.lanes.get(a * 16 + world.dirBetween(a, b)) ?? []) {
     // Vehicles side by side (e.g. leaving a depot together) queue up by id.
     const ahead = q.progress > v.progress || (q.progress === v.progress && q.id < v.id);
     if (ahead) room = Math.min(room, q.progress - v.progress);
@@ -211,7 +224,7 @@ function roomAhead(world: World, occ: Occupancy, v: Vehicle): number {
   const back = world.dirBetween(b, a);
   for (const bit of [1, 2, 4, 8]) {
     if (bit === back) continue;
-    for (const q of occ.get(b * 16 + bit) ?? []) room = Math.min(room, 1 - v.progress + q.progress);
+    for (const q of occ.lanes.get(b * 16 + bit) ?? []) room = Math.min(room, 1 - v.progress + q.progress);
   }
   return room - VEHICLE_GAP / tileLength(world.roads, w, v.progress < 0.5 ? a : b);
 }
@@ -260,7 +273,14 @@ export function updateVehicle(world: World, v: Vehicle, occ: Occupancy): void {
       // A diagonal tile is shorter, so the vehicle gets through it sooner.
       const length = tileLength(world.roads, world.map.width, v.progress < 0.5 ? v.tile : next);
       let step = (tilesPerDay(v.model as RoadModelId) * world.roadSpeed) / TICKS_PER_DAY / length;
-      step = Math.min(step, roomAhead(world, occ, v));
+      if (v.passing) returnToLane(world, v);
+      if (!v.passing) {
+        const room = roomAhead(world, occ, v);
+        // Held up: every few ticks it looks whether it can get past.
+        if (room >= step || (world.tick + v.id) % 4 !== 0 || !tryOvertake(world, occ, v)) step = Math.min(step, room);
+      }
+      if (v.passing && v.pathIndex === v.passing.until - 1) step = Math.min(step, 0.98 - v.progress);
+      if (mustGiveWay(world, occ, v)) step = Math.min(step, 1 - VEHICLE_GAP - v.progress);
       // Stop in front of a level crossing while a train is coming.
       // (one that is already past the gate drives on; the train waits for it).
       if (world.rails[next] !== 0 && v.progress <= 0.42 && crossingClosed(world, next)) step = Math.min(step, 0.36 - v.progress);

@@ -66,7 +66,7 @@ export class MainMenu {
         ${this.onPlayLink ? '<button type="button" class="menu-big" id="m-link">🔗 Play the shared map <span class="menu-note">Starts a new game and replaces the autosave</span></button>' : ''}
         <button type="button" class="menu-big${auto ? '' : ' primary'}" id="m-new">＋ New game</button>
         <button type="button" class="menu-big" id="m-load" ${any ? '' : 'disabled'}>📂 Load game</button>
-        <button type="button" class="menu-big" id="m-tutorial">🎓 Tutorial <span class="menu-note">5 minutes: roads, a bus and a truck</span></button>
+        <button type="button" class="menu-big" id="m-tutorial">🎓 Tutorial <span class="menu-note">About 10 minutes: roads, a bus, a truck and trains</span></button>
         <div class="menu-sound"><button type="button" id="m-music"></button><button type="button" id="m-sounds"></button></div>
       </div>`;
     this.showSwitch('music', '🎵 Music');

@@ -19,6 +19,8 @@ import { carPlace, middleOf, type Way } from './vehiclePath.ts';
 
 /** How far to the right of the centre line road vehicles drive, in tiles. */
 const LANE_OFFSET = 0.11;
+/** How long it takes to change to the other lane, in ticks. */
+const LANE_CHANGE_TICKS = TICKS_PER_DAY * 0.12;
 
 const LOADING_TICKS = vehicleData.loadingDays * TICKS_PER_DAY;
 
@@ -26,6 +28,9 @@ const LOADING_TICKS = vehicleData.loadingDays * TICKS_PER_DAY;
 interface Memory extends Before {
   /** When it arrived at the stop it is standing at, or -1. */
   since: number;
+  /** Where it was across the road, and when. */
+  lane: number;
+  laneTick: number;
 }
 
 const OPEN_WAGON: readonly string[] = vehicleData.trains.wagons.open.cargo;
@@ -91,9 +96,9 @@ export class VehicleRenderer {
       }
       if (vehicle.state === 'idle' || vehicle.state === 'servicing') continue;
       const train = vehicle.model === 'train';
-      const lane = train ? 0 : LANE_OFFSET;
       const wagons = train ? vehicle.wagons : 1;
       const since = this.remember(vehicle, world.tick);
+      const lane = train ? 0 : this.laneOf(vehicle, world.tick);
       const t = since < 0 || !animate ? 1 : (world.tick - since) / LOADING_TICKS;
       const look = loadingLook(t, this.memory.get(vehicle.id)!, vehicle, vehicle.capacity, wagons);
       const filled = since < 0 ? filledWagons(vehicle.load, vehicle.capacity, wagons) : look.filled;
@@ -155,7 +160,7 @@ export class VehicleRenderer {
   /** Notes what is on board while driving; returns when loading began, or -1. */
   private remember(v: Vehicle, tick: number): number {
     let m = this.memory.get(v.id);
-    if (!m) this.memory.set(v.id, (m = { load: v.load, loadTick: v.loadTick, loadFrom: v.loadFrom, since: -1 }));
+    if (!m) this.memory.set(v.id, (m = { load: v.load, loadTick: v.loadTick, loadFrom: v.loadFrom, since: -1, lane: v.passing ? -LANE_OFFSET : LANE_OFFSET, laneTick: tick }));
     if (v.state === 'loading') {
       if (m.since < 0) m.since = tick;
     } else {
@@ -165,6 +170,16 @@ export class VehicleRenderer {
       m.since = -1;
     }
     return m.since;
+  }
+
+  /** How far to the right of the centre line it is; it slides across to overtake. */
+  private laneOf(v: Vehicle, tick: number): number {
+    const m = this.memory.get(v.id)!;
+    const goal = v.passing ? -LANE_OFFSET : LANE_OFFSET;
+    const most = (Math.max(0, tick - m.laneTick) / LANE_CHANGE_TICKS) * 2 * LANE_OFFSET;
+    m.lane += Math.max(-most, Math.min(most, goal - m.lane));
+    m.laneTick = tick;
+    return m.lane;
   }
 
   /** A few pieces of cargo or people on their way between a wagon and the platform. */

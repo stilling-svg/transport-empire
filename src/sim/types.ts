@@ -102,6 +102,11 @@ export interface Vehicle {
   loco: LocoId;
   /** Trains: wagon count to switch to at the next depot visit (= wagons when nothing is pending). */
   pendingWagons: number;
+  /**
+   * Road vehicles: overtaking in the opposite lane. `id` is the last vehicle to
+   * pass, `until` the place in the path where it must be back in its lane.
+   */
+  passing?: { id: number; until: number; ticks: number };
   /** Model or locomotive it is replaced with at the next depot visit (missing when nothing is ordered). */
   replaceWith?: Exclude<ModelId, 'train'> | LocoId;
   /** How its days went this year and last year (see advice.ts). */
