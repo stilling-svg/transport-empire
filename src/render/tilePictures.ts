@@ -4,6 +4,7 @@
  */
 import { BLENDS, BOATS, CLUMPS, HOUSES, PERIOD, PROMENADES, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, type Kind, type RailBridge, type RoadBridge, type Soil } from '../art/kinds.ts';
 import { Occupant, Terrain, WaterKind, type IndustryType } from '../mapgen/types.ts';
+import { PLANES, airportAt, airportTiles } from '../sim/airports.ts';
 import { bridgeAt } from '../sim/bridges.ts';
 import { deckAt, deckOf } from '../sim/flyover.ts';
 import { RoadOwner } from '../sim/constants.ts';
@@ -123,6 +124,7 @@ function landKind(world: World, i: number): Kind {
   if (pitsOf(world).has(i)) return 'yard';
   if (map.occupant[i] === Occupant.Industry) return 'yard';
   if (map.occupant[i] === Occupant.Headquarters) return world.company.level < 3 ? 'yard' : 'paving';
+  if (map.occupant[i] === Occupant.Airport) return 'paving';
   if (world.depotAt[i]! >= 0 || hasTransformer(world, i)) return 'yard';
   if (map.occupant[i] === Occupant.Town) return world.roads[i] !== 0 || !isCottage(world, i) ? 'paving' : 'grass';
   switch (map.terrain[i]) {
@@ -239,6 +241,18 @@ export function bridgeKind(world: World, i: number, over?: readonly number[]): R
   return ROAD_BRIDGES[roll % 4]!;
 }
 
+/** The buildings of an airport along its back row. */
+const BUILDINGS = ['tower', 'terminal', 'air_wing', 'fuel_yard', 'air_wing', 'hangar'] as const;
+
+/** Which part of an airport a tile is, and the quarter turn of its pictures. */
+function airportPart(world: World, view: MapView, i: number): { a: number; b: number; turn: number } | null {
+  const airport = airportAt(world, i);
+  if (!airport) return null;
+  const k = airportTiles(world, airport).indexOf(i);
+  // The field lies in front of the buildings: north of them for turn 0, then east, south and west.
+  return { a: k % PLANES.length, b: Math.floor(k / PLANES.length), turn: FACING[view.maskToView([1, 2, 4, 8][airport.turn]!)]! };
+}
+
 /** Ground pictures of a tile, first to last, starting with the steps down to its front neighbours. */
 export function groundPieces(world: World, view: MapView, u: number, v: number): Piece[] {
   const i = tileAt(view, u, v);
@@ -268,6 +282,11 @@ export function groundPieces(world: World, view: MapView, u: number, v: number):
   else if (shore && !ramp) {
     const [e, c] = touching(view, u, v, (j) => map.water[j] !== WaterKind.None);
     out.push([`${SHORE_PICTURE[shore]}.${e}.${c}`, 0]);
+  }
+  const field = airportPart(world, view, i);
+  if (field) {
+    out.push([field.b === 0 ? `runway.${field.a === 0 ? 0 : field.a === PLANES.length - 1 ? 2 : 1}.${field.turn}` : `${field.b === 1 && field.a > 0 && field.a <= PLANES.stands ? 'stand' : 'apron'}.${field.turn}`, 0]);
+    return out;
   }
   const road = view.maskToView(world.roads[i]!);
   const rail = view.maskToView(world.rails[i]!);
@@ -448,6 +467,12 @@ function standing(world: World, view: MapView, u: number, v: number, i: number):
     const b = view.toView((headquarters % map.width) + 1, Math.floor(headquarters / map.width) + 1);
     if (u !== Math.max(a.u, b.u) || v !== Math.max(a.v, b.v)) return null;
     return { name: `headquarters.${level}.${view.rotation}`, back: -1, strip: '', lift: 0 };
+  }
+  if (map.occupant[i] === Occupant.Airport) {
+    const field = airportPart(world, view, i);
+    // On the field only planes stand.
+    if (!field || field.b !== PLANES.depth - 1) return null;
+    return { name: `${BUILDINGS[field.a]}.${field.turn}`, back: 0, strip: '', lift: 0 };
   }
   if (map.occupant[i] === Occupant.Town) {
     const town = map.towns[map.occupantId[i]!];

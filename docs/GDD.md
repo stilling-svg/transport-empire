@@ -243,6 +243,7 @@ tættere på. Tal ligger i `src/data/travel.json`.
 | Køreledninger | $300 | Over spor, også i tunneler og på broer; nødvendige for el-tog |
 | Banegård | $1.500 pr. perronfelt | Opland 4 felter, 2–6 felter på lige spor; tager alle varer |
 | Havn | $5.000 | I vandet ved kysten; opland 4 felter, tager alle varer (afsnit 5.4) |
+| Lufthavn | $40.000 | 6 × 3 felter, fra 1935; opland 6 felter, kun passagerer og post (afsnit 5.5) |
 | Værft | $5.000 | Her købes og vedligeholdes skibe; maks. 8 skibe pr. værft |
 | Depot (vej/tog) | $1.000 | Her købes og vedligeholdes køretøjer; maks. 8 køretøjer pr. depot |
 
@@ -422,6 +423,9 @@ skilles ad gratis.
 | Seagull Ferry | Skib | 1930 | 100 passagerer | 50 km/t | $40.000 | $4.000 |
 | Mariner Freighter | Skib | 1930 | 150 t gods eller post (vælg vare) | 36 km/t | $50.000 | $5.000 |
 | Pelican Tanker | Skib | 1930 | 150 t råolie/brændstof | 36 km/t | $55.000 | $5.000 |
+| Lapwing | Fly | 1935 | 12 passagerer og 4 sække post | 180 km/t | $55.000 | $16.000 |
+| Cormorant | Fly | 1948 | 36 passagerer og 8 sække post | 280 km/t | $130.000 | $72.000 |
+| Kittiwake Jet | Fly | 1958 | 80 passagerer og 16 sække post | 420 km/t | $400.000 | $220.000 |
 
 Heron og Swift kræver køreledninger (afsnit 5.1). Heron er billig i drift og hurtigere end
 Kestrel; Falcon er lidt hurtigere, dyrere i drift og klarer sig uden ledninger.
@@ -517,6 +521,27 @@ Tal ligger i `src/data/ships.json`, `costs.json` og `vehicles.json`.
   kan hente olien, så platforme indgår ikke i tilskud og kontrakter.
 - **Målt på 20 kort:** en færge på en god rute tjener sig hjem på 2–4 år, og et fragtskib på 2–8 år.
   Afstanden betales i lige linje, så en lang omvej rundt om land giver ikke mere.
+
+### 5.5 Lufthavne og fly
+Ønsket af ejeren. Tal ligger i `src/data/planes.json` og `vehicles.json`.
+- **Lufthavn:** én størrelse (valgt af ejeren) på 6 × 3 felter med landingsbane, fire standpladser,
+  terminal og hangar. Spillet vender den selv, så terminalen peger mod nærmeste by, hvis der er
+  plads. Jorden skal være fri; lave felter hæves til samme niveau for $150 pr. trin, højst 3 trin.
+- **Opland:** 6 felter fra terminalen, kun byer. Terminalen bliver én station med busstop og
+  banegårde klods op ad, så passagerer kan skifte.
+- **Hangar:** her købes og vedligeholdes op til 8 fly. Service, kopiering, udskiftning og salg
+  virker som for andre køretøjer.
+- **Flytyper:** kommer i 1935, 1948 og 1958 (valgt af ejeren). De tager passagerer og har et lille postrum.
+- **Flyvning:** lige linje over bjerge og vand. Banen tager ét fly ad gangen. Fly i luften går før
+  dem, der vil starte, og kredser, til der er en fri bane og standplads.
+- **Vejr:** i tordenvejr og sne venter hver start 1,5 dage.
+- **Fejl:** et fly går aldrig i stykker i luften og styrter ikke ned. Fejlen repareres i 2–4 dage før næste start.
+- **Rutens ændring:** forsvinder en lufthavn, mens et fly er på vej, flyver det videre til næste stop
+  eller hjem. En lufthavn kan ikke fjernes, mens den har fly, eller et fly står der.
+- **Målt på 12 kort** mellem to store byer: Lapwing tjener ca. $15.000 om året og Cormorant ca. $30.000–70.000 på
+  mellemstore kort, så de tjener sig typisk hjem på 2–5 år. Én jet mellem to store byer tjener over
+  $100.000; tre jetfly på samme rute mangler passagerer. På små kort giver Cormorant og jetfly ofte underskud.
+- Rivaler har ikke fly.
 
 ## 6. Økonomi
 
@@ -706,9 +731,9 @@ Valgt af ejeren den 28. december 2026. Tal og navne ligger i `rivals.json`.
 ## 8. Styring og UI (touch først)
 
 - **Tilstande:** Se · Vej · Jernbane · Station · Depot · Tunnel · Elledning · Nedrivning. Tilstanden
-  vælges i en værktøjslinje nederst, hvor tommelfingeren når. En knap 🚗/🚂/⚡/🚢
+  vælges i en værktøjslinje nederst, hvor tommelfingeren når. En knap 🚗/🚂/⚡/🚢/✈
   skifter mellem vejværktøjer (vej, busstop, læsseplads, depot),
-  jernbaneværktøjer (spor, banegård, vigespor, bro, signal, togdepot) og strøm (elledning, transformator, køreledninger) og skibe (havn, værft). Tunnel findes ved
+  jernbaneværktøjer (spor, banegård, vigespor, bro, signal, togdepot) og strøm (elledning, transformator, køreledninger) og skibe (havn, værft) og fly (lufthavn). Tunnel findes ved
   både vej og jernbane. Kraftværkets panel har også knappen "Build power line".
 - **Se-tilstand:** træk med én finger for at panorere, knib for at zoome, tryk
   for at se info om et felt, et køretøj eller en by.

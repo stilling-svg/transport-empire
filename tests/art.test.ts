@@ -48,6 +48,10 @@ describe('picture atlas', () => {
     const want: string[] = [];
     for (let b = 1; b < 16; b++) want.push(`road.${b}`, `street.${b}`, `rail.${b}`);
     for (const t of ['bus_stop', 'loading_bay', 'platform.house', 'platform.canopy', 'platform.plain']) want.push(`${t}.0`, `${t}.3`);
+    for (let r = 0; r < 4; r++) {
+      want.push(...['runway.0', 'runway.1', 'runway.2', 'apron', 'stand', 'tower', 'terminal', 'air_wing', 'fuel_yard', 'hangar'].map((n) => `${n}.${r}`));
+    }
+    for (const m of ['lapwing', 'cormorant', 'kittiwake']) for (let h = 0; h < 8; h++) want.push(`${m}.${h}`, `${m}.${h}.u`, `${m}.${h}.d`, `${m}.${h}.s`);
     for (const k of [1, 2, 3]) want.push(`bus_stop.0@${k}`, `loading_bay.3@${k}`, `road_depot.2@${k}`, `bus.5.u@${k}`, `coach.0@${k}`, `truck.none.1.d@${k}`, `truck.cars.7@${k}`, `truck.fuel.2@${k}`);
     for (const t of ['road_depot', 'train_depot']) for (let r = 0; r < 4; r++) want.push(`${t}.${r}`);
     for (const b of [3, 6, 9, 12]) want.push(`road.d${b}`, `street.d${b}`, `rail.d${b}`);

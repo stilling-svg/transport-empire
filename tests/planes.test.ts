@@ -1,0 +1,274 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { Occupant, WaterKind } from '../src/mapgen/types.ts';
+import { PLANES, airportTiles, planAirport, terminalTiles } from '../src/sim/airports.ts';
+import { loadGame, saveGame } from '../src/sim/save.ts';
+import { hasKind } from '../src/sim/stations.ts';
+import type { Vehicle } from '../src/sim/types.ts';
+import { MODELS } from '../src/sim/vehicles.ts';
+import { World } from '../src/sim/world.ts';
+import { glide, type Aloft } from '../src/render/planeView.ts';
+import { addTown, flatMap, row, setWater } from './helpers.ts';
+
+const W = 100;
+const at = (x: number, y: number): number => y * W + x;
+
+/** Two towns far apart with a lake and mountains between them, in 1935, with an airport each. */
+function scene(year = 1935): { w: World; a: number; b: number; homeA: number; homeB: number } {
+  const map = flatMap(W, 40);
+  addTown(map, 12, 10, 1500);
+  addTown(map, 88, 28, 1500);
+  for (let y = 0; y < 40; y++) for (let x = 45; x < 50; x++) setWater(map, x, y, WaterKind.Lake);
+  for (let y = 0; y < 40; y++) map.heights[at(60, y)] = 9;
+  const w = new World(map);
+  w.tick = ((year - 1930) * 365 + 4) * 30;
+  w.finance.money = 5_000_000;
+  expect(w.placeAirport(at(12, 17)).ok).toBe(true);
+  expect(w.placeAirport(at(88, 35)).ok).toBe(true);
+  const [homeA, homeB] = [...w.airports.keys()] as [number, number];
+  return { w, a: w.stopAt[terminalTiles(w, w.airports.get(homeA)!)[0]!]!, b: w.stopAt[terminalTiles(w, w.airports.get(homeB)!)[0]!]!, homeA, homeB };
+}
+
+const run = (w: World, days: number, each?: () => void): void => {
+  for (let k = 0; k < days * 30; k++) {
+    w.step();
+    each?.();
+  }
+};
+
+/** Nothing two planes may never do. */
+function safe(w: World): void {
+  for (const id of w.airports.keys()) {
+    const here = w.vehicles.filter((v) => v.flight?.airport === id);
+    expect(here.filter((v) => v.flight!.phase === 'takeoff' || v.flight!.phase === 'landing').length).toBeLessThanOrEqual(1);
+    const stands = here.filter((v) => ['stand', 'wait', 'landing', 'takeoff'].includes(v.flight!.phase) && v.flight!.stand >= 0).map((v) => v.flight!.stand);
+    expect(new Set(stands).size).toBe(stands.length);
+    expect(stands.length).toBeLessThanOrEqual(PLANES.stands);
+  }
+}
+
+describe('airports', () => {
+  it('open for business in 1935', () => {
+    const w = new World(flatMap(W, 40));
+    expect(w.placeAirport(at(20, 20)).reason).toContain('1935');
+  });
+
+  it('take 6 x 3 tiles that nothing else is built on', () => {
+    const { w, homeA, a } = scene();
+    const tiles = airportTiles(w, w.airports.get(homeA)!);
+    expect(new Set(tiles).size).toBe(18);
+    for (const t of tiles) expect(w.map.occupant[t]).toBe(Occupant.Airport);
+    expect(w.stops.get(a)).toMatchObject({ towns: [0], industries: [] });
+    expect(w.stops.get(a)!.name).toContain('Airport');
+    expect(w.planRoad([tiles[0]! - 1, tiles[0]!]).ok).toBe(false);
+    expect(w.planRail([tiles[0]! - 1, tiles[0]!]).ok).toBe(false);
+    const other = planAirport(w, tiles[7]!);
+    expect(other.ok).toBe(false);
+  });
+
+  it('level the ground at a price, but not on steep land or water', () => {
+    const map = flatMap(W, 40);
+    map.heights[at(20, 20)] = 2;
+    const w = new World(map);
+    w.tick = 6 * 365 * 30;
+    // Hemmed in, so that it has to cover the higher tile.
+    for (const t of [...row(map, 18, 10, 30), ...row(map, 22, 10, 30)]) map.occupant[t] = Occupant.Headquarters;
+    const plan = planAirport(w, at(20, 20));
+    expect(plan.ok && plan.cost).toBe(PLANES.airport + 17 * 150);
+    expect(w.placeAirport(at(20, 20)).ok).toBe(true);
+    const tiles = airportTiles(w, [...w.airports.values()][0]!);
+    expect(new Set(tiles.map((t) => w.heightOf(t))).size).toBe(1);
+    expect(w.demolish([tiles[3]!]).ok).toBe(true);
+    for (const t of tiles) expect([w.heightOf(t), map.occupant[t], w.stopAt[t], w.depotAt[t]]).toEqual([map.heights[t], 0, -1, -1]);
+    expect(w.airports.size + w.stops.size + w.depots.size).toBe(0);
+    map.heights[at(20, 20)] = 9;
+    expect(planAirport(w, at(20, 20)).ok).toBe(false);
+  });
+
+  it('become one station with a bus stop beside the terminal', () => {
+    const { w, homeA, a } = scene();
+    const p = w.airports.get(homeA)!;
+    const back = terminalTiles(w, p);
+    const beyond = back.map((t, k) => ({ t, n: airportTiles(w, p)[6 + k]! })).map(({ t, n }) => t + (t - n));
+    expect(w.buildRoad(beyond).ok).toBe(true);
+    expect(w.placeStop(beyond[2]!, 'bus').ok).toBe(true);
+    const stop = w.stops.get(w.stopAt[beyond[2]!]!)!;
+    expect(hasKind(stop, 'air') && hasKind(stop, 'bus')).toBe(true);
+    expect(stop.id).toBe(a);
+  });
+
+  it('come and go with undo', () => {
+    const { w, homeA } = scene();
+    const tiles = airportTiles(w, w.airports.get(homeA)!);
+    expect(w.demolish([tiles[0]!]).ok).toBe(true);
+    w.undo();
+    expect(w.airports.size).toBe(2);
+    expect(w.map.occupant[tiles[5]!]).toBe(Occupant.Airport);
+    const money = w.finance.money;
+    w.buyVehicle(homeA, 'lapwing');
+    w.undo(); // the second airport
+    w.undo(); // the first, with its plane
+    expect(w.airports.size + w.vehicles.length + w.stops.size).toBe(0);
+    expect(w.map.occupant.includes(Occupant.Airport)).toBe(false);
+    expect(w.finance.money).toBeGreaterThan(money);
+  });
+
+  it('stay away when a town has built on the land since', () => {
+    const { w, homeA } = scene();
+    const tiles = airportTiles(w, w.airports.get(homeA)!);
+    w.demolish([tiles[0]!]);
+    w.map.occupant[tiles[2]!] = Occupant.Town;
+    w.undo();
+    expect(w.airports.has(homeA) || w.depots.has(homeA)).toBe(false);
+    expect(w.map.occupant[tiles[2]!]).toBe(Occupant.Town);
+    expect(w.stopAt.filter((s) => s >= 0)).toHaveLength(5);
+  });
+});
+
+describe('planes', () => {
+  let s: ReturnType<typeof scene>;
+  let v: Vehicle;
+  beforeEach(() => {
+    s = scene();
+    v = s.w.buyVehicle(s.homeA, 'lapwing')!;
+  });
+
+  it('are bought at airports, when their time has come', () => {
+    expect(v.mail!.capacity).toBe(MODELS.lapwing.mail);
+    expect(s.w.buyVehicle(s.homeA, 'cormorant')).toBeNull();
+    expect(s.w.buyVehicle(s.homeA, 'bus')).toBeNull();
+    s.w.tick = (28 * 365 + 20) * 30;
+    expect(s.w.buyVehicle(s.homeA, 'cormorant')).not.toBeNull();
+    expect(s.w.buyVehicle(s.homeA, 'kittiwake')).not.toBeNull();
+  });
+
+  it('fly straight over water and mountains and are paid for passengers and mail', () => {
+    expect(s.w.setRoute(v.id, [s.a, s.b]).ok).toBe(true);
+    const seen = new Set<string>();
+    let top = 0;
+    run(s.w, 150, () => {
+      seen.add(v.flight!.phase);
+      top = Math.max(top, v.flight!.height);
+      safe(s.w);
+    });
+    for (const phase of ['stand', 'wait', 'takeoff', 'air', 'landing']) expect(seen).toContain(phase);
+    expect(top).toBeGreaterThan(9);
+    expect(s.w.delivered.passengers).toBeGreaterThan(30);
+    expect(s.w.delivered.mail).toBeGreaterThan(5);
+    expect(v.profitThisYear).toBeGreaterThan(0);
+    // Service at home about every 120 days.
+    expect(v.reliability).toBeGreaterThan(0.5);
+  });
+
+  it('take turns on the runway and find room again', () => {
+    for (let k = 0; k < 7; k++) expect(s.w.buyVehicle(s.homeA, 'lapwing')).not.toBeNull();
+    for (let k = 0; k < 6; k++) expect(s.w.buyVehicle(s.homeB, 'lapwing')).not.toBeNull();
+    for (const p of s.w.vehicles) s.w.setRoute(p.id, [s.a, s.b]);
+    const circled = new Set<number>();
+    run(s.w, 400, () => {
+      safe(s.w);
+      for (const p of s.w.vehicles) if (p.flight!.phase === 'hold') circled.add(p.id);
+    });
+    expect(circled.size).toBeGreaterThan(0);
+    for (const p of s.w.vehicles) expect(p.arrivals).toBeGreaterThan(8);
+  });
+
+  it('never stop in the air, whatever breaks', () => {
+    s.w.setRoute(v.id, [s.a, s.b]);
+    let repaired = false;
+    run(s.w, 1500, () => {
+      v.reliability = Math.min(v.reliability, 0.2);
+      if (v.brokenTicks > 0) {
+        expect(v.flight!.phase).toBe('wait');
+        repaired = true;
+      }
+    });
+    expect(repaired).toBe(true);
+    expect(v.arrivals).toBeGreaterThan(40);
+  });
+
+  it('change course in the air when the route changes or the airport goes', () => {
+    expect(s.w.placeAirport(at(50 + 25, 10)).ok).toBe(true);
+    const c = [...s.w.stops.keys()].at(-1)!;
+    s.w.setRoute(v.id, [s.b, c]);
+    run(s.w, 5);
+    expect(v.flight!.phase).toBe('air');
+    const x = v.flight!.x;
+    s.w.setRoute(v.id, [c, s.b]);
+    expect(v.flight!.x).toBe(x);
+    expect(v.flight!.phase).toBe('air');
+    const third = [...s.w.airports.values()].at(-1)!;
+    expect(v.flight!.airport).toBe(third.id);
+    // Gone while it is on its way: the one stop left is no route, so it goes home.
+    expect(s.w.demolish([airportTiles(s.w, third)[0]!]).ok).toBe(true);
+    run(s.w, 40);
+    expect(v).toMatchObject({ state: 'idle', flight: { phase: 'hangar', airport: s.homeA } });
+  });
+
+  it('cannot lose the airport they belong to or stand at', () => {
+    const tiles = airportTiles(s.w, s.w.airports.get(s.homeA)!);
+    expect(s.w.demolish([tiles[0]!]).ok).toBe(false);
+    s.w.setRoute(v.id, [s.b, s.a]);
+    let refused = false;
+    run(s.w, 60, () => {
+      if (v.flight!.phase !== 'stand' || v.flight!.airport !== s.homeB) return;
+      if (!refused) refused = !s.w.demolish([airportTiles(s.w, s.w.airports.get(s.homeB)!)[0]!]).ok;
+    });
+    expect(refused).toBe(true);
+  });
+
+  it('are serviced, copied, replaced and sold like other vehicles', () => {
+    s.w.setRoute(v.id, [s.a, s.b]);
+    const copy = s.w.copyVehicle(v.id, 2);
+    expect(copy.ids).toHaveLength(2);
+    run(s.w, 60);
+    expect(s.w.vehicles.every((p) => p.arrivals > 0)).toBe(true);
+    s.w.tick = 19 * 365 * 30;
+    for (const p of s.w.vehicles) p.lastServiceDay = s.w.day;
+    expect(s.w.replaceVehicle(v.id, 'cormorant').ok).toBe(true);
+    run(s.w, 80);
+    expect(v).toMatchObject({ model: 'cormorant', capacity: MODELS.cormorant.capacity, mail: { capacity: MODELS.cormorant.mail } });
+    expect(v.arrivals).toBeGreaterThan(1);
+    expect(s.w.sellVehicle(v.id).ok).toBe(true);
+  });
+
+  it('go on exactly the same after saving and loading', () => {
+    const other = s.w.buyVehicle(s.homeB, 'lapwing')!;
+    for (const p of [v, other]) s.w.setRoute(p.id, [s.a, s.b]);
+    run(s.w, 9);
+    expect(v.flight!.phase).toBe('air');
+    const back = loadGame(JSON.parse(JSON.stringify(saveGame(s.w))));
+    expect(back.airports).toEqual(s.w.airports);
+    run(back, 120);
+    run(s.w, 120);
+    expect(back.vehicles).toEqual(s.w.vehicles);
+    expect(back.finance.money).toBe(s.w.finance.money);
+  });
+});
+
+describe('the picture of a plane', () => {
+  it('moves without jumps from the hangar to the other airport and back', () => {
+    const s = scene();
+    const planes = [0, 1, 2, 3, 4].map((k) => s.w.buyVehicle(k % 2 ? s.homeB : s.homeA, 'lapwing')!);
+    for (const p of planes) s.w.setRoute(p.id, [s.a, s.b]);
+    const last = new Map<number, Aloft>();
+    const tilts = new Set<number>();
+    run(s.w, 200, () => {
+      for (const p of planes) {
+        const now = glide(s.w, p, last.get(p.id));
+        const was = last.get(p.id);
+        if (!now) {
+          last.delete(p.id);
+          continue;
+        }
+        if (was) {
+          expect(Math.hypot(now.x - was.x, now.y - was.y)).toBeLessThan(1.2);
+          expect(Math.abs(now.h - was.h)).toBeLessThan(1.6);
+        }
+        expect(Math.hypot(now.dx, now.dy)).toBeCloseTo(1);
+        tilts.add(now.tilt);
+        last.set(p.id, now);
+      }
+    });
+    expect([...tilts].sort()).toEqual([-1, 0, 1]);
+  });
+});

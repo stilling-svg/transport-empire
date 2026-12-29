@@ -16,6 +16,8 @@ const MIX: Record<EffectName, { gain: number; gap: number }> = {
   airhorn: { gain: 0.26, gap: 7 },
   horn: { gain: 0.14, gap: 15 },
   shiphorn: { gain: 0.3, gap: 9 },
+  propellers: { gain: 0.2, gap: 6 },
+  jet: { gain: 0.24, gap: 6 },
   bell: { gain: 0.24, gap: 2 },
   fanfare: { gain: 0.5, gap: 3 },
   thunder: { gain: 0.6, gap: 5 },

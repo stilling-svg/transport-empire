@@ -23,7 +23,7 @@ import type { Stop, StopKind } from './types.ts';
 import { World } from './world.ts';
 
 /** Bump when the save format changes in a way that needs a migration. */
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 const GAME_ID = 'transport-empire';
 
 /** Short facts shown in the load list without reading the whole save. */
@@ -70,6 +70,8 @@ const MIGRATIONS: Record<number, (save: SaveFile) => SaveFile> = {
   8: (save) => save,
   // Version 10 adds rivals; older games go on without any.
   9: (save) => save,
+  // Version 11 adds airports and planes.
+  10: (save) => save,
 };
 
 /** World fields that are not saved: derived from other state or only for this session. */

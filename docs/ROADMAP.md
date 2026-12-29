@@ -217,7 +217,7 @@ en plan før hver af dem.
 
 Senere ønsker:
 - ✅ Postvogne i passagertog (ønsket af ejeren)
-- ⬜ Lufthavne og fly (ønsket af ejeren)
+- ✅ Lufthavne og fly: tre fly fra 1935, 1948 og 1958 (ønsket af ejeren)
 
 Milepæl 8 venter, til ejeren beder om den.
 

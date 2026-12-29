@@ -100,6 +100,7 @@ export function planRoad(state: RoadState, path: readonly number[]): RoadPlan {
       const water = map.water[i]!;
       if (map.occupant[i] === Occupant.Industry) fail('An industry is in the way');
       if (map.occupant[i] === Occupant.Headquarters) fail('Your headquarters is in the way');
+      if (map.occupant[i] === Occupant.Airport) fail('An airport is in the way');
       if (state.depotAt[i]! >= 0) fail('A depot is in the way');
       if (hasTransformer(state, i)) fail('A transformer station is in the way');
       if (map.occupant[i] === Occupant.Town && roads[i] === 0) fail('Houses are in the way');

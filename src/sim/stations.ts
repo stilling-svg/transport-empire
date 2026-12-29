@@ -5,7 +5,7 @@
  */
 import costs from '../data/costs.json' with { type: 'json' };
 import economy from '../data/economy.json' with { type: 'json' };
-import { isShip } from './shipModels.ts';
+import { isPlane, isShip } from './shipModels.ts';
 import { quayAt } from './water.ts';
 import { redirect } from './travel.ts';
 import type { GameMap } from '../mapgen/types.ts';
@@ -28,20 +28,23 @@ export const kindAt = (stop: Stop, tile: number): StopKind | undefined => stop.k
 /** Platforms and harbours take all cargo and reach further than road stops. */
 export const isWide = (kind: StopKind): boolean => kind === 'rail' || kind === 'dock';
 
-export const priceOf = (kind: StopKind): number => (kind === 'dock' ? costs.harbour : kind === 'rail' ? costs.stationPerTile : kind === 'bus' ? costs.busStop : costs.truckStop);
+/** How far a part of a stop reaches, in tiles. */
+export const reachOf = (kind: StopKind): number => (kind === 'air' ? economy.airportCatchmentRadius : isWide(kind) ? economy.stationCatchmentRadius : economy.catchmentRadius);
 
-/** Whether some part of the stop handles a cargo: road stops by type, platforms and harbours everything. */
+/** Price of one tile of a stop; an airport is paid for as a whole. */
+export const priceOf = (kind: StopKind): number => (kind === 'air' ? 0 : kind === 'dock' ? costs.harbour : kind === 'rail' ? costs.stationPerTile : kind === 'bus' ? costs.busStop : costs.truckStop);
+
+/** Whether some part of the stop handles a cargo: road stops by type, platforms and harbours everything, airports passengers and mail. */
 export function handles(stop: Stop, cargo: CargoId): boolean {
-  return stop.kinds.some((k) => isWide(k) || cargoInfo(cargo).stop === k);
+  return stop.kinds.some((k) => isWide(k) || cargoInfo(cargo).stop === k || (k === 'air' && cargoInfo(cargo).stop === 'bus'));
 }
 
-/** Industries and towns in reach of any part of a stop: road stops reach 3 tiles, platforms and harbours 4. */
+/** Industries and towns in reach of any part of a stop: road stops reach 3 tiles, platforms and harbours 4, airports 6. */
 export function stopCatchment(map: GameMap, stop: Pick<Stop, 'tiles' | 'kinds'>): { industries: number[]; towns: number[] } {
-  const near = (rail: boolean): { industries: number[]; towns: number[] } =>
-    computeCatchment(map, stop.tiles.filter((_, k) => isWide(stop.kinds[k]!) === rail), rail ? economy.stationCatchmentRadius : economy.catchmentRadius);
-  const [road, rail] = [near(false), near(true)];
-  const both = (a: number[], b: number[]): number[] => [...new Set([...a, ...b])].sort((x, y) => x - y);
-  return { industries: both(road.industries, rail.industries), towns: both(road.towns, rail.towns) };
+  const parts = [...new Set(stop.kinds.map(reachOf))].map((r) => ({ air: r === economy.airportCatchmentRadius, ...computeCatchment(map, stop.tiles.filter((_, k) => reachOf(stop.kinds[k]!) === r), r) }));
+  const all = (lists: number[][]): number[] => [...new Set(lists.flat())].sort((x, y) => x - y);
+  // Planes carry no freight, so an airport does not reach industries.
+  return { industries: all(parts.filter((p) => !p.air).map((p) => p.industries)), towns: all(parts.map((p) => p.towns)) };
 }
 
 /** Stations with a tile right next to one of these tiles, without those the tiles belong to. */
@@ -147,6 +150,7 @@ export function mergeStops(world: World, stops: readonly Stop[]): Stop {
 /** Where a vehicle stands when it calls at a stop, for measuring how far cargo has travelled. */
 export function callTile(world: World, stop: Stop, v: Vehicle): number {
   if (v.model === 'train') return tilesOf(stop, 'rail')[0] ?? stop.tile;
+  if (isPlane(v)) return tilesOf(stop, 'air')[0] ?? stop.tile;
   if (isShip(v)) {
     const at = quayAt(world, v.tile);
     return stop.tiles.includes(at) ? at : (tilesOf(stop, 'dock')[0] ?? stop.tile);

@@ -1,5 +1,5 @@
 /**
- * Road vehicle behaviour (ships share the parts about stops, routes and service; see ships.ts): drive to the next stop in the orders, unload and
+ * Road vehicle behaviour (ships and planes share the parts about stops, routes and service; see ships.ts and planes.ts): drive to the next stop in the orders, unload and
  * load there, repeat. Vehicles queue behind each other in their lane, overtake
  * where the road is clear (see overtaking.ts) and wait
  * when the stop they are heading for is full.
@@ -18,6 +18,7 @@ import { holdLine, spanClosed } from './drawbridges.ts';
 import { isRoadVehicle, isShip } from './shipModels.ts';
 import { pathToHarbour, sail, shipAt } from './ships.ts';
 import { berthOf, seaPath } from './water.ts';
+import { fly, planFlight } from './planes.ts';
 import { tilesOf } from './stations.ts';
 import type { ModelId, Stop, Vehicle } from './types.ts';
 import { logDeparture } from './advice.ts';
@@ -31,7 +32,9 @@ export interface ModelInfo {
   price: number;
   runningCost: number;
   cargo: CargoId[];
-  stop: 'bus' | 'truck' | 'dock';
+  stop: 'bus' | 'truck' | 'dock' | 'air';
+  /** Planes: room for mail beside the passengers. */
+  mail?: number;
   /** First year the model can be bought. */
   fromYear: number;
 }
@@ -98,6 +101,10 @@ function pathToStop(world: World, v: Vehicle, stop: Stop): number[] | null {
 export function planToTarget(world: World, v: Vehicle): void {
   delete v.passing;
   v.orders = v.orders.filter((o) => world.stopFits(o.stopId, v.model));
+  if (v.flight) {
+    planFlight(world, v);
+    return;
+  }
   if (v.goingToDepot) {
     const depot = world.depots.get(v.depotId);
     const path = !depot
@@ -275,6 +282,10 @@ export function updateVehicle(world: World, v: Vehicle, occ: Occupancy): void {
     case 'driving': {
       if (isShip(v)) {
         sail(world, v);
+        return;
+      }
+      if (v.flight) {
+        fly(world, v);
         return;
       }
       if (v.brokenTicks > 0) {

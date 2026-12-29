@@ -43,8 +43,12 @@ export function copyPrice(v: Vehicle): number {
 export function roomForCopies(world: World, v: Vehicle): number[] {
   const own = world.depots.get(v.depotId);
   if (!own) return [];
+  const straight = (to: number): number[] => {
+    const { width } = world.map;
+    return new Array<number>(Math.round(Math.hypot((to % width) - (own.tile % width), Math.floor(to / width) - Math.floor(own.tile / width))));
+  };
   const reach = (to: number): number[] | null =>
-    own.kind === 'ship'
+    own.kind === 'air' ? straight(to) : own.kind === 'ship'
       ? seaPath(world, berthOf(world, own.tile), berthOf(world, to))
       : findPathToAny(own.kind === 'rail' ? world.rails : world.roads, world.map.width, world.map.height, own.tile, new Set([to]));
   const others = [...world.depots.values()]
@@ -90,6 +94,7 @@ export function applyReplacement(world: World, v: Vehicle): void {
     v.model = to;
     v.price = MODELS[to].price;
     v.capacity = MODELS[to].capacity;
+    if (v.mail) v.mail.capacity = MODELS[to].mail ?? 0;
     v.load = Math.min(v.load, v.capacity);
     trimRiders(v);
   }

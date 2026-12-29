@@ -3,7 +3,7 @@ import cargoData from '../data/cargo.json' with { type: 'json' };
 import economy from '../data/economy.json' with { type: 'json' };
 
 export type CargoId = 'passengers' | 'mail' | 'food' | 'coal' | 'grain' | 'wood' | 'planks' | 'oil' | 'fuel' | 'ore' | 'steel' | 'cars';
-export type StopKind = 'bus' | 'truck' | 'rail' | 'dock';
+export type StopKind = 'bus' | 'truck' | 'rail' | 'dock' | 'air';
 export type Sensitivity = 'high' | 'medium' | 'low';
 
 export interface CargoInfo {

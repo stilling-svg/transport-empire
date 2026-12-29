@@ -173,6 +173,29 @@ export const EFFECTS = {
     for (const [f, g] of [[98, 0.55], [147, 0.4], [196, 0.3], [294, 0.14], [392, 0.07]] as const) ring(out, f, g, 0);
     return finish(shape(out, [[0, 0], [0.12, 0.8], [0.3, 1], [1.7, 0.95], [2.4, 0]]));
   },
+  /** Piston engines at full power, rising a little as the plane pulls away. */
+  propellers: () => {
+    const out = new Float32Array(frames(2.6));
+    for (let i = 0; i < out.length; i++) {
+      const t = i / RATE;
+      const turn = 2 * Math.PI * (62 * t + 5 * t * t);
+      out[i] = 0.5 * Math.sin(turn) + 0.32 * Math.sin(2.02 * turn) + 0.2 * Math.sin(3.03 * turn) * Math.sin(0.5 * turn) + 0.1 * Math.sin(5.1 * turn);
+    }
+    return finish(shape(out, [[0, 0], [0.5, 0.8], [1.3, 1], [2.6, 0]]));
+  },
+  /** The rush of a jet. */
+  jet: () => {
+    const out = new Float32Array(frames(3));
+    let [low, soft, seed] = [0, 0, 7];
+    for (let i = 0; i < out.length; i++) {
+      seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
+      const noise = seed / 0x3fffffff - 1;
+      low += (noise - low) * 0.09;
+      soft += (low - soft) * 0.3;
+      out[i] = soft * 2.4 + 0.05 * Math.sin((2 * Math.PI * 1900 * i) / RATE);
+    }
+    return finish(shape(out, [[0, 0], [0.8, 0.8], [1.5, 1], [3, 0]]));
+  },
   horn: () => {
     const out = new Float32Array(frames(0.6));
     for (const [f, g] of [[349, 0.5], [440, 0.5], [1047, 0.18], [1320, 0.14]] as const) ring(out, f, g, 0);

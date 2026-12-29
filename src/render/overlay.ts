@@ -55,6 +55,19 @@ export class Overlay {
     const stops = v.orders.map((o) => world.stops.get(o.stopId)).filter((s) => s !== undefined);
     const next = v.orders[v.orderIndex]?.stopId;
     for (const s of stops) for (const t of tilesOf(s, stopKindFor(v.model))) this.diamond(world, t, s.id === next && !v.goingToDepot ? HIGHLIGHT : 0x8fd3ff, 0.45);
+    if (v.flight) {
+      const f = v.flight;
+      if (f.phase !== 'air' && f.phase !== 'hold') return;
+      // The straight course on the ground below.
+      [[f.x, f.y], [f.toX, f.toY]].forEach(([px, py], k) => {
+        const { u, v: w } = this.view.pointToView(px!, py!);
+        const [x, y] = [(u - w) * (TILE_W / 2), (u + w) * (TILE_H / 2)];
+        if (k === 0) this.gfx.moveTo(x, y);
+        else this.gfx.lineTo(x, y);
+      });
+      this.gfx.stroke({ width: 2, color: HIGHLIGHT, alpha: 0.5, cap: 'round' });
+      return;
+    }
     if (isShip(v)) {
       const { width } = world.map;
       const course = v.path.slice(v.pathIndex).map((i, k) => (k === 0 ? shipGoal(world, v) : { x: (i % width) + 0.5, y: Math.floor(i / width) + 0.5 }));

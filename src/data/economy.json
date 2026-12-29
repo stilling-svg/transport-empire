@@ -21,5 +21,6 @@
   "sellValueFraction": 0.75,
   "tradeInFraction": 0.25,
   "copyGapDays": 3,
-  "stationCatchmentRadius": 4
+  "stationCatchmentRadius": 4,
+  "airportCatchmentRadius": 6
 }

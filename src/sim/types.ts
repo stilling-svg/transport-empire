@@ -44,12 +44,13 @@ export interface Stop {
 export interface Depot {
   id: number;
   tile: number;
-  kind: 'road' | 'rail' | 'ship';
+  kind: 'road' | 'rail' | 'ship' | 'air';
   owner?: number;
 }
 
-export type ModelId = 'bus' | 'van' | 'truck' | 'coach' | 'train' | ShipId;
+export type ModelId = 'bus' | 'van' | 'truck' | 'coach' | 'train' | ShipId | PlaneId;
 export type ShipId = 'ferry' | 'freighter' | 'tanker';
+export type PlaneId = 'lapwing' | 'cormorant' | 'kittiwake';
 /** Locomotive models (GDD 5.2). */
 export type LocoId = 'kestrel' | 'heron' | 'falcon' | 'swift';
 
@@ -87,10 +88,45 @@ export interface Hold {
   loadTick: number;
 }
 
-/** Mail that goes along with the passengers: mail vans on a train. */
+/** Mail that goes along with the passengers: mail vans on a train or the mail room of a plane. */
 export interface MailRoom extends Hold {
-  /** Mail vans; they are counted in the train's `wagons` too. */
+  /** Mail vans; they are counted in the train's `wagons` too. 0 for planes. */
   wagons: number;
+}
+
+/** An airport; `id` is that of its hangar in `depots`. (x, y) is the tile at the start of the runway. */
+export interface Airport {
+  id: number;
+  x: number;
+  y: number;
+  /** Quarter turns (see airports.ts). */
+  turn: number;
+}
+
+/** What a plane is doing between and at airports (see planes.ts). */
+export interface Flight {
+  phase: 'hangar' | 'stand' | 'wait' | 'takeoff' | 'air' | 'hold' | 'landing';
+  /** The airport it is at, or on its way to when it is in the air. */
+  airport: number;
+  /** The airport it wants to go to. */
+  to?: number;
+  /** Its place in front of the terminal, or -1. */
+  stand: number;
+  /** Ticks left of the phase; while circling the ticks waited. */
+  ticks: number;
+  /** Which way it uses the runway (1 or -1). */
+  way: number;
+  /** In the air: where it is, where it goes, and how far of the way it has come. */
+  x: number;
+  y: number;
+  toX: number;
+  toY: number;
+  gone: number;
+  far: number;
+  /** Height of the flight in steps. */
+  height: number;
+  /** A fault found in the air: ticks of repair before the next start. */
+  repair?: number;
 }
 
 export interface Vehicle {
@@ -168,6 +204,8 @@ export interface Vehicle {
   /** Trains: ticks spent waiting for a free path; warns once when stuck. */
   stuckTicks: number;
   stuckNotified: boolean;
+  /** Planes: where it is and what it does. */
+  flight?: Flight;
   /** Ships: waits for a berth, a bridge or the ship ahead. */
   held?: boolean;
   /** The rival it belongs to (missing = the player). */

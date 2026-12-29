@@ -69,6 +69,12 @@ export function dailyVehicleEvents(world: World): void {
     if (grace || v.state !== 'driving' || v.brokenTicks > 0 || v.passing) continue;
     const risk = (1 - v.reliability) ** 2 * R.breakdownChanceAtZero;
     if (world.eventRng.next() < risk) {
+      if (v.flight) {
+        // Put right on the ground before the next start.
+        v.flight.repair ??= world.eventRng.int(R.breakdownDaysMin, R.breakdownDaysMax) * TICKS_PER_DAY;
+        v.breakdowns++;
+        continue;
+      }
       v.brokenTicks = world.eventRng.int(R.breakdownDaysMin, R.breakdownDaysMax) * TICKS_PER_DAY;
       v.breakdowns++;
       // The red warning sign on the vehicle is enough; no headline.

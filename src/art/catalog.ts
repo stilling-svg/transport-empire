@@ -15,6 +15,7 @@ import * as P from './mining.ts';
 import * as H from './headquarters.ts';
 import * as O from './oil.ts';
 import * as V from './ships.ts';
+import * as A from './airport.ts';
 import * as T from './steel.ts';
 import { face, pitched, place, type Material, type Solid } from './raster.ts';
 
@@ -278,6 +279,20 @@ export function catalog(): Entry[] {
   for (const kind of ['oil', 'fuel'] as const) {
     moving(`truck.${kind}`, O.tankLorry(kind));
     moving(`wagon.${kind}`, O.tankWagon(kind));
+  }
+  // Airports: the ground from all sides, and the buildings.
+  for (let r = 0; r < 4; r++) {
+    for (const k of [0, 1, 2]) out.push({ name: `runway.${k}.${r}`, solids: place(floor(A.runway(k)), 0, 0, 0, r), ground: true });
+    for (const [name, stand] of [['apron', false], ['stand', true]] as const) out.push({ name: `${name}.${r}`, solids: place(floor(A.apron(stand)), 0, 0, 0, r), ground: true });
+  }
+  for (const [name, solids] of [['tower', A.tower()], ['terminal', A.terminal()], ['air_wing', A.wing()], ['fuel_yard', A.fuelYard()], ['hangar', A.hangar()]] as const) turned(name, solids);
+  // Planes with their shadow apart, for it stays on the ground.
+  for (const [name, solids] of [['lapwing', A.lapwing()], ['cormorant', A.cormorant()], ['kittiwake', A.kittiwake()]] as const) {
+    for (let k = 0; k < HEADINGS; k++) {
+      for (const [tilt, angle] of [['', 0], ['.u', 0.2], ['.d', -0.14]] as const) {
+        out.push({ name: `${name}.${k}${tilt}`, solids: place(place(angle ? pitched(solids, angle) : solids, 0, 0, 0, (k * 4) / HEADINGS), -16, -16), ...(tilt ? {} : { shadow: 'separate' as const }) });
+      }
+    }
   }
   // Ships stay level.
   for (let k = 0; k < HEADINGS; k++) {

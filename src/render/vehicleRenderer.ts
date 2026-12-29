@@ -6,6 +6,7 @@ import { TICKS_PER_DAY } from '../sim/constants.ts';
 import type { Vehicle } from '../sim/types.ts';
 import { ontoDeck } from '../sim/flyover.ts';
 import { isShip } from '../sim/shipModels.ts';
+import { glide, type Aloft } from './planeView.ts';
 import { follow, type Afloat } from './shipView.ts';
 import { canTilt } from './slopes.ts';
 import type { World } from '../sim/world.ts';
@@ -70,6 +71,7 @@ export class VehicleRenderer {
   private positions = new Map<number, { x: number; y: number }>();
   private readonly memory = new Map<number, Memory>();
   private readonly afloat = new Map<number, Afloat>();
+  private readonly aloft = new Map<number, Aloft>();
   /** Road vehicles as last drawn (in map tiles), for the town traffic to avoid. */
   readonly obstacles: Obstacle[] = [];
   /** Chimneys of the steam engines as last drawn. */
@@ -104,6 +106,10 @@ export class VehicleRenderer {
       if (vehicle.state === 'idle' || vehicle.state === 'servicing') continue;
       if (isShip(vehicle)) {
         this.drawShip(world, mapView, view, vehicle, cars, animate);
+        continue;
+      }
+      if (vehicle.flight) {
+        this.drawPlane(world, mapView, view, vehicle, cars);
         continue;
       }
       const train = vehicle.model === 'train';
@@ -142,11 +148,12 @@ export class VehicleRenderer {
     const any = cars.length > 0;
     cars.push(...extras);
     // What is on a railway bridge comes after what is below it.
-    cars.sort((a, b) => a.u + a.v + (a.high ? 1.2 : 0) - b.u - b.v - (b.high ? 1.2 : 0));
+    cars.sort((a, b) => Number(a.sky ?? false) - Number(b.sky ?? false) || a.u + a.v + (a.high ? 1.2 : 0) - b.u - b.v - (b.high ? 1.2 : 0));
     this.quads.clear();
     for (const c of cars) {
       const f = frame(c.picture)!;
       this.quads.add(f, c.x, c.y, c.clip);
+      if (c.sky) continue;
       const clip = {
         x0: Math.max(c.x + f.x, c.clip?.x0 ?? -Infinity),
         y0: c.y + f.y,
@@ -158,6 +165,30 @@ export class VehicleRenderer {
     }
     this.live.set(this.quads);
     return any;
+  }
+
+  private drawPlane(world: World, mapView: MapRenderer['view'], view: ViewRect, plane: Vehicle, cars: Sprite[]): void {
+    const p = glide(world, plane, this.aloft.get(plane.id));
+    if (!p) {
+      this.aloft.delete(plane.id);
+      return;
+    }
+    this.aloft.set(plane.id, p);
+    const { width, height } = world.map;
+    const [tx, ty] = [Math.floor(p.x), Math.floor(p.y)];
+    const ground = tx < 0 || ty < 0 || tx >= width || ty >= height ? 0 : world.level[ty * width + tx]!;
+    const { u, v } = mapView.pointToView(p.x, p.y);
+    const { du, dv } = mapView.stepToView(p.dx, p.dy);
+    const x = (u - v) * (TILE_W / 2);
+    const below = (u + v) * (TILE_H / 2);
+    const y = below - p.h * HEIGHT_STEP;
+    this.positions.set(plane.id, { x, y: y - 4 });
+    if (x < view.x - 40 || x > view.x + view.width + 40 || y < view.y - 40 || below > view.y + view.height + 90) return;
+    const heading = headingOf(du, dv);
+    const sky = p.h > ground + 0.6;
+    cars.push({ picture: `${plane.model}.${heading}.s`, u: u - 0.4, v: v - 0.4, h: ground, x, y: below - ground * HEIGHT_STEP });
+    cars.push({ picture: `${plane.model}.${heading}${p.tilt > 0 ? '.u' : p.tilt < 0 ? '.d' : ''}`, u, v, h: p.h, x, y, ...(sky ? { sky } : {}) });
+    if (plane.brokenTicks > 0) this.drawWarning(x, y - 4);
   }
 
   private drawShip(world: World, mapView: MapRenderer['view'], view: ViewRect, ship: Vehicle, cars: Sprite[], animate: boolean): void {
@@ -186,6 +217,11 @@ export class VehicleRenderer {
 
   /** Where the camera looks to follow a vehicle, also while it is in a tunnel or depot. */
   spot(world: World, map: MapRenderer, vehicle: Vehicle): { x: number; y: number } {
+    if (vehicle.flight) {
+      const at = this.aloft.get(vehicle.id) ?? { x: (vehicle.tile % world.map.width) + 0.5, y: Math.floor(vehicle.tile / world.map.width) + 0.5, h: world.level[vehicle.tile] ?? 0 };
+      const { u, v } = map.view.pointToView(at.x, at.y);
+      return { x: (u - v) * (TILE_W / 2), y: (u + v) * (TILE_H / 2) - at.h * HEIGHT_STEP - 4 };
+    }
     if (isShip(vehicle)) {
       const at = this.afloat.get(vehicle.id) ?? follow(world, vehicle, undefined);
       const c = map.view.pointToView(at.x, at.y);
@@ -251,6 +287,7 @@ export class VehicleRenderer {
   clear(): void {
     this.memory.clear();
     this.afloat.clear();
+    this.aloft.clear();
     this.obstacles.length = 0;
     this.funnels.length = 0;
     this.positions.clear();

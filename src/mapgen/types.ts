@@ -161,6 +161,8 @@ export const Occupant = {
   Industry: 2,
   /** The player's headquarters (see sim/company.ts). */
   Headquarters: 3,
+  /** An airport of the player's (see sim/airports.ts); the id is that of its hangar. */
+  Airport: 4,
 } as const;
 export type Occupant = (typeof Occupant)[keyof typeof Occupant];
 

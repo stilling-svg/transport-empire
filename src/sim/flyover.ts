@@ -160,6 +160,7 @@ function deckProblem(world: World, i: number, along: number): string | null {
   if (map.water[i] !== WaterKind.None) return 'This bridge only goes over land: use Track to cross water';
   if (map.occupant[i] === Occupant.Industry) return 'An industry is in the way';
   if (map.occupant[i] === Occupant.Headquarters) return 'Your headquarters is in the way';
+  if (map.occupant[i] === Occupant.Airport) return 'An airport is in the way';
   if (map.occupant[i] === Occupant.Town && roads[i] === 0) return 'Houses are in the way';
   if (world.stopAt[i]! >= 0) return 'A bridge cannot go over a stop or platform';
   if (world.depotAt[i]! >= 0) return 'A depot is in the way';
@@ -189,6 +190,7 @@ function rampProblem(world: World, i: number, along: number, top: boolean, level
   if (map.water[i] !== WaterKind.None) return 'The ramp would stand in water';
   if (map.occupant[i] === Occupant.Industry) return 'An industry is in the way of the ramp';
   if (map.occupant[i] === Occupant.Headquarters) return 'Your headquarters is in the way of the ramp';
+  if (map.occupant[i] === Occupant.Airport) return 'An airport is in the way of the ramp';
   if (map.occupant[i] === Occupant.Town) return 'Houses are in the way of the ramp';
   if (world.stopAt[i]! >= 0) return 'A stop or platform is in the way of the ramp';
   if (world.depotAt[i]! >= 0) return 'A depot is in the way of the ramp';

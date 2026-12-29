@@ -32,6 +32,8 @@ export interface Sprite {
   h: number;
   /** The part of the screen it shows in, at a tunnel mouth. */
   clip?: Clip;
+  /** In the air, above everything on the map. */
+  sky?: boolean;
 }
 
 interface Puff {

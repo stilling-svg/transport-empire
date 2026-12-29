@@ -2,8 +2,8 @@
 
 import { iconize, rich } from './icons.ts';
 
-export type Tool = 'view' | 'road' | 'busstop' | 'truckstop' | 'depot' | 'tunnel' | 'rail' | 'station' | 'raildepot' | 'siding' | 'bridge' | 'signal' | 'power' | 'transformer' | 'wires' | 'harbour' | 'shipyard' | 'headquarters' | 'demolish';
-export type Mode = 'road' | 'rail' | 'power' | 'ship';
+export type Tool = 'view' | 'road' | 'busstop' | 'truckstop' | 'depot' | 'tunnel' | 'rail' | 'station' | 'raildepot' | 'siding' | 'bridge' | 'signal' | 'power' | 'transformer' | 'wires' | 'harbour' | 'shipyard' | 'airport' | 'headquarters' | 'demolish';
+export type Mode = 'road' | 'rail' | 'power' | 'ship' | 'air';
 
 const TOOLS: Array<{ id: Tool; label: string; icon: string; modes?: Mode[] }> = [
   { id: 'view', label: 'View', icon: '✋' },
@@ -23,6 +23,7 @@ const TOOLS: Array<{ id: Tool; label: string; icon: string; modes?: Mode[] }> = 
   { id: 'wires', label: 'Rail wires', icon: '🚈', modes: ['power'] },
   { id: 'harbour', label: 'Harbour', icon: '⚓', modes: ['ship'] },
   { id: 'shipyard', label: 'Shipyard', icon: '🛠', modes: ['ship'] },
+  { id: 'airport', label: 'Airport', icon: '🛫', modes: ['air'] },
   { id: 'demolish', label: 'Remove', icon: '✖' },
 ];
 
@@ -32,6 +33,7 @@ const MODES: ReadonlyArray<{ id: Mode; label: string; icon: string }> = [
   { id: 'rail', label: 'Rail', icon: '🚂' },
   { id: 'power', label: 'Power', icon: '⚡' },
   { id: 'ship', label: 'Ships', icon: '🚢' },
+  { id: 'air', label: 'Planes', icon: '✈' },
 ];
 
 const HINTS: Record<Tool, string> = {
@@ -52,8 +54,9 @@ const HINTS: Record<Tool, string> = {
   wires: 'Tap a track to put wires over all of it, or drag along a part · for electric locomotives (from 1940)',
   harbour: 'Tap the coast of the sea or a lake · beside a bus stop or station they become one · hold to see what it reaches',
   shipyard: 'Tap the coast of the sea or a lake · ships are bought and serviced here',
+  airport: 'Tap empty land near a town (6 × 3 tiles, from 1935) · beside a bus stop or station they become one · hold to see what it reaches',
   headquarters: 'Tap level, empty land for your headquarters · 2 × 2 tiles · free, and you can move it later',
-  demolish: 'Drag over your roads, track, tunnels, stops, harbours, depots or power lines to remove them',
+  demolish: 'Drag over your roads, track, tunnels, stops, harbours, airports, depots or power lines to remove them',
 };
 
 export class Toolbar {
@@ -98,6 +101,7 @@ export class Toolbar {
       // Lines come first here.
       if (this.mode === 'power') onTool('power');
       if (this.mode === 'ship') onTool('harbour');
+      if (this.mode === 'air') onTool('airport');
     });
     this.setMode('road');
     this.setTool('view');
@@ -112,7 +116,7 @@ export class Toolbar {
     return this.tool;
   }
 
-  /** Whether the bar shows the tools for roads, railways, power or ships. */
+  /** Whether the bar shows the tools for roads, railways, power, ships or planes. */
   get currentMode(): Mode {
     return this.mode;
   }
@@ -123,7 +127,7 @@ export class Toolbar {
     this.showHint(HINTS[tool]);
   }
 
-  /** Switches the tool bar between road tools (🚗), rail tools (🚂), power lines (⚡) and ships (🚢). */
+  /** Switches the tool bar between road tools (🚗), rail tools (🚂), power lines (⚡), ships (🚢) and planes (✈). */
   setMode(mode: Mode): void {
     this.mode = mode;
     const m = MODES.find((x) => x.id === mode)!;

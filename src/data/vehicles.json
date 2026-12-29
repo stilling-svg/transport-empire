@@ -105,7 +105,10 @@
       ],
       "stop": "dock",
       "fromYear": 1930
-    }
+    },
+    "lapwing": { "name": "Lapwing", "speedKmh": 180, "capacity": 12, "mail": 4, "price": 55000, "runningCost": 16000, "cargo": ["passengers"], "stop": "air", "fromYear": 1935 },
+    "cormorant": { "name": "Cormorant", "speedKmh": 280, "capacity": 36, "mail": 8, "price": 130000, "runningCost": 72000, "cargo": ["passengers"], "stop": "air", "fromYear": 1948 },
+    "kittiwake": { "name": "Kittiwake Jet", "speedKmh": 420, "capacity": 80, "mail": 16, "price": 400000, "runningCost": 220000, "cargo": ["passengers"], "stop": "air", "fromYear": 1958 }
   },
   "trains": {
     "wrongWayDetour": 40,

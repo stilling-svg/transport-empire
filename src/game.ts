@@ -45,7 +45,8 @@ import { deckAt, deckOf } from './sim/flyover.ts';
 import costs from './data/costs.json' with { type: 'json' };
 import { SIGNAL_PRICE, atSignal, nextSetting, roomAt, signalProblem } from './sim/signals.ts';
 import type { LocoId, Order, ShipId, Stop, StopKind, Vehicle } from './sim/types.ts';
-import { SHIP_IDS, isRoadVehicle, isShip } from './sim/shipModels.ts';
+import { PLANE_IDS, SHIP_IDS, isRoadVehicle, isShip } from './sim/shipModels.ts';
+import { FIRST_FLIGHT, airportAt, airportsOf, planAirport, terminalTiles } from './sim/airports.ts';
 import { HARBOUR_PRICE, SHIPYARD_PRICE } from './sim/ships.ts';
 import { berthOf, bodyOf, spanAt } from './sim/water.ts';
 import { MODELS, stopKindFor, type RoadModelId } from './sim/vehicles.ts';
@@ -91,8 +92,8 @@ const WATER_NAMES: Record<number, string> = {
 const WEATHER_ICONS: Record<WeatherKind, string> = { clear: '☀', cloudy: '⛅', rain: '🌧', storm: '⛈', snow: '❄' };
 const WEATHER_NAMES: Record<WeatherKind, string> = { clear: 'Clear', cloudy: 'Cloudy', rain: 'Rain', storm: 'Thunderstorm', snow: 'Snowfall' };
 const SEASON_NAMES: Record<Season, string> = { winter: 'Winter', spring: 'Spring', summer: 'Summer', autumn: 'Autumn' };
-const PART_NAMES: Record<StopKind, string> = { rail: 'platform tile', bus: 'bus stop', truck: 'loading bay', dock: 'harbour' };
-const STOP_KIND_NAMES = { bus: 'bus stops', truck: 'loading bays', rail: 'train stations', dock: 'harbours and oil platforms' } as const;
+const PART_NAMES: Record<StopKind, string> = { rail: 'platform tile', bus: 'bus stop', truck: 'loading bay', dock: 'harbour', air: 'airport' };
+const STOP_KIND_NAMES = { bus: 'bus stops', truck: 'loading bays', rail: 'train stations', dock: 'harbours and oil platforms', air: 'airports' } as const;
 const ALL_CARGO: CargoId[] = ['passengers', 'mail', 'coal', 'grain', 'wood', 'food', 'planks', 'oil', 'fuel', 'ore', 'steel', 'cars'];
 
 const VEHICLE_STATE: Record<string, string> = {
@@ -119,10 +120,33 @@ function shipStatus(world: World, v: Vehicle): string {
   return v.state === 'idle' ? 'in the shipyard, no route' : 'being serviced';
 }
 
+function planeStatus(world: World, v: Vehicle): string {
+  const f = v.flight!;
+  const stop = world.stops.get(v.orders[v.orderIndex]?.stopId ?? -1);
+  const goal = v.goingToDepot ? 'its hangar' : (stop?.name ?? 'its airport');
+  if (v.state === 'loading') return 'at the terminal';
+  if (v.state === 'idle') return 'in the hangar, no route';
+  if (v.state === 'servicing') return 'being serviced';
+  if (v.state === 'lost') return 'waiting for a free stand';
+  switch (f.phase) {
+    case 'wait':
+      return v.brokenTicks > 0 ? `being repaired (${Math.ceil(v.brokenTicks / TICKS_PER_DAY)} days)` : f.ticks > 0 ? 'waiting for better weather' : 'waiting for the runway';
+    case 'takeoff':
+      return `taking off for ${goal}`;
+    case 'hold':
+      return `circling over ${goal}`;
+    case 'landing':
+      return `landing at ${goal}`;
+    default:
+      return `flying to ${goal}`;
+  }
+}
+
 function vehicleStatus(world: World, v: Vehicle): string {
   if (v.state === 'servicing' && v.orders.length > 1 && v.arrivals === 0) return 'about to leave the depot';
   if (v.passing) return 'overtaking';
   if (isShip(v)) return shipStatus(world, v);
+  if (v.flight) return planeStatus(world, v);
   if (v.brokenTicks > 0) return `broken down (${Math.ceil(v.brokenTicks / TICKS_PER_DAY)} days)`;
   if (v.goingToDepot && v.state === 'driving') return 'heading to the depot for service';
   if (v.state === 'driving') {
@@ -171,7 +195,7 @@ const HOLD_AFTER = 380;
 const HOLD_EVERY = 150;
 
 /** The tools that build stops, and what they build. */
-const REACH_TOOLS: Partial<Record<Tool, StopKind>> = { busstop: 'bus', truckstop: 'truck', station: 'rail', harbour: 'dock' };
+const REACH_TOOLS: Partial<Record<Tool, StopKind>> = { busstop: 'bus', truckstop: 'truck', station: 'rail', harbour: 'dock', airport: 'air' };
 
 /** "3 wagons", or "3 coaches + 1 mail" for a train with mail vans. */
 const wagonCount = (n: number, mail: number): string => (mail > 0 ? `${n} coach${n > 1 ? 'es' : ''} + ${mail} mail` : `${n} wagon${n > 1 ? 's' : ''}`);
@@ -741,6 +765,7 @@ export class Game {
         else if (tool === 'truckstop' && this.tapTile >= 0) result = this.world.placeStop(this.tapTile, 'truck');
         else if (tool === 'harbour' && this.tapTile >= 0) result = this.world.placeHarbour(this.tapTile);
         else if (tool === 'shipyard' && this.tapTile >= 0) result = this.world.placeShipyard(this.tapTile);
+        else if (tool === 'airport' && this.tapTile >= 0) result = this.world.placeAirport(this.tapTile);
         else if (tool === 'depot' && this.tapTile >= 0) result = this.world.placeDepot(this.tapTile);
         // There is only one, so there is nothing more to build with this tool.
         if (result?.ok && tool === 'headquarters') this.selectTool('view');
@@ -1045,6 +1070,17 @@ export class Game {
       const problem = headquartersProblem(this.world, at);
       this.overlay.showTiles(this.world, footprint(this.world, at), problem ? PREVIEW_BAD : PREVIEW_OK, 0.45);
       this.toolbar.showHint(problem ?? 'Headquarters · free', problem ? 'error' : 'ok');
+    } else if (tool === 'airport' && this.tapTile >= 0) {
+      const plan = planAirport(this.world, this.tapTile);
+      const early = dateOf(this.world.day).year < FIRST_FLIGHT;
+      const ok = plan.ok && !early;
+      this.overlay.showTiles(this.world, plan.tiles.length > 0 ? plan.tiles : [this.tapTile], ok ? PREVIEW_OK : PREVIEW_BAD, 0.45);
+      if (early) this.toolbar.showHint(`The first planes come in ${FIRST_FLIGHT}`, 'error');
+      else if (!plan.ok) this.toolbar.showHint(plan.reason, 'error');
+      else {
+        const parts = terminalTiles(this.world, plan.site);
+        this.toolbar.showHint(`Airport · ${formatMoney(plan.cost)}${this.joinNote(parts)} · ${this.reachNote(parts, 'air')}`, 'ok');
+      }
     } else if ((tool === 'harbour' || tool === 'shipyard') && this.tapTile >= 0) {
       const plan = this.world.planQuay(this.tapTile);
       this.overlay.showTiles(this.world, [plan.ok ? plan.tile : this.tapTile], plan.ok ? PREVIEW_OK : PREVIEW_BAD, 0.45);
@@ -1238,6 +1274,7 @@ export class Game {
         depot: 'Depot built',
         harbour: 'Harbour built',
         shipyard: 'Shipyard built · tap it to buy ships',
+        airport: 'Airport built · tap it to buy planes',
         rail: 'Track built',
         station: 'Station built',
         raildepot: 'Train depot built',
@@ -1346,7 +1383,7 @@ export class Game {
     const x = tile % map.width;
     const y = (tile - x) / map.width;
 
-    const depotId = world.depotAt[tile]!;
+    const depotId = airportAt(world, tile)?.id ?? world.depotAt[tile]!;
     if (depotId >= 0) {
       this.showDepot(depotId);
       return;
@@ -1453,7 +1490,7 @@ export class Game {
   /** "2 bus stops · 1 loading bay · 4 platform tiles". */
   private stationParts(stop: Stop): string {
     return (Object.keys(PART_NAMES) as StopKind[])
-      .map((k) => [k, tilesOf(stop, k).length] as const)
+      .map((k) => [k, k === 'air' ? airportsOf(this.world, stop).length : tilesOf(stop, k).length] as const)
       .filter(([, n]) => n > 0)
       .map(([k, n]) => `${n} ${PART_NAMES[k]}${n > 1 ? 's' : ''}`)
       .join(' · ');
@@ -1609,6 +1646,10 @@ export class Game {
       this.showShipyard(depotId);
       return;
     }
+    if (this.world.depots.get(depotId)?.kind === 'air') {
+      this.showAirport(depotId);
+      return;
+    }
     if (this.world.depots.get(depotId)?.kind === 'rail') {
       this.showTrainDepot(depotId);
       return;
@@ -1673,6 +1714,46 @@ export class Game {
               onClick: () => (m === 'ferry' ? this.buy(depotId, m) : this.chooseShipCargo(depotId, m)),
             })),
             ...list.map((v) => ({ label: `${v.brokenTicks > 0 ? '⚠ ' : ''}${v.name}`, onClick: () => this.showVehicle(v.id) })),
+          ],
+        },
+        render,
+      );
+    };
+    render();
+  }
+
+  /** An airport: planes for sale, and those that live here. */
+  private showAirport(depotId: number): void {
+    const render = (): void => {
+      const { world } = this;
+      const airport = world.airports.get(depotId);
+      if (!airport) {
+        this.closePanel();
+        return;
+      }
+      const stop = world.stops.get(world.stopAt[terminalTiles(world, airport)[0]!]!);
+      const list = world.vehiclesIn(depotId);
+      const forSale = PLANE_IDS.filter((m) => world.isAvailable(m));
+      this.showPanel(
+        {
+          title: `${stop?.name ?? 'Airport'} · ${list.length} / ${DEPOT_CAPACITY} planes`,
+          lines: [
+            ...(list.length >= DEPOT_CAPACITY
+              ? ['The hangar is full. Build another airport to buy more planes.']
+              : [
+                  ...forSale.map((m) => `${MODELS[m].name}: ${MODELS[m].capacity} passengers and ${MODELS[m].mail} bags of mail · ${MODELS[m].speedKmh} km/h · ${formatMoney(MODELS[m].runningCost)}/year to run`),
+                  'Buy a plane, then tap the airports it should visit. Long trips pay best.',
+                ]),
+          ],
+          actions: [
+            ...forSale.map((m) => ({
+              label: `${MODELS[m].name} ${formatMoney(MODELS[m].price)}`,
+              primary: m === forSale.at(-1),
+              disabled: world.buyProblem(depotId, m) !== null,
+              onClick: () => this.buy(depotId, m),
+            })),
+            ...list.map((v) => ({ label: `${v.brokenTicks > 0 ? '⚠ ' : ''}${v.name}`, onClick: () => this.showVehicle(v.id) })),
+            ...(stop ? [{ label: '✈ Passengers and mail here', onClick: () => this.showStop(stop.id) }] : []),
           ],
         },
         render,
@@ -2145,7 +2226,7 @@ export class Game {
   private addRouteStop(tile: number): void {
     const edit = this.routeEdit!;
     const v = this.world.vehicles.find((x) => x.id === edit.vehicleId);
-    const stopId = v && isShip(v) ? this.harbourNear(tile) : tile >= 0 ? this.world.stopAt[tile]! : -1;
+    const stopId = v && isShip(v) ? this.harbourNear(tile) : v?.flight ? this.airportNear(tile) : tile >= 0 ? this.world.stopAt[tile]! : -1;
     if (!v || stopId < 0) {
       this.toolbar.showHint('Tap a stop to add it to the route', 'error', true);
       return;
@@ -2162,6 +2243,13 @@ export class Game {
     }
     edit.orders.push({ stopId, fullLoad: false });
     this.showRouteEditor();
+  }
+
+  /** The station of the airport that a tapped tile belongs to. */
+  private airportNear(tile: number): number {
+    const airport = tile < 0 ? undefined : airportAt(this.world, tile);
+    if (airport) return this.world.stopAt[terminalTiles(this.world, airport)[0]!]!;
+    return tile < 0 ? -1 : this.world.stopAt[tile]!;
   }
 
   /** The harbour or platform at a tapped tile or right beside it: a ship lying there may be in the way. */
@@ -2521,7 +2609,7 @@ export class Game {
   private showStationList(): void {
     const w = this.world;
     const list = [...w.stops.values()].filter((st) => !st.owner).sort((a, b) => a.name.localeCompare(b.name));
-    const icon = { rail: '🚉', bus: '🚏', truck: '📦', dock: '⚓' } as const;
+    const icon = { rail: '🚉', bus: '🚏', truck: '📦', dock: '⚓', air: '✈' } as const;
     this.showPanel({
       title: `🚉 Stations (${list.length})`,
       lines: list.length ? [] : ['No stations yet.'],

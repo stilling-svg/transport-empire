@@ -16,7 +16,9 @@ import { Finance } from './finance.ts';
 import { WIRE_PRICE, isElectric, planWires, routeWired, tidyWires, type WirePlan } from './electric.ts';
 import { footprint, headquartersProblem, monthlyCompany, newCompany, setHeadquarters, type Company } from './company.ts';
 import { updateDrawbridges, type Drawbridge } from './drawbridges.ts';
-import { isRoadVehicle, isShip, isShipModel } from './shipModels.ts';
+import { isPlaneModel, isRoadVehicle, isShip, isShipModel } from './shipModels.ts';
+import { FIRST_FLIGHT, PLANES, airportAt, airportTiles, hangarTile, occupyAirport, planAirport, planeUsing, terminalTiles } from './airports.ts';
+import { newFlight } from './planes.ts';
 import { SHIPYARD_PRICE, inShipyard, planQuay, shipAt, type QuayPlan } from './ships.ts';
 import { berthOf } from './water.ts';
 import { dailyRivals, foundRivals, rivalAccounts, type Rival } from './rivals.ts';
@@ -62,7 +64,7 @@ import { SIGNAL_PRICE, nextSetting, signalProblem } from './signals.ts';
 import { recordStroke } from './strokes.ts';
 import { cutSide, onItsWay, separateTracks } from './parallel.ts';
 import { above, planTunnel, tunnelAt, type TunnelKind, type TunnelPlan } from './tunnels.ts';
-import type { Depot, IndustryStats, LocoId, Modifiers, ModelId, NewsItem, NewsKind, Order, Stop, Vehicle } from './types.ts';
+import type { Airport, Depot, IndustryStats, LocoId, Modifiers, ModelId, NewsItem, NewsKind, Order, Stop, Vehicle } from './types.ts';
 import {
   MODELS,
   buildOccupancy,
@@ -83,6 +85,7 @@ export interface ActionResult {
 
 interface Snapshot {
   quays: Array<[number, number]>;
+  airports: Airport[];
   wires: Uint8Array;
   signals: Uint8Array;
   strokes: Uint16Array;
@@ -137,6 +140,8 @@ export class World {
   readonly wires: Uint8Array;
   /** Harbours, shipyards and platforms in the water, with the side where ships lie (see water.ts). */
   readonly quays = new Map<number, number>();
+  /** Airports by the id of their hangar. */
+  readonly airports = new Map<number, Airport>();
   /** Bridges that are opening or were open for a ship just now, by the first tile of the span. */
   readonly drawbridges = new Map<number, Drawbridge>();
   /** Goes up when an oil platform opens or closes. */
@@ -426,7 +431,7 @@ export class World {
   private announceNewVehicles(): void {
     const year = this.year;
     for (const m of Object.keys(MODELS) as RoadModelId[]) {
-      if (MODELS[m].fromYear === year) this.addNews(`New vehicle: ${MODELS[m].name} is now for sale in road depots`, 'good');
+      if (MODELS[m].fromYear === year) this.addNews(`New vehicle: ${MODELS[m].name} is now for sale ${isPlaneModel(m) ? 'at airports' : 'in road depots'}`, 'good');
     }
     for (const l of LOCO_IDS) {
       if (LOCOS[l].fromYear === year) this.addNews(`New locomotive: ${LOCOS[l].name} (${LOCOS[l].speedKmh} km/h) is now for sale`, 'good');
@@ -492,7 +497,7 @@ export class World {
     for (const s of this.stops.values()) {
       if (s.rig === undefined && !s.owner) for (const k of s.kinds) value += priceOf(k);
     }
-    for (const d of this.depots.values()) if (!d.owner) value += d.kind === 'ship' ? SHIPYARD_PRICE : costs.depot;
+    for (const d of this.depots.values()) if (!d.owner) value += d.kind === 'air' ? PLANES.airport : d.kind === 'ship' ? SHIPYARD_PRICE : costs.depot;
     return value;
   }
 
@@ -890,7 +895,7 @@ export class World {
       stop.tiles = [...stop.tiles, ...tiles];
       stop.kinds = [...stop.kinds, ...kinds];
       Object.assign(stop, stopCatchment(this.map, stop));
-      if (kind === 'rail' && !hadRail) stop.name = this.stopName(tiles[0]!, kind, stop.industries, stop);
+      if ((kind === 'rail' && !hadRail) || (kind === 'air' && !stop.kinds.includes('rail'))) stop.name = this.stopName(tiles[0]!, kind, stop.industries, stop);
     } else {
       const reach = stopCatchment(this.map, { tiles: [...tiles], kinds });
       stop = { id: this.nextStopId++, tile: tiles[0]!, tiles: [...tiles], kinds, name: this.stopName(tiles[0]!, kind, reach.industries), waiting: {}, ...reach, ...this.mark() };
@@ -1023,7 +1028,7 @@ export class World {
     let reason: string | undefined;
     const busy = new Set<number>();
     for (const v of this.vehicles) {
-      if (isShip(v) && (v.state === 'servicing' || v.state === 'idle')) continue;
+      if (v.flight || (isShip(v) && (v.state === 'servicing' || v.state === 'idle'))) continue;
       if (v.model === 'train') {
         if (v.state === 'servicing' || v.state === 'idle') busy.add(v.tile);
         continue;
@@ -1085,6 +1090,13 @@ export class World {
       }
       if (this.actor === 0 && (this.stops.get(this.stopAt[i]!)?.owner || this.depots.get(this.depotAt[i]!)?.owner)) {
         reason ??= `This belongs to ${this.rivalAt(i)}`;
+        continue;
+      }
+      const airport = airportAt(this, i);
+      if (airport) {
+        const why = this.demolishAirport(airport);
+        if (why) reason ??= why;
+        else removed++;
         continue;
       }
       if (this.quays.has(i)) {
@@ -1235,6 +1247,45 @@ export class World {
     return { ok: true, cost };
   }
 
+  /** Builds an airport around a tapped tile. It joins the station it touches. */
+  placeAirport(tapped: number): ActionResult {
+    if (dateOf(this.day).year < FIRST_FLIGHT) return { ok: false, cost: 0, reason: `The first planes come in ${FIRST_FLIGHT}` };
+    const plan = planAirport(this, tapped);
+    if (!plan.ok) return { ok: false, cost: 0, reason: plan.reason };
+    const stand = terminalTiles(this, plan.site);
+    const refused = this.refusingTown(stand, 'air') ?? this.stationFull(stand);
+    if (refused) return { ok: false, cost: 0, reason: refused };
+    if (!this.finance.canAfford(plan.cost)) return { ok: false, cost: plan.cost, reason: NOT_ENOUGH_MONEY };
+    this.saveUndo(plan.cost);
+    const airport: Airport = { id: this.nextDepotId++, ...plan.site };
+    for (const i of plan.tiles) {
+      this.clearForBuilding(i);
+      this.setLevel(i, plan.level);
+    }
+    this.airports.set(airport.id, airport);
+    occupyAirport(this, airport, true);
+    const hangar = hangarTile(this, airport);
+    this.depots.set(airport.id, { id: airport.id, tile: hangar, kind: 'air' });
+    this.depotAt[hangar] = airport.id;
+    const reason = this.addStop(stand, 'air');
+    this.replanAfterMerge();
+    this.finance.spend('construction', plan.cost);
+    return { ok: true, cost: plan.cost, reason };
+  }
+
+  /** Removes an airport; returns why it has to stay, if so. */
+  private demolishAirport(airport: Airport): string | null {
+    if (this.vehiclesIn(airport.id).length > 0) return 'Sell this airport’s planes first';
+    if (planeUsing(this, airport.id)) return 'A plane is at this airport';
+    for (const t of terminalTiles(this, airport)) this.removeStop(t);
+    this.depotAt[hangarTile(this, airport)] = -1;
+    this.depots.delete(airport.id);
+    occupyAirport(this, airport, false);
+    this.airports.delete(airport.id);
+    for (const t of airportTiles(this, airport)) this.setLevel(t, this.map.heights[t]!);
+    return null;
+  }
+
   /** Removes a harbour or shipyard; returns why it has to stay, if so. */
   private demolishQuay(i: number): string | null {
     const stop = this.stops.get(this.stopAt[i]!);
@@ -1332,6 +1383,7 @@ export class World {
     const depot = this.depots.get(depotId);
     if (!depot) return 'No such depot';
     if (isShipModel(model) !== (depot.kind === 'ship')) return isShipModel(model) ? 'Ships are bought in shipyards' : 'Only ships are bought in shipyards';
+    if (isPlaneModel(model) !== (depot.kind === 'air')) return isPlaneModel(model) ? 'Planes are bought at airports' : 'Only planes are bought at airports';
     if ((model === 'train') !== (depot.kind === 'rail')) {
       return model === 'train' ? 'Trains are bought in train depots' : 'Road vehicles are bought in road depots';
     }
@@ -1380,6 +1432,8 @@ export class World {
       loadFrom: -1,
       loadTick: 0,
       price: info.price,
+      ...(isPlaneModel(model) ? { flight: newFlight(depotId) } : {}),
+      ...(info.mail ? { mail: { cargo: 'mail', wagons: 0, capacity: info.mail, load: 0, loadFrom: -1, loadTick: 0 } } : {}),
       ...this.mark(),
       profitThisYear: 0,
       profitLastYear: 0,
@@ -1672,6 +1726,8 @@ export class World {
     const rigs = [...this.stops.values()].filter(foreign);
     const depots = [...this.depots.values()].filter(foreign);
     this.stops.clear();
+    for (const p of this.airports.values()) occupyAirport(this, p, false);
+    this.airports.clear();
     this.quays.clear();
     for (const [i, bit] of s.quays) this.quays.set(i, bit);
     for (const st of s.stops) {
@@ -1694,6 +1750,7 @@ export class World {
     this.depots.clear();
     for (const d of s.depots) if (!foreign(d)) this.depots.set(d.id, { ...d });
     for (const d of depots) this.depots.set(d.id, d);
+    for (const p of s.airports) this.restoreAirport({ ...p });
     if (s.cost > 0) this.finance.spend('construction', -s.cost);
     // Vehicles left without a road or track under them are sold; the rest re-plan.
     for (let k = this.vehicles.length - 1; k >= 0; k--) {
@@ -1708,7 +1765,7 @@ export class World {
         }
         continue;
       }
-      const gone = isShip(v) ? v.state === 'idle' && !this.depots.has(v.depotId) : this.roads[v.tile] === 0;
+      const gone = v.flight ? !this.airports.has(v.depotId) : isShip(v) ? v.state === 'idle' && !this.depots.has(v.depotId) : this.roads[v.tile] === 0;
       if (gone) this.as(v.owner ?? 0, () => this.sellVehicle(v.id));
       else if (v.state !== 'idle') {
         if (v.loadingAt >= 0 && !this.stops.has(v.loadingAt)) v.loadingAt = -1;
@@ -1716,6 +1773,20 @@ export class World {
       }
     }
     return true;
+  }
+
+  /** Undo: an airport is there again, unless somebody has built on its land since. */
+  private restoreAirport(p: Airport): void {
+    const tiles = airportTiles(this, p);
+    if (tiles.every((t) => this.map.occupant[t] === Occupant.None && this.roads[t] === 0 && this.rails[t] === 0)) {
+      this.airports.set(p.id, p);
+      occupyAirport(this, p, true);
+      return;
+    }
+    for (const t of terminalTiles(this, p)) this.removeStop(t);
+    this.depotAt[hangarTile(this, p)] = -1;
+    this.depots.delete(p.id);
+    for (const t of tiles) this.setLevel(t, this.map.heights[t]!);
   }
 
   /** Gives stations that were one again their own cargo, and routes their own stops. */
@@ -1744,6 +1815,7 @@ export class World {
   private snapshot(cost: number): Snapshot {
     return {
       quays: [...this.quays],
+      airports: [...this.airports.values()].map((p) => ({ ...p })),
       roads: this.roads.slice(),
       rails: this.rails.slice(),
       power: this.power.slice(),
@@ -1858,7 +1930,8 @@ export class World {
     }
     const town = best && best.d <= 24 ? best.name : 'Countryside';
     let base = town;
-    if (kind === 'dock') base = `${town} Harbour`;
+    if (kind === 'air') base = `${town} Airport`;
+    else if (kind === 'dock') base = `${town} Harbour`;
     else if (kind === 'rail') base = `${town} Station`;
     else if (kind === 'truck') {
       const ind = industries[0] !== undefined ? this.map.industries[industries[0]] : undefined;

@@ -34,6 +34,8 @@ export class Soundscape {
   private world: World | null = null;
   /** Vehicles that stood at a stop when we last looked. */
   private loading = new Set<number>();
+  /** Planes that are taking off. */
+  private starting: ReadonlySet<number> = new Set();
   private sinceLook = 0;
   private nextBird = 5;
 
@@ -64,12 +66,22 @@ export class Soundscape {
   private vehicles(world: World, ear: Ear, speed: number): void {
     let steam = 0;
     const loading = new Set<number>();
+    const starting = new Set<number>();
     for (const v of world.vehicles) {
       if (v.state === 'loading') {
         loading.add(v.id);
         continue;
       }
       if (v.state !== 'driving' || v.brokenTicks > 0 || (v.tile >= world.size && !twinOf(world.rails, v.tile - world.size))) continue;
+      if (v.flight) {
+        const up = v.flight.phase === 'takeoff';
+        if (up && !this.starting.has(v.id)) {
+          const { gain, pan } = hear(ear, v.tile);
+          if (gain > 0) this.audio.play(v.model === 'kittiwake' ? 'jet' : 'propellers', { gain, pan, rate: v.model === 'cormorant' ? 0.85 : 1 });
+        }
+        if (up) starting.add(v.id);
+        continue;
+      }
       const train = v.model === 'train';
       const left = this.loading.has(v.id);
       if (!left && !(train && v.loco === 'kestrel')) continue;
@@ -82,6 +94,7 @@ export class Soundscape {
       else if (left && Math.random() < 0.2) this.audio.play('horn', { gain, pan, rate: 0.9 + (v.id % 6) * 0.04 });
     }
     this.loading = loading;
+    this.starting = starting;
     this.audio.loop('chuff', steam, Math.min(1.6, Math.sqrt(speed)));
   }
 
