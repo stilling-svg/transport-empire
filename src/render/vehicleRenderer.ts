@@ -6,7 +6,7 @@ import { TICKS_PER_DAY } from '../sim/constants.ts';
 import type { Vehicle } from '../sim/types.ts';
 import { ontoDeck } from '../sim/flyover.ts';
 import { isShip } from '../sim/shipModels.ts';
-import { glide, type Aloft } from './planeView.ts';
+import { between, glide, type Aloft } from './planeView.ts';
 import { follow, type Afloat } from './shipView.ts';
 import { canTilt } from './slopes.ts';
 import type { World } from '../sim/world.ts';
@@ -71,7 +71,10 @@ export class VehicleRenderer {
   private positions = new Map<number, { x: number; y: number }>();
   private readonly memory = new Map<number, Memory>();
   private readonly afloat = new Map<number, Afloat>();
-  private readonly aloft = new Map<number, Aloft>();
+  /** Planes at the last two ticks; they are drawn `part` of the way between these. */
+  private readonly aloft = new Map<number, { was?: Aloft; now: Aloft }>();
+  private part = 1;
+  private drewAny = false;
   /** Road vehicles as last drawn (in map tiles), for the town traffic to avoid. */
   readonly obstacles: Obstacle[] = [];
   /** Chimneys of the steam engines as last drawn. */
@@ -79,6 +82,32 @@ export class VehicleRenderer {
 
   constructor() {
     this.layer.addChild(this.live.mesh, this.signs);
+  }
+
+  /** Notes where the planes are; to be called after each tick. */
+  track(world: World): void {
+    for (const v of world.vehicles) {
+      if (!v.flight) continue;
+      const was = this.aloft.get(v.id)?.now;
+      const now = glide(world, v, was);
+      if (!now) this.aloft.delete(v.id);
+      else if (now !== was) this.aloft.set(v.id, { was, now });
+    }
+  }
+
+  /** How much of the next tick has passed (0 to 1). */
+  setPart(part: number): void {
+    this.part = part;
+  }
+
+  private planeAt(world: World, v: Vehicle): Aloft | null {
+    let p = this.aloft.get(v.id);
+    if (!p) {
+      const now = glide(world, v, undefined);
+      if (!now) return null;
+      this.aloft.set(v.id, (p = { now }));
+    }
+    return between(p.was, p.now, this.part);
   }
 
   /**
@@ -164,16 +193,15 @@ export class VehicleRenderer {
       map.coverVehicle(this.quads, world, c.u, c.v, c.h, clip);
     }
     this.live.set(this.quads);
-    return any;
+    // Once more when the last one has gone, so that no picture of it stays behind.
+    const changed = any || this.drewAny;
+    this.drewAny = any;
+    return changed;
   }
 
   private drawPlane(world: World, mapView: MapRenderer['view'], view: ViewRect, plane: Vehicle, cars: Sprite[]): void {
-    const p = glide(world, plane, this.aloft.get(plane.id));
-    if (!p) {
-      this.aloft.delete(plane.id);
-      return;
-    }
-    this.aloft.set(plane.id, p);
+    const p = this.planeAt(world, plane);
+    if (!p) return;
     const { width, height } = world.map;
     const [tx, ty] = [Math.floor(p.x), Math.floor(p.y)];
     const ground = tx < 0 || ty < 0 || tx >= width || ty >= height ? 0 : world.level[ty * width + tx]!;
@@ -218,7 +246,7 @@ export class VehicleRenderer {
   /** Where the camera looks to follow a vehicle, also while it is in a tunnel or depot. */
   spot(world: World, map: MapRenderer, vehicle: Vehicle): { x: number; y: number } {
     if (vehicle.flight) {
-      const at = this.aloft.get(vehicle.id) ?? { x: (vehicle.tile % world.map.width) + 0.5, y: Math.floor(vehicle.tile / world.map.width) + 0.5, h: world.level[vehicle.tile] ?? 0 };
+      const at = this.planeAt(world, vehicle) ?? { x: (vehicle.tile % world.map.width) + 0.5, y: Math.floor(vehicle.tile / world.map.width) + 0.5, h: world.level[vehicle.tile] ?? 0 };
       const { u, v } = map.view.pointToView(at.x, at.y);
       return { x: (u - v) * (TILE_W / 2), y: (u + v) * (TILE_H / 2) - at.h * HEIGHT_STEP - 4 };
     }

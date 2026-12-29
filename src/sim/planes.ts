@@ -11,9 +11,18 @@ import { arrive, enterDepot, planToTarget, targetStop, tilesPerDay, type RoadMod
 import { weatherAt } from './weather.ts';
 import type { World } from './world.ts';
 
-const TAKEOFF_TICKS = Math.round(PLANES.takeoffDays * TICKS_PER_DAY);
-const LANDING_TICKS = Math.round(PLANES.landingDays * TICKS_PER_DAY);
-export { LANDING_TICKS, TAKEOFF_TICKS };
+/** Tiles a plane flies in a tick. */
+export const pace = (v: Vehicle): number => tilesPerDay(v.model as RoadModelId) / TICKS_PER_DAY;
+/** How long it rolls to the start of the runway. */
+export const TAXI_TICKS = Math.round(PLANES.taxiDays * TICKS_PER_DAY);
+/** Tiles from the start of the runway to the gate in the air beyond it, and from the gate before it to the farthest stand. */
+export const TAKEOFF_ROLL = PLANES.length - 1 + PLANES.approach;
+export const LANDING_ROLL = PLANES.approach + PLANES.stands;
+/** Fast planes need less time: they speed up from standing still to their pace in the air, and the other way round. */
+export const takeoffTicks = (v: Vehicle): number => TAXI_TICKS + Math.round(TAKEOFF_ROLL / (PLANES.rollPace * pace(v)));
+export const landingTicks = (v: Vehicle): number => Math.round(LANDING_ROLL / (PLANES.rollPace * pace(v)));
+/** Ticks for one circle in front of the runway. */
+export const circleTicks = (v: Vehicle): number => Math.round((2 * Math.PI * PLANES.circle) / pace(v));
 
 export const airborne = (f: Flight): boolean => f.phase === 'air' || f.phase === 'hold';
 const onRunway = (f: Flight): boolean => f.phase === 'takeoff' || f.phase === 'landing';
@@ -141,7 +150,7 @@ function tryLanding(world: World, v: Vehicle, f: Flight): boolean {
   if (flights(world, f.airport, (o) => o.phase === 'hold', v).some((o) => f.phase === 'air' || o.flight!.ticks > f.ticks || (o.flight!.ticks === f.ticks && o.id < v.id))) return false;
   const stand = freeStand(world, f.airport);
   if (stand < 0) return false;
-  Object.assign(f, { phase: 'landing', stand, ticks: LANDING_TICKS });
+  Object.assign(f, { phase: 'landing', stand, ticks: landingTicks(v) });
   return true;
 }
 
@@ -166,7 +175,7 @@ export function fly(world: World, v: Vehicle): void {
       const to = pointAt(goal, 2.5, 0);
       f.way = between(gate(from, 1, true), to) <= between(gate(from, -1, true), to) ? 1 : -1;
       f.phase = 'takeoff';
-      f.ticks = TAKEOFF_TICKS;
+      f.ticks = takeoffTicks(v);
       return;
     }
     case 'takeoff': {
@@ -184,7 +193,7 @@ export function fly(world: World, v: Vehicle): void {
     }
     case 'air': {
       if (!world.airports.has(f.airport)) return planToTarget(world, v);
-      const step = Math.min(tilesPerDay(v.model as RoadModelId) / TICKS_PER_DAY, f.far - f.gone);
+      const step = Math.min(pace(v), f.far - f.gone);
       if (f.far > 0) {
         const left = f.far - f.gone;
         if (left > 0) {
@@ -202,7 +211,8 @@ export function fly(world: World, v: Vehicle): void {
     }
     case 'hold':
       if (!world.airports.has(f.airport)) return planToTarget(world, v);
-      if (!tryLanding(world, v, f)) f.ticks++;
+      // It leaves the circle where that meets the way to the runway.
+      if (f.ticks % circleTicks(v) !== 0 || !tryLanding(world, v, f)) f.ticks++;
       return;
     case 'landing': {
       if (--f.ticks > 0) return;

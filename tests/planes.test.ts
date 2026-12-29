@@ -2,11 +2,12 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { Occupant, WaterKind } from '../src/mapgen/types.ts';
 import { PLANES, airportTiles, planAirport, terminalTiles } from '../src/sim/airports.ts';
 import { loadGame, saveGame } from '../src/sim/save.ts';
+import { pace } from '../src/sim/planes.ts';
 import { hasKind } from '../src/sim/stations.ts';
 import type { Vehicle } from '../src/sim/types.ts';
 import { MODELS } from '../src/sim/vehicles.ts';
 import { World } from '../src/sim/world.ts';
-import { glide, type Aloft } from '../src/render/planeView.ts';
+import { between, glide, type Aloft } from '../src/render/planeView.ts';
 import { addTown, flatMap, row, setWater } from './helpers.ts';
 
 const W = 100;
@@ -246,29 +247,50 @@ describe('planes', () => {
 });
 
 describe('the picture of a plane', () => {
-  it('moves without jumps from the hangar to the other airport and back', () => {
-    const s = scene();
-    const planes = [0, 1, 2, 3, 4].map((k) => s.w.buyVehicle(k % 2 ? s.homeB : s.homeA, 'lapwing')!);
+  /** Follows planes of one model for a while and checks each step. */
+  const watch = (model: 'lapwing' | 'cormorant' | 'kittiwake', count: number): { circled: boolean; tilts: number[] } => {
+    const s = scene(1959);
+    const planes = Array.from({ length: count }, (_, k) => s.w.buyVehicle(k % 2 ? s.homeB : s.homeA, model)!);
     for (const p of planes) s.w.setRoute(p.id, [s.a, s.b]);
     const last = new Map<number, Aloft>();
+    const steps = new Map<number, number>();
     const tilts = new Set<number>();
-    run(s.w, 200, () => {
+    let circled = false;
+    const speed = pace(planes[0]!);
+    run(s.w, 250, () => {
       for (const p of planes) {
-        const now = glide(s.w, p, last.get(p.id));
+        if (p.flight!.phase === 'hold') circled = true;
         const was = last.get(p.id);
+        const now = glide(s.w, p, was);
         if (!now) {
           last.delete(p.id);
+          steps.delete(p.id);
           continue;
         }
         if (was) {
-          expect(Math.hypot(now.x - was.x, now.y - was.y)).toBeLessThan(1.2);
-          expect(Math.abs(now.h - was.h)).toBeLessThan(1.6);
+          const step = Math.hypot(now.x - was.x, now.y - was.y);
+          // Never faster than it flies (but for a little catching up), and no jerks.
+          expect(step).toBeLessThan(speed * 1.61);
+          expect(Math.abs(step - (steps.get(p.id) ?? step))).toBeLessThan(speed * 0.45);
+          expect(Math.abs(now.h - was.h)).toBeLessThan(1);
+          steps.set(p.id, step);
+          // Between two ticks it is between the two places.
+          const half = between(was, now, 0.5);
+          expect(half.x).toBeCloseTo((was.x + now.x) / 2);
         }
         expect(Math.hypot(now.dx, now.dy)).toBeCloseTo(1);
         tilts.add(now.tilt);
         last.set(p.id, now);
       }
     });
-    expect([...tilts].sort()).toEqual([-1, 0, 1]);
+    return { circled, tilts: [...tilts].sort() };
+  };
+
+  it('moves evenly from the hangar to the other airport and back', () => {
+    for (const model of ['lapwing', 'cormorant', 'kittiwake'] as const) expect(watch(model, 1).tilts).toEqual([-1, 0, 1]);
+  });
+
+  it('moves evenly in a queue for the runway too', () => {
+    expect(watch('lapwing', 8).circled || watch('cormorant', 8).circled).toBe(true);
   });
 });

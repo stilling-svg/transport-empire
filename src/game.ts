@@ -533,10 +533,12 @@ export class Game {
         this.accumulator -= Math.floor(this.accumulator);
         for (let t = 0; t < ticks && this.world.status !== 'bankrupt'; t++) {
           this.world.step();
+          if (t >= ticks - 2) this.vehicles.track(this.world);
           if (this.world.gameEvents.length > 0) break;
         }
       }
       if (this.renderer.refreshDirty()) this.needsRender = true;
+      this.vehicles.setPart(this.accumulator);
       this.keepFollowing();
       this.camera.update(dt / 1000);
       this.placeArrows();

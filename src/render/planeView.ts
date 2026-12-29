@@ -1,21 +1,23 @@
-/** Where planes are drawn: taxiing, rolling, climbing, circling and coming down. Plain logic, no drawing. */
+/**
+ * Where planes are drawn: taxiing, rolling, climbing, circling and coming down.
+ * Plain logic, no drawing. A plane moves up to half a tile in a tick, so its
+ * picture is worked out for every tick and drawn between the last two.
+ */
 import { PLANES, pointAt, runwayDir } from '../sim/airports.ts';
-import { LANDING_TICKS, TAKEOFF_TICKS } from '../sim/planes.ts';
+import { LANDING_ROLL, TAKEOFF_ROLL, TAXI_TICKS, circleTicks, landingTicks, pace, takeoffTicks } from '../sim/planes.ts';
 import type { Airport, Vehicle } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 
 /** Height over the runway when a plane passes the gate in the air beyond it (see planes.ts), in steps. */
 const GATE_HEIGHT = 3;
-/** Steps up or down per tile of flight, and how fast it turns (ticks). */
+/** Steps up or down per tile of flight. */
 const CLIMB = 1.1;
-const TURN = 5;
+/** Ticks to follow a turn: the way it goes, the way it points, and up or down. */
+const EASE = 4;
+const TURN = 4;
+const LIFT = 5;
 /** Tiles per tick when it rolls to its place. */
 const TAXI = 0.1;
-/** The most a plane moves on screen in a tick, so that it glides out of its circle onto the approach. */
-const FASTEST = 1;
-/** Radius and pace of the circles while it waits for the runway. */
-const CIRCLE = 3;
-const CIRCLING = 0.075;
 
 export interface Aloft {
   x: number;
@@ -29,7 +31,11 @@ export interface Aloft {
   tick: number;
 }
 
-const mix = (a: number, b: number, t: number): number => a + (b - a) * Math.max(0, Math.min(1, t));
+const clamp = (t: number): number => Math.max(0, Math.min(1, t));
+const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+const gently = (t: number): number => clamp(t) ** 2 * (3 - 2 * clamp(t));
+/** A way of length `far` in `ticks` that starts slowly and ends at `speed` tiles per tick. */
+const speedUp = (t: number, far: number, speed: number, ticks: number): number => far * gently(t) + speed * ticks * (t ** 3 - t ** 2);
 export const levelOf = (world: World, p: Airport): number => world.level[world.depots.get(p.id)?.tile ?? 0]!;
 
 /** Where a plane should be now, or null while it is in the hangar. */
@@ -52,39 +58,37 @@ export function planeGoal(world: World, v: Vehicle): Omit<Aloft, 'tick'> | null 
       return { x: at.x, y: at.y, h: base, dx: nose.x - at.x, dy: nose.y - at.y, tilt: 0 };
     }
     case 'takeoff': {
-      const t = 1 - f.ticks / TAKEOFF_TICKS;
       const from = f.stand < 0 ? last : 1 + f.stand;
-      if (t < 0.12) {
-        const at = pointAt(p, from, mix(1, 0, t / 0.12));
+      const gone = takeoffTicks(v) - f.ticks;
+      if (gone < TAXI_TICKS) {
+        // Out to the runway and back to its start.
+        const t = clamp(gone / TAXI_TICKS);
+        const at = pointAt(p, mix(from, start, gently((t - 0.15) / 0.85)), 1 - gently(t / 0.35));
         return { x: at.x, y: at.y, h: base, dx: -rx, dy: -ry, tilt: 0 };
       }
-      if (t < 0.45) {
-        const at = pointAt(p, mix(from, start, (t - 0.12) / 0.3), 0);
-        return { x: at.x, y: at.y, h: base, dx: t < 0.4 ? -rx : rx, dy: t < 0.4 ? -ry : ry, tilt: 0 };
-      }
       // Faster and faster along the runway and off the ground near its end.
-      const far = ((t - 0.45) / 0.55) ** 1.7 * (last + PLANES.approach);
+      const roll = takeoffTicks(v) - TAXI_TICKS;
+      const far = speedUp(clamp((gone - TAXI_TICKS) / roll), TAKEOFF_ROLL, pace(v), roll);
       const at = pointAt(p, start, 0);
-      const up = Math.max(0, far - last * 0.75) / (PLANES.approach + last * 0.25);
-      return { x: at.x + rx * far, y: at.y + ry * far, h: base + up * GATE_HEIGHT, dx: rx, dy: ry, tilt: up > 0 ? 1 : 0 };
+      const up = clamp((far - last * 0.6) / (TAKEOFF_ROLL - last * 0.6));
+      return { x: at.x + rx * far, y: at.y + ry * far, h: base + up ** 1.5 * GATE_HEIGHT, dx: rx, dy: ry, tilt: up > 0 ? 1 : 0 };
     }
     case 'landing': {
-      const t = 1 - f.ticks / LANDING_TICKS;
+      const ticks = landingTicks(v);
       // Down to the start of the runway, then slower and slower to its place.
-      const stop = Math.abs(1 + f.stand - start);
-      const total = PLANES.approach + Math.max(stop, last * 0.6);
-      const far = (1 - (1 - t) ** 1.8) * total;
+      const total = PLANES.approach + Math.max(Math.abs(1 + f.stand - start), 2.5);
+      const far = total - speedUp(clamp(f.ticks / ticks), total, pace(v) * (total / LANDING_ROLL), ticks);
       const at = pointAt(p, start, 0);
-      const up = Math.max(0, PLANES.approach + 0.6 - far) / (PLANES.approach + 0.6);
+      const up = clamp((PLANES.approach + 0.8 - far) / (PLANES.approach + 0.8));
       return { x: at.x + rx * (far - PLANES.approach), y: at.y + ry * (far - PLANES.approach), h: base + up * GATE_HEIGHT, dx: rx, dy: ry, tilt: up > 0 ? -1 : 0 };
     }
     case 'hold': {
       // A circle that touches the gate.
-      const turn = f.ticks * CIRCLING;
+      const turn = ((f.ticks % circleTicks(v)) / circleTicks(v)) * 2 * Math.PI;
       const [sx, sy] = [-ry, rx];
-      const x = f.toX + sx * CIRCLE * (1 - Math.cos(turn)) + rx * CIRCLE * Math.sin(turn);
-      const y = f.toY + sy * CIRCLE * (1 - Math.cos(turn)) + ry * CIRCLE * Math.sin(turn);
-      return { x, y, h: base + GATE_HEIGHT + 2, dx: rx * Math.cos(turn) + sx * Math.sin(turn), dy: ry * Math.cos(turn) + sy * Math.sin(turn), tilt: 0 };
+      const x = f.toX + sx * PLANES.circle * (1 - Math.cos(turn)) + rx * PLANES.circle * Math.sin(turn);
+      const y = f.toY + sy * PLANES.circle * (1 - Math.cos(turn)) + ry * PLANES.circle * Math.sin(turn);
+      return { x, y, h: base + GATE_HEIGHT, dx: rx * Math.cos(turn) + sx * Math.sin(turn), dy: ry * Math.cos(turn) + sy * Math.sin(turn), tilt: 0 };
     }
     case 'air': {
       const left = Math.hypot(f.toX - f.x, f.toY - f.y);
@@ -95,37 +99,37 @@ export function planeGoal(world: World, v: Vehicle): Omit<Aloft, 'tick'> | null 
   return { x: f.x, y: f.y, h: base, dx: rx, dy: ry, tilt: 0 };
 }
 
-/** Moves the picture of a plane towards where it should be; null in the hangar. */
+/** Moves the picture of a plane on to this tick; null in the hangar. */
 export function glide(world: World, v: Vehicle, was: Aloft | undefined): Aloft | null {
   const goal = planeGoal(world, v);
   if (!goal) return null;
-  const { phase } = v.flight!;
-  if (!was) return { ...goal, ...(goal.dx === 0 && goal.dy === 0 ? { dx: 1 } : {}), tick: world.tick };
+  const [mx, my] = was ? [goal.x - was.x, goal.y - was.y] : [0, 0];
+  const d = Math.hypot(mx, my);
+  if (!was || d > 12) return { ...goal, ...(goal.dx === 0 && goal.dy === 0 ? { dx: 1 } : {}), tick: world.tick };
   const ticks = Math.max(0, world.tick - was.tick);
   if (ticks === 0) return was;
-  // Heading: over one side when it turns right round.
+  const { phase } = v.flight!;
+  const parked = phase === 'stand' || phase === 'wait';
+  // Corners become curves, and it never moves faster than a plane can.
+  const step = Math.min(d * (1 - Math.exp(-ticks / EASE)), (parked ? TAXI : pace(v) * 1.6) * ticks);
+  const [sx, sy] = d > 0 ? [(mx / d) * step, (my / d) * step] : [0, 0];
+  // It points the way it moves; at its stand it turns to the terminal.
+  const moving = step > 0.02 * ticks;
+  const [nx, ny] = moving ? [sx / step, sy / step] : [goal.dx, goal.dy];
   const k = 1 - Math.exp(-ticks / TURN);
-  let dx = was.dx + (goal.dx - was.dx) * k;
-  let dy = was.dy + (goal.dy - was.dy) * k;
-  if (goal.dx === 0 && goal.dy === 0) [dx, dy] = [was.dx, was.dy];
+  let [dx, dy] = nx === 0 && ny === 0 ? [was.dx, was.dy] : [was.dx + (nx - was.dx) * k, was.dy + (ny - was.dy) * k];
   const len = Math.hypot(dx, dy);
-  [dx, dy] = len < 0.05 ? [-goal.dy, goal.dx] : [dx / len, dy / len];
-  let { x, y, h, tilt } = goal;
-  const [mx, my] = [goal.x - was.x, goal.y - was.y];
-  const d = Math.hypot(mx, my);
-  const most = (phase === 'stand' || phase === 'wait' ? TAXI : FASTEST) * ticks;
-  if (d < 12 && d > most) {
-    // Rolls to its place after landing or glides onto the approach, nose first.
-    x = was.x + (mx / d) * most;
-    y = was.y + (my / d) * most;
-    [dx, dy] = [was.dx + (mx / d - was.dx) * k, was.dy + (my / d - was.dy) * k];
-    const l = Math.hypot(dx, dy) || 1;
-    [dx, dy] = [dx / l, dy / l];
-  }
-  if (phase === 'air' || phase === 'hold' || phase === 'landing') {
-    const rise = CLIMB * Math.max(phase === 'landing' ? 0.3 * ticks : 0.05 * ticks, Math.min(d, ticks));
-    h = was.h + Math.max(-rise, Math.min(rise, goal.h - was.h));
-    if (phase !== 'landing' && h < goal.h - 0.5) tilt = 1;
-  }
-  return { x, y, h, dx, dy, tilt, tick: world.tick };
+  // Turning right round: over one side.
+  [dx, dy] = len < 0.05 ? [-ny, nx] : [dx / len, dy / len];
+  const rise = CLIMB * Math.max(0.05 * ticks, step);
+  const up = (goal.h - was.h) * (1 - Math.exp(-ticks / LIFT));
+  const h = was.h + (phase === 'air' ? Math.max(-rise, Math.min(rise, up)) : up);
+  const tilt = phase === 'air' && goal.h - h > 1 ? 1 : goal.tilt;
+  return { x: was.x + sx, y: was.y + sy, h, dx, dy, tilt, tick: world.tick };
+}
+
+/** The picture part of the way (0 to 1) from one tick to the next. */
+export function between(a: Aloft | undefined, b: Aloft, part: number): Aloft {
+  if (!a || a.tick >= b.tick || Math.hypot(b.x - a.x, b.y - a.y) > 3 * (b.tick - a.tick)) return b;
+  return { ...b, x: mix(a.x, b.x, part), y: mix(a.y, b.y, part), h: mix(a.h, b.h, part), dx: mix(a.dx, b.dx, part), dy: mix(a.dy, b.dy, part) };
 }
