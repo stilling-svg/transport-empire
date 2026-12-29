@@ -183,6 +183,11 @@ Byer bygger nye huse og veje automatisk. De river aldrig spillerens anlæg ned.
   gader er der plads til to rækker huse (én række i den gamle bykerne). Gader, der mødes, bliver koblet sammen.
 - Byer bygger kun på fri jord (ikke klipper, landbrugsjord, vand eller noget,
   spilleren ejer) og højst 10 felter fra centrum.
+- **Forbi spor og veje (ønsket af ejeren):** ligger der spor eller en vej i vejen, krydser byens gade
+  lige over, og byen vokser videre på den anden side. Over spor bliver det en overkørsel, højst én for
+  hvert 6. felt. Gader krydser ikke skrå spor, broer, høje dæmninger, stop og perroner og heller ikke
+  tæt på signaler, skifter og korte vigespor, så togene stadig kan vente og mødes. Krydsningen er
+  byens og bliver, selv om sporet eller vejen fjernes. Tal ligger i `towns.json`.
 - Byens panel viser indbyggertal, vækst og hvad byen mangler.
 
 ### 4.4 Elektricitet
@@ -312,7 +317,7 @@ uanset om det er busstop, læssepladser eller perroner. Stationen har ét navn o
 fælles lager, og oplandet er alt, hvad delene når hver for sig (3 felter fra stop,
 4 fra perroner). Busser og tog deler altså de ventende passagerer. Hvert køretøj
 bruger kun de dele, der passer til det, og kører til det nærmeste med plads. En
-station kan højst blive på 12 felter. Fyldes hullet mellem to stationer, bliver de
+station kan højst blive på 24 felter (valgt af ejeren), fx fire perroner på 6 felter. Fyldes hullet mellem to stationer, bliver de
 til én, og ruterne følger med. Stationer fra ældre gemte spil lægges sammen med
 knappen "Join into one station" i stationens panel. Det er gratis og kan fortrydes.
 

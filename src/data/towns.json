@@ -12,6 +12,7 @@
   "maxPeoplePerHouse": 100,
   "maxHousesPerMonth": 2,
   "maxRadius": 10,
+  "crossing": { "maxTiles": 6, "apart": 6, "fromSignal": 6, "fromSwitch": 2, "shortTrack": 16 },
   "reputation": {
     "start": 50,
     "servedPerMonth": 2,

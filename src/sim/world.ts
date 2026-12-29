@@ -396,6 +396,20 @@ export class World {
     }
   }
 
+  /**
+   * A town street now runs across track or a road here. The tile becomes the
+   * town's, so the street stays when the track or road is removed or undone.
+   */
+  townCrossed(i: number, bits: number): void {
+    this.roads[i] = this.roads[i]! | bits;
+    this.roadOwner[i] = RoadOwner.Town;
+    this.dirty.add(i);
+    for (const s of this.undoStack) {
+      s.roads[i] = s.roads[i]! | bits;
+      s.roadOwner[i] = RoadOwner.Town;
+    }
+  }
+
   /** Clears trees on a tile for building; felling near a town costs reputation. */
   private clearForBuilding(i: number): void {
     const t = this.map.terrain[i];

@@ -4,8 +4,9 @@
  * A town grows a little every month, faster when its passengers or mail are
  * carried and when it gets food, planks, fuel, cars and electricity. More people need more houses:
  * houses are built next to the town's streets, and streets are extended when
- * there is no room, never right beside another road. Towns never build on
- * anything the player owns.
+ * there is no room, never right beside another road. Streets may cross track
+ * and roads that are in the way, and the town carries on behind them. Towns
+ * never build on anything else the player owns.
  */
 import { hasTransformer } from './power.ts';
 import costs from '../data/costs.json' with { type: 'json' };
@@ -14,6 +15,8 @@ import { Occupant, Terrain, WaterKind } from '../mapgen/types.ts';
 import type { CargoId } from './cargo.ts';
 import { DIRS, RoadOwner, dirBetween } from './constants.ts';
 import { deckOf } from './flyover.ts';
+import { planRoad } from './roads.ts';
+import { exits } from './signals.ts';
 import { stopCatchment } from './stations.ts';
 import type { World } from './world.ts';
 
@@ -258,41 +261,101 @@ function buildHouse(world: World, townId: number): boolean {
   return true;
 }
 
-/** Extends one of the town's streets by a tile outwards, onto free land. */
+/** How far along the track from tile `i` the nearest switch, signal, platform and town crossing are, one way. */
+function trackAhead(world: World, i: number, step: number): { far: number; what: 'switch' | 'signal' | 'platform' | 'end'; crossing: number } {
+  let crossing = Infinity;
+  for (let far = 1; far <= data.crossing.shortTrack; far++) {
+    const t = i + step * far;
+    if (t < 0 || t >= world.size || Math.abs((t % world.map.width) - (i % world.map.width)) > far || world.rails[t] === 0) return { far, what: 'end', crossing };
+    if (world.stopAt[t]! >= 0) return { far, what: 'platform', crossing };
+    if (world.signals[t] !== 0) return { far, what: 'signal', crossing };
+    if (exits(world, t) > 2) return { far, what: 'switch', crossing };
+    if (world.roads[t] !== 0 && world.roadOwner[t] === RoadOwner.Town) crossing = Math.min(crossing, far);
+    // Behind a bend it is looked at no further.
+    if (world.rails[t] !== world.rails[i]) return { far, what: 'end', crossing };
+  }
+  return { far: Infinity, what: 'end', crossing };
+}
+
+/** Whether a new level crossing here leaves the trains alone: their places to wait, switches and platforms. */
+function trackMayBeCrossed(world: World, i: number, step: number): boolean {
+  const c = data.crossing;
+  const ways = [trackAhead(world, i, step), trackAhead(world, i, -step)] as const;
+  for (const w of ways) {
+    if (w.crossing < c.apart) return false;
+    if (w.what === 'signal' && w.far <= c.fromSignal) return false;
+    if ((w.what === 'switch' || w.what === 'platform') && w.far <= c.fromSwitch) return false;
+  }
+  // A short piece between two switches is a place where trains pass each other.
+  return !(ways.every((w) => w.what === 'switch') && ways[0].far + ways[1].far <= c.shortTrack);
+}
+
+/** The way straight on from street tile `i` across track and roads to the first tile behind them; null if it cannot cross. */
+function wayAcross(world: World, i: number, dx: number, dy: number): number[] | null {
+  const { width, height } = world.map;
+  const path = [i];
+  let [x, y] = [i % width, Math.floor(i / width)];
+  while (path.length <= data.crossing.maxTiles + 1) {
+    x += dx;
+    y += dy;
+    if (x < 0 || y < 0 || x >= width || y >= height) return null;
+    const t = y * width + x;
+    path.push(t);
+    if (world.rails[t] === 0 && world.roads[t] === 0) return path.length > 2 && planCrossing(world, path) ? path : null;
+    if (world.stopAt[t]! >= 0 || world.depotAt[t]! >= 0 || world.portal[t] !== 0 || roadAlongside(world, x, y, dx !== 0)) return null;
+    // Only straight across, at a right angle.
+    if (world.roads[t] !== 0 && (world.rails[t] !== 0 || world.roads[t] !== (dx !== 0 ? 5 : 10))) return null;
+    if (world.rails[t] !== 0 && !trackMayBeCrossed(world, t, dx !== 0 ? width : 1)) return null;
+  }
+  return null;
+}
+
+/** The same rules as for the player's roads, on the ground as it is. */
+function planCrossing(world: World, path: readonly number[]): boolean {
+  const plan = planRoad(world, path);
+  return plan.ok && plan.raised.length === 0 && plan.tiles.every((t) => !t.bridge);
+}
+
+/** Extends one of the town's streets by a tile outwards, onto free land, or across what is in the way. */
 function extendStreet(world: World, townId: number): boolean {
   const { map } = world;
   const town = map.towns[townId]!;
   const { width, height } = map;
   const h0 = map.heights[town.y * width + town.x]!;
   const lines = streetLines(world, town);
-  let best = null as [number, number] | null;
+  let best = null as number[] | null;
   let bestScore = Infinity;
   forArea(world, town.x, town.y, data.maxRadius - 1, (i, x, y) => {
     if (!isTownStreet(world, i) || world.rails[i] !== 0 || world.stopAt[i]! >= 0 || world.portal[i] !== 0 || deckOf(world, i) !== 0) return;
     // Only streets that belong to this town (nearest town centre).
     if (nearestTown(world, x, y) !== townId) return;
     for (const d of DIRS) {
-      const nx = x + d.dx;
-      const ny = y + d.dy;
-      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
-      const n = ny * width + nx;
-      if (!freeLand(world, n, h0)) continue;
-      if (Math.abs(map.heights[n]! - map.heights[i]!) > costs.maxRoadClimb) continue;
+      if (x + d.dx < 0 || y + d.dy < 0 || x + d.dx >= width || y + d.dy >= height || (world.roads[i]! & d.bit) !== 0) continue;
+      let path: number[] | null = [i, (y + d.dy) * width + x + d.dx];
+      if (world.rails[path[1]!] !== 0 || world.roads[path[1]!] !== 0) path = wayAcross(world, i, d.dx, d.dy);
+      if (!path) continue;
+      const n = path[path.length - 1]!;
+      const [nx, ny] = [n % width, Math.floor(n / width)];
+      if (!freeLand(world, n, h0) || Math.max(Math.abs(nx - town.x), Math.abs(ny - town.y)) > data.maxRadius) continue;
+      if (path.length === 2 && Math.abs(map.heights[n]! - map.heights[i]!) > costs.maxRoadClimb) continue;
       const outward = Math.abs(nx - town.x) + Math.abs(ny - town.y) > Math.abs(x - town.x) + Math.abs(y - town.y);
       if (!outward) continue;
       if (!streetFits(world, lines, nx, ny, d.dx !== 0) || roadAlongside(world, x, y, d.dx !== 0)) continue;
       const score = Math.abs(nx - town.x) + Math.abs(ny - town.y) + world.townRng.next() * 0.9;
       if (score < bestScore) {
         bestScore = score;
-        best = [i, n];
+        best = path;
       }
     }
   });
   if (!best) return false;
-  const [a, b] = best;
-  world.roads[a] = world.roads[a]! | dirBetween(width, a, b);
-  world.roads[b] = world.roads[b]! | dirBetween(width, b, a);
-  joinStreets(world, a, b);
+  const a = best[0]!;
+  const b = best[best.length - 1]!;
+  const before = best[best.length - 2]!;
+  world.roads[a] = world.roads[a]! | dirBetween(width, a, best[1]!);
+  world.roads[b] = world.roads[b]! | dirBetween(width, b, before);
+  for (let k = 1; k + 1 < best.length; k++) world.townCrossed(best[k]!, dirBetween(width, best[k]!, best[k - 1]!) | dirBetween(width, best[k]!, best[k + 1]!));
+  joinStreets(world, before, b);
   world.roadOwner[b] = RoadOwner.Town;
   map.terrain[b] = Terrain.Grass;
   world.townChanged(a);

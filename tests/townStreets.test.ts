@@ -4,7 +4,7 @@ import { Occupant } from '../src/mapgen/types.ts';
 import { DIRS, RoadOwner } from '../src/sim/constants.ts';
 import { monthlyTowns } from '../src/sim/towns.ts';
 import { World } from '../src/sim/world.ts';
-import { addTown, flatMap, row } from './helpers.ts';
+import { addTown, col, flatMap, row } from './helpers.ts';
 
 /** Neighbouring tiles whose roads run side by side in the same direction, by the lower tile index. */
 function sideBySide(w: World): Set<string> {
@@ -85,5 +85,82 @@ describe('growing towns', () => {
     }
     // More links than tiles: the streets form blocks, not only dead ends.
     expect(loops / 2).toBeGreaterThan(4);
+  });
+});
+
+describe('towns behind track and roads', () => {
+  /** A town with something along x = 26, six tiles east of its centre. */
+  const beside = (build: (w: World) => void, population = 900): World => {
+    const map = flatMap(60, 40);
+    addTown(map, 20, 20, population);
+    const w = new World(map);
+    w.finance.money = 1e7;
+    build(w);
+    return w;
+  };
+  const housesEast = (w: World, x0: number): number => w.map.occupant.reduce((n, o, i) => n + (o === Occupant.Town && w.roads[i] === 0 && i % 60 > x0 ? 1 : 0), 0);
+  /** Tiles where a road runs across track. */
+  const crossings = (w: World): number[] => [...w.roads.keys()].filter((i) => w.roads[i] !== 0 && w.rails[i] !== 0);
+
+  it('grow across a railway, with level crossings well apart', () => {
+    const w = beside((q) => expect(q.buildRail(col(q.map, 26, 2, 37)).ok).toBe(true));
+    grow(w, 200);
+    expect(housesEast(w, 26)).toBeGreaterThan(10);
+    const at = crossings(w).map((i) => Math.floor(i / 60)).sort((a, b) => a - b);
+    expect(at.length).toBeGreaterThan(0);
+    for (let k = 1; k < at.length; k++) expect(at[k]! - at[k - 1]!).toBeGreaterThanOrEqual(6);
+    for (const i of crossings(w)) expect([w.rails[i], w.roads[i]]).toEqual([5, 10]);
+  });
+
+  it('grow across a double track and across a road', () => {
+    const rails = beside((q) => {
+      for (const x of [25, 26]) expect(q.buildRail(col(q.map, x, 2, 37)).ok).toBe(true);
+    });
+    grow(rails, 200);
+    expect(housesEast(rails, 26)).toBeGreaterThan(10);
+    const road = beside((q) => expect(q.buildRoad(col(q.map, 27, 2, 37)).ok).toBe(true));
+    grow(road, 200);
+    expect(housesEast(road, 27)).toBeGreaterThan(10);
+    // The street and the road meet: vehicles can turn from the one into the other.
+    expect(col(road.map, 27, 2, 37).some((i) => road.roads[i] === 15)).toBe(true);
+  });
+
+  it('leave signals, platforms, switches and passing tracks alone', () => {
+    const w = beside((q) => {
+      expect(q.buildRail(col(q.map, 26, 2, 37)).ok).toBe(true);
+      expect(q.placeStation(col(q.map, 26, 18, 21)).ok).toBe(true);
+      expect(q.placeSignal(10 * 60 + 26).ok).toBe(true);
+    });
+    grow(w, 200);
+    for (const i of crossings(w)) {
+      const y = Math.floor(i / 60);
+      expect(Math.abs(y - 10)).toBeGreaterThan(6);
+      expect(y < 16 || y > 23).toBe(true);
+    }
+    const siding = beside((q) => {
+      expect(q.buildRail(col(q.map, 26, 2, 37)).ok).toBe(true);
+      expect(q.buildRail([14 * 60 + 26, ...col(q.map, 27, 14, 26), 26 * 60 + 26]).ok).toBe(true);
+    });
+    grow(siding, 200);
+    for (const i of crossings(siding)) expect(Math.floor(i / 60) < 14 || Math.floor(i / 60) > 26).toBe(true);
+  });
+
+  it('keep their street when the track or road below it goes, also by undo', () => {
+    for (const undo of [true, false]) {
+      for (const kind of ['rail', 'road'] as const) {
+        const line = col(flatMap(60, 40), 26, 2, 37);
+        const w = beside((q) => expect((kind === 'rail' ? q.buildRail(line) : q.buildRoad(line)).ok).toBe(true));
+        grow(w, 200);
+        const crossed = line.filter((i) => w.roads[i]! & 10);
+        expect(crossed.length).toBeGreaterThan(0);
+        if (undo) expect(w.undo()).toBeTruthy();
+        else w.demolish(line);
+        for (const i of line) {
+          expect(w.rails[i]).toBe(0);
+          expect(w.roads[i]).toBe(crossed.includes(i) ? 10 : 0);
+          if (crossed.includes(i)) expect(w.roadOwner[i]).toBe(RoadOwner.Town);
+        }
+      }
+    }
   });
 });
