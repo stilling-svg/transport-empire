@@ -215,6 +215,10 @@ en plan før hver af dem.
 6. ✅ Skibe og havne: færge, fragtskib og tankskib, værft, klapbroer og olieplatforme fra 1940
 7. ✅ AI-rivaler: 0–3 selskaber med egen farve, økonomi og personlighed, som kører lastbiler og busser
 
+Senere ønsker:
+- ✅ Postvogne i passagertog (ønsket af ejeren)
+- ⬜ Lufthavne og fly (ønsket af ejeren)
+
 Milepæl 8 venter, til ejeren beder om den.
 
 ## Milepæl 8 – iOS-app og beta ⬜
@@ -234,4 +238,4 @@ Kræver ejeren: Apple Developer-konto og arbejde i App Store Connect.
 ---
 
 ## Efter v1.0 (ikke startet – byg ikke før ejeren beder om det)
-Fly og lufthavne · flere klimaer · avancerede togsignaler · flere sprog · Android
+Flere klimaer · avancerede togsignaler · flere sprog · Android

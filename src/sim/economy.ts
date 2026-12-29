@@ -17,7 +17,7 @@ import { countDelivery } from './contracts.ts';
 import { subsidyMultiplier } from './subsidies.ts';
 import { recordTownCargo } from './towns.ts';
 import { addTravellers, alight, board, settle, townsFrom, travelFactor } from './travel.ts';
-import type { IndustryStats, Stop, Vehicle } from './types.ts';
+import type { Hold, IndustryStats, Stop, Vehicle } from './types.ts';
 import { logDelivery } from './advice.ts';
 import type { World } from './world.ts';
 
@@ -89,9 +89,11 @@ export function stopSupplies(world: World, stop: Stop): CargoId[] {
 function servedStops(world: World): Map<CargoId, Set<number>> {
   const served = new Map<CargoId, Set<number>>();
   for (const v of world.vehicles) {
-    let set = served.get(v.cargo);
-    if (!set) served.set(v.cargo, (set = new Set()));
-    for (const o of v.orders) set.add(o.stopId);
+    for (const cargo of v.mail ? [v.cargo, v.mail.cargo] : [v.cargo]) {
+      let set = served.get(cargo);
+      if (!set) served.set(cargo, (set = new Set()));
+      for (const o of v.orders) set.add(o.stopId);
+    }
   }
   return served;
 }
@@ -270,44 +272,50 @@ export function newIndustryStats(production: number): IndustryStats {
  * then load what is waiting. Returns the payment made.
  */
 export function unloadAndLoad(world: World, v: Vehicle, stop: Stop): number {
-  let paid = 0;
   const here = callTile(world, stop, v);
-  if (v.riders) paid = travellersArrive(world, v, stop, here);
-  else if (v.load > 0 && world.stopAt[v.loadFrom] !== stop.id && stopAccepts(world, stop, v.cargo)) {
-    const w = world.map.width;
-    const fx = v.loadFrom % w;
-    const fy = (v.loadFrom - fx) / w;
-    const tx = here % w;
-    const ty = (here - tx) / w;
-    const distance = Math.abs(fx - tx) + Math.abs(fy - ty);
-    const days = (world.tick - v.loadTick) / TICKS_PER_DAY;
-    const from = world.stops.get(world.stopAt[v.loadFrom] ?? -1);
-    const bonus = subsidyMultiplier(world, v.cargo, from, stop);
-    paid = Math.round(deliveryPayment(v.cargo, v.load, distance, days) * world.modifiers.payment * world.rules.payment * bonus);
-    logDelivery(v, timeFactor(v.cargo, days), distance);
-    receive(world, v, paid);
-    // Processing industries in the catchment receive the delivered input.
-    // With several to choose from, the one with the least in store gets it.
-    let factory: number | undefined;
-    let least = Infinity;
-    for (const id of stop.industries) {
-      if (isClosed(world, id) || !industryInfo(world.map.industries[id]!.type).accepts.includes(v.cargo)) continue;
-      const have = inStore(world, id, v.cargo);
-      if (have < least) [factory, least] = [id, have];
-    }
-    if (factory !== undefined) {
-      const stats = world.industryStats[factory]!;
-      if (isSecond(world, factory, v.cargo)) stats.secondStock += v.load;
-      else stats.stock += v.load;
-      stats.receivedThisMonth += v.load;
-      if (world.map.industries[factory]!.type === 'power_station') stats.stock = Math.min(stats.stock, POWER.maxStore);
-    }
-    if (world.actor === 0) world.delivered[v.cargo] = (world.delivered[v.cargo] ?? 0) + v.load;
-    recordTownCargo(world, stop.towns, v.cargo, v.load, true);
-    countDelivery(world, v.cargo, v.load, from, stop);
-    v.load = 0;
-  }
+  let paid = v.riders ? travellersArrive(world, v, stop, here) : deliver(world, v, v, stop, here);
+  if (v.mail) paid += deliver(world, v, v.mail, stop, here);
   loadMore(world, v, stop);
+  return paid;
+}
+
+/** Hands over what is in a hold if the stop takes it. Returns the payment. */
+function deliver(world: World, v: Vehicle, hold: Hold, stop: Stop, here: number): number {
+  const { cargo, load } = hold;
+  if (load <= 0 || world.stopAt[hold.loadFrom] === stop.id || !stopAccepts(world, stop, cargo)) return 0;
+  const w = world.map.width;
+  const fx = hold.loadFrom % w;
+  const fy = (hold.loadFrom - fx) / w;
+  const tx = here % w;
+  const ty = (here - tx) / w;
+  const distance = Math.abs(fx - tx) + Math.abs(fy - ty);
+  const days = (world.tick - hold.loadTick) / TICKS_PER_DAY;
+  const from = world.stops.get(world.stopAt[hold.loadFrom] ?? -1);
+  const bonus = subsidyMultiplier(world, cargo, from, stop);
+  const paid = Math.round(deliveryPayment(cargo, load, distance, days) * world.modifiers.payment * world.rules.payment * bonus);
+  // The advice about a route is about its main cargo.
+  if (hold === v) logDelivery(v, timeFactor(cargo, days), distance);
+  receive(world, v, paid);
+  // Processing industries in the catchment receive the delivered input.
+  // With several to choose from, the one with the least in store gets it.
+  let factory: number | undefined;
+  let least = Infinity;
+  for (const id of stop.industries) {
+    if (isClosed(world, id) || !industryInfo(world.map.industries[id]!.type).accepts.includes(cargo)) continue;
+    const have = inStore(world, id, cargo);
+    if (have < least) [factory, least] = [id, have];
+  }
+  if (factory !== undefined) {
+    const stats = world.industryStats[factory]!;
+    if (isSecond(world, factory, cargo)) stats.secondStock += load;
+    else stats.stock += load;
+    stats.receivedThisMonth += load;
+    if (world.map.industries[factory]!.type === 'power_station') stats.stock = Math.min(stats.stock, POWER.maxStore);
+  }
+  if (world.actor === 0) world.delivered[cargo] = (world.delivered[cargo] ?? 0) + load;
+  recordTownCargo(world, stop.towns, cargo, load, true);
+  countDelivery(world, cargo, load, from, stop);
+  hold.load = 0;
   return paid;
 }
 
@@ -358,6 +366,7 @@ function travellersArrive(world: World, v: Vehicle, stop: Stop, here: number): n
 
 /** Moves waiting cargo onto the vehicle, as much as fits. */
 export function loadMore(world: World, v: Vehicle, stop: Stop): void {
+  if (v.mail) fill(world, v, v.mail, stop);
   if (v.cargo === 'passengers') {
     // Passengers from before they had a destination ride on until they are dropped off.
     if (v.load > 0 && !v.riders) return;
@@ -365,21 +374,26 @@ export function loadMore(world: World, v: Vehicle, stop: Stop): void {
     if (local > 0) recordTownCargo(world, stop.towns, 'passengers', local, false);
     return;
   }
+  fill(world, v, v, stop);
+}
+
+/** Loads waiting cargo into a hold. */
+function fill(world: World, v: Vehicle, hold: Hold, stop: Stop): void {
   // Only pick up cargo that another stop on the route will take; otherwise it
   // would ride around for ever (e.g. coal loaded at the power station).
   const deliverable = v.orders.some((o) => {
     const other = world.stops.get(o.stopId);
-    return other !== undefined && other.id !== stop.id && stopAccepts(world, other, v.cargo);
+    return other !== undefined && other.id !== stop.id && stopAccepts(world, other, hold.cargo);
   });
   if (!deliverable) return;
-  const waiting = stop.waiting[v.cargo] ?? 0;
-  const take = Math.min(v.capacity - v.load, waiting);
+  const waiting = stop.waiting[hold.cargo] ?? 0;
+  const take = Math.min(hold.capacity - hold.load, waiting);
   if (take <= 0) return;
-  if (v.load === 0) {
-    v.loadFrom = callTile(world, stop, v);
-    v.loadTick = world.tick;
+  if (hold.load === 0) {
+    hold.loadFrom = callTile(world, stop, v);
+    hold.loadTick = world.tick;
   }
-  v.load += take;
-  stop.waiting[v.cargo] = waiting - take;
-  recordTownCargo(world, stop.towns, v.cargo, take, false);
+  hold.load += take;
+  stop.waiting[hold.cargo] = waiting - take;
+  recordTownCargo(world, stop.towns, hold.cargo, take, false);
 }

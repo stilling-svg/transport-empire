@@ -1,5 +1,5 @@
 /**
- * Trains (GDD 5.2–5.3): a locomotive plus wagons that all carry one cargo.
+ * Trains (GDD 5.2–5.3): a locomotive plus wagons that carry one cargo; a passenger train may have mail vans too.
  *
  * Safety rule: before a train sets off, it reserves every track tile on its
  * way to the next platform (or depot). Tiles reserved by another train cannot
@@ -65,12 +65,32 @@ export function trainLength(wagons: number): number {
   return Math.ceil((1 + wagons) / T.carsPerTile);
 }
 
-export function trainPrice(cargo: CargoId, wagons: number, loco: LocoId = 'kestrel'): number {
-  return LOCOS[loco].price + wagons * WAGONS[wagonTypeFor(cargo)].price;
+/** Mail vans in a passenger train; there is always at least one coach. */
+export const mostMailVans = (wagons: number): number => Math.min(T.maxMailVans, wagons - 1);
+export const mailVans = (v: Vehicle): number => v.mail?.wagons ?? 0;
+/** The mail vans a train has, or is about to get. */
+export const nextMailVans = (v: Vehicle): number => v.pendingMail ?? mailVans(v);
+
+/** The price of `wagons` wagons, `mail` of them mail vans. */
+const wagonsPrice = (cargo: CargoId, wagons: number, mail: number): number => (wagons - mail) * WAGONS[wagonTypeFor(cargo)].price + mail * WAGONS.mail.price;
+
+export function trainPrice(cargo: CargoId, wagons: number, loco: LocoId = 'kestrel', mail = 0): number {
+  return LOCOS[loco].price + wagonsPrice(cargo, wagons, mail);
+}
+
+/** Gives a train this many mail vans; what does not fit any more is lost. */
+export function setMailVans(v: Vehicle, wagons: number): void {
+  if (wagons <= 0) {
+    delete v.mail;
+    return;
+  }
+  const capacity = trainCapacity('mail', wagons);
+  v.mail = { ...(v.mail ?? { cargo: 'mail', load: 0, loadFrom: -1, loadTick: 0 }), wagons, capacity };
+  v.mail.load = Math.min(v.mail.load, capacity);
 }
 
 export function trainRunningCost(v: Vehicle): number {
-  return LOCOS[v.loco].runningCost + v.wagons * WAGONS[wagonTypeFor(v.cargo)].runningCost;
+  return LOCOS[v.loco].runningCost + (v.wagons - mailVans(v)) * WAGONS[wagonTypeFor(v.cargo)].runningCost + mailVans(v) * WAGONS.mail.runningCost;
 }
 
 export function trainCapacity(cargo: CargoId, wagons: number): number {
@@ -415,10 +435,19 @@ function roadVehicleOn(world: World, tile: number): boolean {
  * What other wagons cost: new ones in full, less 75 % of the price of those
  * that go. Wagons of the same type stay on the train (negative = money back).
  */
-export function wagonChangeCost(v: Vehicle, wagons: number, cargo: CargoId): number {
-  const [from, to] = [WAGONS[wagonTypeFor(v.cargo)], WAGONS[wagonTypeFor(cargo)]];
-  const stay = from === to ? Math.min(v.wagons, wagons) : 0;
-  return (wagons - stay) * to.price - Math.round((v.wagons - stay) * from.price * economy.sellValueFraction);
+export function wagonChangeCost(v: Vehicle, wagons: number, cargo: CargoId, mail = 0): number {
+  const change = new Map<WagonType, number>();
+  const count = (type: WagonType, n: number): void => void change.set(type, (change.get(type) ?? 0) + n);
+  count(wagonTypeFor(cargo), wagons - mail);
+  count('mail', mail);
+  count(wagonTypeFor(v.cargo), mailVans(v) - v.wagons);
+  count('mail', -mailVans(v));
+  let [bought, sold] = [0, 0];
+  for (const [type, n] of change) {
+    if (n > 0) bought += n * WAGONS[type].price;
+    else sold -= n * WAGONS[type].price;
+  }
+  return bought - Math.round(sold * economy.sellValueFraction);
 }
 
 /** Whether a train carrying `cargo` would find both something to load and a buyer on its route. */
@@ -431,16 +460,18 @@ export function routeCarries(world: World, orders: readonly Order[], cargo: Carg
 export function applyWagonChange(world: World, v: Vehicle): void {
   const target = v.pendingWagons;
   const cargo = v.pendingCargo ?? v.cargo;
+  const mail = nextMailVans(v);
   delete v.pendingCargo;
-  if (v.model !== 'train' || (target === v.wagons && cargo === v.cargo)) return;
-  const cost = wagonChangeCost(v, target, cargo);
+  delete v.pendingMail;
+  if (v.model !== 'train' || (target === v.wagons && cargo === v.cargo && mail === mailVans(v))) return;
+  const cost = wagonChangeCost(v, target, cargo, mail);
   if (cost > 0 && !world.finance.canAfford(cost)) {
     v.pendingWagons = v.wagons;
     world.addNews(`Not enough money for the new wagons of ${v.name}`, 'bad', v.tile);
     return;
   }
   world.finance.spend('purchases', cost);
-  v.price += target * WAGONS[wagonTypeFor(cargo)].price - v.wagons * WAGONS[wagonTypeFor(v.cargo)].price;
+  v.price += wagonsPrice(cargo, target, mail) - wagonsPrice(v.cargo, v.wagons, mailVans(v));
   // What was on board does not belong in the new wagons.
   if (cargo !== v.cargo) {
     v.load = 0;
@@ -448,7 +479,8 @@ export function applyWagonChange(world: World, v: Vehicle): void {
   }
   v.cargo = cargo;
   v.wagons = target;
-  v.capacity = trainCapacity(cargo, target);
+  v.capacity = trainCapacity(cargo, target - mail);
+  setMailVans(v, mail);
   v.load = Math.min(v.load, v.capacity);
   trimRiders(v);
   if (v.load === 0) v.loadFrom = -1;

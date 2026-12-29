@@ -39,6 +39,10 @@ import {
   planTrain,
   releaseAhead,
   releaseAll,
+  mailVans,
+  mostMailVans,
+  nextMailVans,
+  setMailVans,
   trainCapacity,
   trainLength,
   trainPrice,
@@ -1397,11 +1401,12 @@ export class World {
     return v;
   }
 
-  /** Buys a train: a Kestrel locomotive and `wagons` wagons for one cargo. */
-  buyTrain(depotId: number, cargo: CargoId, wagons: number, loco: LocoId = 'kestrel'): Vehicle | null {
+  /** Buys a train: a locomotive and `wagons` wagons for one cargo; for passengers some of them can be mail vans. */
+  buyTrain(depotId: number, cargo: CargoId, wagons: number, loco: LocoId = 'kestrel', mailVansWanted = 0): Vehicle | null {
     const depot = this.depots.get(depotId);
     const n = Math.max(1, Math.min(MAX_WAGONS, Math.round(wagons)));
-    const price = trainPrice(cargo, n, loco);
+    const mail = cargo === 'passengers' ? Math.max(0, Math.min(mostMailVans(n), mailVansWanted)) : 0;
+    const price = trainPrice(cargo, n, loco, mail);
     if (!depot || !this.isAvailable(loco) || this.buyProblem(depotId, 'train', price)) return null;
     const id = this.nextVehicleId++;
     const v: Vehicle = {
@@ -1410,7 +1415,7 @@ export class World {
       model: 'train',
       loco,
       cargo,
-      capacity: trainCapacity(cargo, n),
+      capacity: trainCapacity(cargo, n - mail),
       depotId,
       orders: [],
       orderIndex: 0,
@@ -1442,29 +1447,33 @@ export class World {
       stuckTicks: 0,
       stuckNotified: false,
     };
+    setMailVans(v, mail);
     this.vehicles.push(v);
     this.finance.spend('purchases', price);
     return v;
   }
 
   /**
-   * Asks for a train to get `wagons` wagons, and other cargo if given. A train
+   * Asks for a train to get `wagons` wagons, and other cargo or mail vans if given. A train
    * on its route drives to its depot and is changed there; a train standing in
    * its depot is changed at once. Asking for what it has now cancels a pending
    * change.
    */
-  changeWagons(vehicleId: number, wagons: number, cargo?: CargoId): ActionResult {
+  changeWagons(vehicleId: number, wagons: number, cargo?: CargoId, mailVansWanted?: number): ActionResult {
     const v = this.vehicles.find((x) => x.id === vehicleId);
     if (!v || v.model !== 'train') return { ok: false, cost: 0, reason: 'Only trains have wagons' };
     const n = Math.round(wagons);
     const carry = cargo ?? v.pendingCargo ?? v.cargo;
     if (n < 1 || n > MAX_WAGONS) return { ok: false, cost: 0, reason: `A train has 1–${MAX_WAGONS} wagons` };
+    const mail = carry === 'passengers' ? Math.max(0, Math.min(mostMailVans(n), mailVansWanted ?? nextMailVans(v))) : 0;
     const ask = (): void => {
       v.pendingWagons = n;
       if (carry === v.cargo) delete v.pendingCargo;
       else v.pendingCargo = carry;
+      if (mail === mailVans(v)) delete v.pendingMail;
+      else v.pendingMail = mail;
     };
-    if (n === v.wagons && carry === v.cargo) {
+    if (n === v.wagons && carry === v.cargo && mail === mailVans(v)) {
       ask();
       return { ok: true, cost: 0 };
     }
@@ -1475,7 +1484,7 @@ export class World {
         return { ok: false, cost: 0, reason: `${n} wagons need ${need}-tile platforms – ${stop.name} is too short` };
       }
     }
-    const cost = wagonChangeCost(v, n, carry);
+    const cost = wagonChangeCost(v, n, carry, mail);
     if (cost > 0 && !this.finance.canAfford(cost)) return { ok: false, cost, reason: NOT_ENOUGH_MONEY };
     if (!this.depots.has(v.depotId)) return { ok: false, cost: 0, reason: 'This train has no depot' };
     ask();
@@ -1490,7 +1499,7 @@ export class World {
   /** A short description of a train: "Kestrel + 4 open wagons". */
   trainDescription(v: Vehicle): string {
     const w = WAGONS[wagonTypeFor(v.cargo)];
-    return `${LOCOS[v.loco].name} + ${v.wagons} × ${w.name.toLowerCase()}`;
+    return `${LOCOS[v.loco].name} + ${v.wagons - mailVans(v)} × ${w.name.toLowerCase()}${v.mail ? ` + ${v.mail.wagons} × ${WAGONS.mail.name.toLowerCase()}` : ''}`;
   }
 
   /** Buys a bus (shorthand used by tests). */
@@ -1524,7 +1533,7 @@ export class World {
     if (!this.finance.canAfford(cost)) return { ...no(NOT_ENOUGH_MONEY), cost };
     const ids: number[] = [];
     for (let k = 0; k < count; k++) {
-      const copy = v.model === 'train' ? this.buyTrain(room[k]!, v.pendingCargo ?? v.cargo, v.pendingWagons, v.loco) : this.buyVehicle(room[k]!, v.model, v.cargo);
+      const copy = v.model === 'train' ? this.buyTrain(room[k]!, v.pendingCargo ?? v.cargo, v.pendingWagons, v.loco, nextMailVans(v)) : this.buyVehicle(room[k]!, v.model, v.cargo);
       if (!copy) break;
       ids.push(copy.id);
       if (v.orders.length < 2) continue;

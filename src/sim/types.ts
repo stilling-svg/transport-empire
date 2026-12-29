@@ -78,6 +78,21 @@ export interface VehicleLog {
   distance: number;
 }
 
+/** Room for one cargo, and what is in it: where it was loaded (tile) and when (tick). */
+export interface Hold {
+  cargo: CargoId;
+  capacity: number;
+  load: number;
+  loadFrom: number;
+  loadTick: number;
+}
+
+/** Mail that goes along with the passengers: mail vans on a train. */
+export interface MailRoom extends Hold {
+  /** Mail vans; they are counted in the train's `wagons` too. */
+  wagons: number;
+}
+
 export interface Vehicle {
   id: number;
   name: string;
@@ -142,6 +157,10 @@ export interface Vehicle {
   pendingCargo?: CargoId;
   /** Trains: the path ends on a passing track, where the train waits for the rest of the line. */
   holding?: boolean;
+  /** Mail beside the passengers (missing without). */
+  mail?: MailRoom;
+  /** Trains: number of mail vans to have after the next depot visit (missing when nothing is pending). */
+  pendingMail?: number;
   /** Trains: tiles behind the head, nearest first (the rest of the train). */
   trail: number[];
   /** Trains: the tile the last car just left (-1 or missing after turning around). Only used for drawing. */

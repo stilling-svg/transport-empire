@@ -46,6 +46,8 @@ function carPicture(v: Vehicle, k: number, filled: number): string {
   if (v.model === 'truck') return `truck.${filled > 0 ? v.cargo : 'none'}`;
   if (v.model !== 'train') return v.model;
   if (k === 0) return v.loco;
+  // Mail vans come right behind the locomotive.
+  if (v.mail && k <= v.mail.wagons) return 'wagon.mail';
   if (v.cargo === 'cars') return `carrier.${k <= filled ? 'cars' : 'none'}`;
   if (OPEN_WAGON.includes(v.cargo)) return `open.${k <= filled ? v.cargo : 'none'}`;
   return `wagon.${v.cargo}`;
@@ -134,7 +136,7 @@ export class VehicleRenderer {
         if (vehicle.loco === 'kestrel' && train && k === 0 && !part && (vehicle.state === 'driving' && vehicle.brokenTicks === 0)) {
           this.funnels.push({ x: x + (du - dv) * 3.5, y: y + (du + dv) * 1.75 - 8 });
         }
-        if (look.busy >= 0 && look.busy === (train ? k - 1 : 0)) this.carry(cars, vehicle, look.out, world.tick, { x, y, u, v, h: p.h, du, dv });
+        if (look.busy >= 0 && look.busy === (train ? k - 1 : 0)) this.carry(cars, vehicle, k, look.out, world.tick, { x, y, u, v, h: p.h, du, dv });
       }
     }
     const any = cars.length > 0;
@@ -221,9 +223,10 @@ export class VehicleRenderer {
   }
 
   /** A few pieces of cargo or people on their way between a wagon and the platform. */
-  private carry(cars: Sprite[], v: Vehicle, out: boolean, tick: number, at: { x: number; y: number; u: number; v: number; h: number; du: number; dv: number }): void {
-    const people = v.cargo === 'passengers';
-    if (!people && !(ITEMS as readonly string[]).includes(v.cargo)) return;
+  private carry(cars: Sprite[], v: Vehicle, car: number, out: boolean, tick: number, at: { x: number; y: number; u: number; v: number; h: number; du: number; dv: number }): void {
+    const cargo = v.mail && car > 0 && car <= v.mail.wagons ? 'mail' : v.cargo;
+    const people = cargo === 'passengers';
+    if (!people && !(ITEMS as readonly string[]).includes(cargo)) return;
     const alongU = Math.abs(at.du) > Math.abs(at.dv);
     for (let k = 0; k < 3; k++) {
       const t = (tick / (people ? 26 : 16) + k / 3) % 1;
@@ -234,7 +237,7 @@ export class VehicleRenderer {
       const [du, dv] = alongU ? [along, across] : [across, along];
       const lift = people ? 1.5 : 3.5 - away * 2 + Math.sin(away * Math.PI) * 5;
       cars.push({
-        picture: people ? `person.${(v.id + k * 2) % 6}` : `item.${v.cargo}`,
+        picture: people ? `person.${(v.id + k * 2) % 6}` : `item.${cargo}`,
         x: at.x + (du - dv) * (TILE_W / 2),
         y: at.y + (du + dv) * (TILE_H / 2) - lift,
         // Sorted just in front of the wagon when it jumps, behind it when it walks.

@@ -3,7 +3,7 @@ import economy from '../data/economy.json' with { type: 'json' };
 import { TICKS_PER_DAY } from './constants.ts';
 import { DEPOT_CAPACITY } from './events.ts';
 import { findPathToAny } from './pathfinding.ts';
-import { LOCOS, LOCO_IDS, trainPrice } from './trains.ts';
+import { LOCOS, LOCO_IDS, nextMailVans, trainPrice } from './trains.ts';
 import { trimRiders } from './travel.ts';
 import type { LocoId, Vehicle } from './types.ts';
 import { MODELS, stopKindFor, type RoadModelId } from './vehicles.ts';
@@ -36,7 +36,7 @@ export function onSameRoute(world: World, v: Vehicle): Vehicle[] {
 
 /** What one copy of a vehicle costs, with the wagons it has or is about to get. */
 export function copyPrice(v: Vehicle): number {
-  return v.model === 'train' ? trainPrice(v.pendingCargo ?? v.cargo, v.pendingWagons, v.loco) : MODELS[v.model].price;
+  return v.model === 'train' ? trainPrice(v.pendingCargo ?? v.cargo, v.pendingWagons, v.loco, nextMailVans(v)) : MODELS[v.model].price;
 }
 
 /** Depots where copies can start: its own first, then others it can be reached from, the nearest first. Each comes as often as it has room. */

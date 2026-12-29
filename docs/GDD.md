@@ -430,9 +430,15 @@ Coach og Swift kommer, hvis man spiller videre. Der kommer en nyhed, når et nyt
 køretøj kan købes, og man vælger lokomotiv, når der er flere at vælge imellem.
 
 **Tog (milepæl 4):** et tog er ét lokomotiv plus 1–11 vogne, som alle kører med
-samme vare. Toget fylder 1 felt pr. 2 vogne (lokomotivet medregnet) og skal
+samme vare (undtagen postvogne i passagertog, se nedenfor). Toget fylder 1 felt pr. 2 vogne (lokomotivet medregnet) og skal
 kunne holde ved den længste perron på hver station i ruten. De andre lokomotiver
 låses op med årstallet (se ovenfor). Tog kører 30 % langsommere op ad bakke.
+
+**Postvogne i passagertog (ønsket af ejeren):** et passagertog kan have 1–4 postvogne ud over
+mindst én passagervogn, højst 11 vogne i alt. Kun passagerer og post kan blandes (valgt af
+ejeren). Antallet vælges ved købet og kan ændres med *Change wagons*. Toget henter og
+afleverer begge dele på de samme stationer og får betaling for hver. "Vent på fuld last"
+gælder kun passagererne. Postvognene kører lige bag lokomotivet.
 
 **Andre vogne:** i togets panel vælges både antal vogne og hvad de skal køre med.
 Toget kører selv til sit depot (som ved service), får vognene skiftet og

@@ -204,6 +204,7 @@
       }
     },
     "carsPerTile": 2,
+    "maxMailVans": 4,
     "maxStationLength": 6,
     "minStationLength": 2,
     "uphillSpeedFactor": 0.7,
