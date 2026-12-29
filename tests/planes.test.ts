@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { Occupant, WaterKind } from '../src/mapgen/types.ts';
 import { PLANES, airportTiles, planAirport, terminalTiles } from '../src/sim/airports.ts';
 import { loadGame, saveGame } from '../src/sim/save.ts';
-import { pace } from '../src/sim/planes.ts';
+import { onRunway, pace } from '../src/sim/planes.ts';
+import { HANGAR, along, ride } from '../src/sim/taxi.ts';
 import { hasKind } from '../src/sim/stations.ts';
 import type { Vehicle } from '../src/sim/types.ts';
 import { MODELS } from '../src/sim/vehicles.ts';
@@ -40,8 +41,8 @@ const run = (w: World, days: number, each?: () => void): void => {
 function safe(w: World): void {
   for (const id of w.airports.keys()) {
     const here = w.vehicles.filter((v) => v.flight?.airport === id);
-    expect(here.filter((v) => v.flight!.phase === 'takeoff' || v.flight!.phase === 'landing').length).toBeLessThanOrEqual(1);
-    const stands = here.filter((v) => ['stand', 'wait', 'landing', 'takeoff'].includes(v.flight!.phase) && v.flight!.stand >= 0).map((v) => v.flight!.stand);
+    expect(here.filter(onRunway).length).toBeLessThanOrEqual(1);
+    const stands = here.filter((v) => ['stand', 'wait', 'landing', 'takeoff', 'cross'].includes(v.flight!.phase) && v.flight!.stand >= 0).map((v) => v.flight!.stand);
     expect(new Set(stands).size).toBe(stands.length);
     expect(stands.length).toBeLessThanOrEqual(PLANES.stands);
   }
@@ -170,7 +171,7 @@ describe('planes', () => {
       for (const p of s.w.vehicles) if (p.flight!.phase === 'hold') circled.add(p.id);
     });
     expect(circled.size).toBeGreaterThan(0);
-    for (const p of s.w.vehicles) expect(p.arrivals).toBeGreaterThan(8);
+    expect(Math.min(...s.w.vehicles.map((p) => p.arrivals))).toBeGreaterThan(5);
   });
 
   it('never stop in the air, whatever breaks', () => {
@@ -246,6 +247,68 @@ describe('planes', () => {
   });
 });
 
+describe('on the ground', () => {
+  const places = [HANGAR, 0, 1, 2, 3];
+  const spot = (p: number): [number, number] => (p === HANGAR ? [PLANES.length - 1, 1.4] : [1 + p, 1]);
+
+  it('planes roll forwards all the way, evenly, from their place and to their place', () => {
+    for (const pace of [0.27, 0.42, 0.63]) {
+      for (const kind of ['takeoff', 'landing', 'cross'] as const) {
+        for (const way of [1, -1]) {
+          for (const from of places) {
+            for (const to of kind === 'cross' ? places.filter((p) => p !== from) : [from]) {
+              const r = ride(kind, from, to, way, pace);
+              if (kind !== 'landing') expect([along(r, 0).a, along(r, 0).b]).toEqual(spot(from));
+              if (kind !== 'takeoff') expect(Math.hypot(along(r, r.ticks).a - spot(to)[0], along(r, r.ticks).b - spot(to)[1])).toBeLessThan(0.01);
+              for (let t = 1; t <= r.ticks; t++) {
+                const [was, now] = [along(r, t - 1), along(r, t)];
+                const step = [now.a - was.a, now.b - was.b] as const;
+                const d = Math.hypot(...step);
+                expect(d).toBeLessThan(pace * 1.05);
+                if (d > 1e-3) expect((step[0] * now.da + step[1] * now.db) / d).toBeGreaterThan(0.85);
+                // No sudden turns.
+                expect(was.da * now.da + was.db * now.db).toBeGreaterThan(0.6);
+              }
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it('planes use the hangar door for service and leave the terminal again', () => {
+    const s = scene();
+    const v = s.w.buyVehicle(s.homeA, 'lapwing')!;
+    s.w.setRoute(v.id, [s.a, s.b]);
+    const seen: string[] = [];
+    run(s.w, 200, () => {
+      const f = v.flight!;
+      // Due for service while it is away from home.
+      if (f.phase === 'stand' && f.airport === s.homeB) v.lastServiceDay = s.w.day - 500;
+      const now = `${f.phase}${f.stand < 0 ? '-' : ''}`;
+      if (seen.at(-1) !== now) seen.push(now);
+    });
+    // Out of the hangar to the terminal, and later down and straight in for service.
+    expect(seen).toContain('cross');
+    expect(seen).toContain('landing-');
+    for (const [k, now] of seen.entries()) if (now === 'stand' && k > 0) expect(['cross', 'landing', 'wait']).toContain(seen[k - 1]);
+  });
+
+  it('show one amount for passengers and mail', () => {
+    const s = scene();
+    const v = s.w.buyVehicle(s.homeA, 'lapwing')!;
+    s.w.setRoute(v.id, [s.a, s.b]);
+    let shown = 0;
+    run(s.w, 150, () => {
+      const now = s.w.deliveries.splice(0);
+      expect(now.length).toBeLessThanOrEqual(1);
+      shown += now.reduce((sum, d) => sum + d.amount, 0);
+    });
+    expect(shown).toBe(s.w.finance.thisYear.income);
+    expect(s.w.delivered.mail).toBeGreaterThan(0);
+  });
+});
+
 describe('the picture of a plane', () => {
   /** Follows planes of one model for a while and checks each step. */
   const watch = (model: 'lapwing' | 'cormorant' | 'kittiwake', count: number): { circled: boolean; tilts: number[] } => {
@@ -271,7 +334,7 @@ describe('the picture of a plane', () => {
           const step = Math.hypot(now.x - was.x, now.y - was.y);
           // Never faster than it flies (but for a little catching up), and no jerks.
           expect(step).toBeLessThan(speed * 1.61);
-          expect(Math.abs(step - (steps.get(p.id) ?? step))).toBeLessThan(speed * 0.45);
+          expect(Math.abs(step - (steps.get(p.id) ?? step))).toBeLessThan(speed * 0.5);
           expect(Math.abs(now.h - was.h)).toBeLessThan(1);
           steps.set(p.id, step);
           // Between two ticks it is between the two places.

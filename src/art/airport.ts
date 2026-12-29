@@ -1,5 +1,6 @@
 /** Airports and planes (all original). Buildings face the runway at +v; planes point along +u and are centred on (16, 16). */
 import * as C from './colors.ts';
+import { SPINS } from './kinds.ts';
 import { bricks, hash, plain, roofing, seams, windows } from './models.ts';
 import { barrel, box, column, ellipsoid, face, gable, type Material, type Ramp, type Solid } from './raster.ts';
 
@@ -124,25 +125,41 @@ const fin = (u0: number, u1: number, z: number, height: number, sweep: number, m
 
 const wheels = (us: ReadonlyArray<readonly [number, number]>): Solid[] => us.map(([u, v]) => column(u, v, 0, 1.6, 0.8, 0.8, plain(C.COAL, 0.4)));
 
-/** A round engine with its turning propeller at the front. */
-const engine = (u: number, v: number, z: number, r: number, len: number, blades: number, body: Ramp = C.STEEL): Solid[] => [
+/** A propeller seen from the front: standing still, or (`spin` 0 and up) a blurred disc with its blades at one of their places. */
+function propeller(u: number, v: number, z: number, r: number, spin: number): Solid[] {
+  if (spin < 0) return [...box(u + 0.4, v - 0.35, z - r, u + 0.8, v + 0.35, z + r, plain(C.IRON, 0.8)), ...box(u + 0.4, v - r, z - 0.35, u + 0.8, v + r, z + 0.35, plain(C.IRON, 0.8))];
+  const blur: Material = (a, b) => {
+    const [x, y] = [a - r, b - r];
+    const d = Math.hypot(x, y);
+    if (d > r) return null;
+    if (d < 0.7) return [C.STEEL, 0.8];
+    // How far behind the nearest blade: it leaves a fading trail.
+    const behind = mod(Math.atan2(y, x) / (Math.PI / 2) - spin / SPINS, 1);
+    if (behind < 0.3) return [C.STEEL, 1.6 - behind * 3];
+    return d > r - 0.7 ? [C.IRON, 1.6] : null;
+  };
+  // Seen from both sides.
+  return [[1, 0, 0], [-1, 0, 0]].map((n) => face([[u + 0.6, v - r, z - r], [u + 0.6, v + r, z - r], [u + 0.6, v + r, z + r], [u + 0.6, v - r, z + r]], blur, n as [number, number, number]));
+}
+
+/** A round engine with its propeller at the front. */
+const engine = (u: number, v: number, z: number, r: number, len: number, blades: number, spin: number, body: Ramp = C.STEEL): Solid[] => [
   barrel(u - len, u, v, z, r, true, plain(body, 0.4), plain(C.IRON, 0.4)),
-  ...box(u + 0.4, v - 0.35, z - blades, u + 0.8, v + 0.35, z + blades, plain(C.IRON, 0.8)),
-  ...box(u + 0.4, v - blades, z - 0.35, u + 0.8, v + blades, z + 0.35, plain(C.IRON, 0.8)),
+  ...propeller(u, v, z, blades, spin),
 ];
 
 const cabin = (body: Ramp, from: number, to: number, step: number, low: number, high: number): Material => (a, b) => (a > from && a < to && b > low && b < high && mod(a, step) < step * 0.55 ? [C.GLASS, 0.6] : Math.abs(b - low + 0.9) < 0.6 ? [C.COMPANY, 0.4] : [body, 0.5]);
 
 /** Lapwing: a small high-wing plane with three engines in corrugated metal. */
-export function lapwing(): Solid[] {
+export function lapwing(spin = -1): Solid[] {
   const side = cabin(C.STEEL, 5, 16, 2.6, 2.2, 3.8);
   return [
     ...box(6, 13.8, 2.2, 23, 18.2, 6.6, { top: (a) => [C.STEEL, mod(a, 2) < 0.7 ? 0.2 : 1], v: side, u: (a, b) => (b > 2.2 && a > 0.6 && a < 3.8 ? [C.GLASS, 0.8] : [C.STEEL, 0.8]) }),
     ...box(1, 14.8, 3.6, 6, 17.2, 6.2, plain(C.STEEL, 0.6)),
-    ...engine(26, 16, 4.4, 1.7, 3.4, 3.4),
+    ...engine(26, 16, 4.4, 1.7, 3.4, 3.4, spin),
     ...wings(13, 19, 15, 7, 1.6, 3.6, 0.6, (a, b) => [b > 11.6 ? C.COMPANY : C.STEEL, mod(a, 2) < 0.6 ? 0.2 : 0.9]),
-    ...engine(20.4, 9.4, 5.4, 1.4, 3.6, 3),
-    ...engine(20.4, 22.6, 5.4, 1.4, 3.6, 3),
+    ...engine(20.4, 9.4, 5.4, 1.4, 3.6, 3, spin),
+    ...engine(20.4, 22.6, 5.4, 1.4, 3.6, 3, spin),
     ...wings(0.6, 3.6, 5, 6, 0.8, 1.6, 0, plain(C.STEEL, 0.9)),
     ...fin(0, 4, 6, 5, 1.8, plain(C.COMPANY, 0.4)),
     ...wheels([[18, 12.8], [18, 19.2], [2.6, 16]]),
@@ -150,7 +167,7 @@ export function lapwing(): Solid[] {
 }
 
 /** Cormorant: a sleek airliner with four engines on low wings. */
-export function cormorant(): Solid[] {
+export function cormorant(spin = -1): Solid[] {
   const body = cabin(C.WHITE, 5, 25, 2.2, 1.5, 2.9);
   return [
     ...box(3, 13.8, 2.4, 27, 18.2, 6.4, { top: plain(C.WHITE, 1), v: body, u: plain(C.WHITE, 0.6) }),
@@ -158,7 +175,7 @@ export function cormorant(): Solid[] {
     ...box(26.2, 14.6, 5, 28.4, 17.4, 6.2, plain(C.GLASS, 0.8)),
     ...box(-2, 14.8, 3.8, 3, 17.2, 6.2, plain(C.WHITE, 0.6)),
     ...wings(11, 18.4, 18, 3.4, 3.6, 3, 1.4, (_a, b) => [b > 15 ? C.COMPANY : C.STEEL, 0.9]),
-    ...[[8.6, 19.2, 4.2], [3, 18, 4.7]].flatMap(([d, u, z]) => [...engine(u!, 16 - d!, z!, 1.3, 4.6, 2.7), ...engine(u!, 16 + d!, z!, 1.3, 4.6, 2.7)]),
+    ...[[8.6, 19.2, 4.2], [3, 18, 4.7]].flatMap(([d, u, z]) => [...engine(u!, 16 - d!, z!, 1.3, 4.6, 2.7, spin), ...engine(u!, 16 + d!, z!, 1.3, 4.6, 2.7, spin)]),
     ...wings(-2.6, 1.6, 6.4, 5.4, 1.4, 1.8, 0.3, plain(C.STEEL, 0.9)),
     ...fin(-2.6, 2.4, 6, 6.4, 2.6, (_a, b) => [b > 2 && b < 3.4 ? C.WHITE : C.COMPANY, 0.4]),
     ...wheels([[14, 12], [14, 20], [25, 16]]),

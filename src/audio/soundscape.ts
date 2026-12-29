@@ -3,6 +3,8 @@ import { Terrain } from '../mapgen/types.ts';
 import { twinOf } from '../sim/diagonal.ts';
 import { seasonOf, weatherAt } from '../sim/weather.ts';
 import { isShip } from '../sim/shipModels.ts';
+import { rideOf } from '../sim/planes.ts';
+import type { Vehicle } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 import type { AudioPlayer } from './player.ts';
 
@@ -29,13 +31,24 @@ export function hear(ear: Ear, tile: number): { gain: number; pan: number } {
   return { gain: closeness(ear.zoom) * (1 - 0.5 * Math.min(1, Math.hypot(dx, dy))), pan: dx * 0.7 };
 }
 
+/** Where a plane is in the sounds it makes: before its start, starting, in the air until the wheels touch, or down. */
+function planeMove(v: Vehicle): 'below' | 'starting' | 'above' | 'down' {
+  const f = v.flight!;
+  if (f.phase === 'air' || f.phase === 'hold') return 'above';
+  if (f.phase !== 'takeoff' && f.phase !== 'landing') return f.phase === 'cross' ? 'down' : 'below';
+  const r = rideOf(v);
+  const past = r.ticks - f.ticks >= r.mark;
+  return f.phase === 'takeoff' ? (past ? 'starting' : 'below') : past ? 'down' : 'above';
+}
+
 export class Soundscape {
   private readonly audio: AudioPlayer;
   private world: World | null = null;
   /** Vehicles that stood at a stop when we last looked. */
   private loading = new Set<number>();
-  /** Planes that are taking off. */
-  private starting: ReadonlySet<number> = new Set();
+  /** Planes on their way down, and those that have not begun to roll for their start. */
+  private above: ReadonlySet<number> = new Set();
+  private below: ReadonlySet<number> = new Set();
   private sinceLook = 0;
   private nextBird = 5;
 
@@ -66,7 +79,8 @@ export class Soundscape {
   private vehicles(world: World, ear: Ear, speed: number): void {
     let steam = 0;
     const loading = new Set<number>();
-    const starting = new Set<number>();
+    const above = new Set<number>();
+    const below = new Set<number>();
     for (const v of world.vehicles) {
       if (v.state === 'loading') {
         loading.add(v.id);
@@ -74,12 +88,22 @@ export class Soundscape {
       }
       if (v.state !== 'driving' || v.brokenTicks > 0 || (v.tile >= world.size && !twinOf(world.rails, v.tile - world.size))) continue;
       if (v.flight) {
-        const up = v.flight.phase === 'takeoff';
-        if (up && !this.starting.has(v.id)) {
-          const { gain, pan } = hear(ear, v.tile);
-          if (gain > 0) this.audio.play(v.model === 'kittiwake' ? 'jet' : 'propellers', { gain, pan, rate: v.model === 'cormorant' ? 0.85 : 1 });
+        const move = planeMove(v);
+        if (move === 'above') above.add(v.id);
+        else if (move === 'below') below.add(v.id);
+        const start = move === 'starting' && this.below.has(v.id);
+        const down = move === 'down' && this.above.has(v.id);
+        const field = world.depots.get(v.flight.airport);
+        if ((!start && !down) || !field) continue;
+        const { gain, pan } = hear(ear, field.tile);
+        if (gain === 0) continue;
+        if (start) this.audio.play(v.model === 'kittiwake' ? 'jet' : 'propellers', { gain, pan, rate: v.model === 'cormorant' ? 0.85 : 1 });
+        else {
+          // Bigger planes have bigger wheels.
+          const rate = v.model === 'lapwing' ? 1.15 : v.model === 'cormorant' ? 1 : 0.88;
+          this.audio.play('touchdown', { gain, pan, rate });
+          this.audio.play('brakes', { gain, pan, rate, delay: 0.25 });
         }
-        if (up) starting.add(v.id);
         continue;
       }
       const train = v.model === 'train';
@@ -94,7 +118,8 @@ export class Soundscape {
       else if (left && Math.random() < 0.2) this.audio.play('horn', { gain, pan, rate: 0.9 + (v.id % 6) * 0.04 });
     }
     this.loading = loading;
-    this.starting = starting;
+    this.above = above;
+    this.below = below;
     this.audio.loop('chuff', steam, Math.min(1.6, Math.sqrt(speed)));
   }
 

@@ -43,6 +43,8 @@ interface Puff {
 }
 
 interface Amount {
+  tile: number;
+  sum: number;
   text: Text;
   x: number;
   y: number;
@@ -54,6 +56,8 @@ const CLOSE = 0.7;
 const PUFF_LIFE = 1.6;
 const AMOUNT_LIFE = 1.8;
 const MAX_AMOUNTS = 12;
+/** An amount that has risen for less than this has not left its place, in seconds. */
+const AMOUNT_JOIN = 0.8;
 const WATER_STEPS_PER_SECOND = 4;
 /** Game time from arrival until the cargo is off and the payment shows. */
 const PAY_TICKS = (vehicleData.loadingDays * TICKS_PER_DAY) / 2;
@@ -387,12 +391,19 @@ export class Life {
       if (zoom < 0.35 || !this.onScreen(view, px, py, 0)) continue;
       this.onPaid?.(d.tile);
       if (!this.on) continue;
+      // One amount instead of two on top of each other.
+      const near = this.amounts.find((a) => a.tile === d.tile && a.age < AMOUNT_JOIN);
+      if (near) {
+        near.sum += d.amount;
+        near.text.text = `+$${near.sum.toLocaleString('en-US')}`;
+        continue;
+      }
       const text = this.spare.pop() ?? newText();
       text.text = `+$${d.amount.toLocaleString('en-US')}`;
       text.visible = true;
       this.layer.addChild(text);
       if (this.amounts.length >= MAX_AMOUNTS) this.retire(this.amounts.shift()!);
-      this.amounts.push({ text, x: px, y: py - 10, age: 0 });
+      this.amounts.push({ text, tile: d.tile, sum: d.amount, x: px, y: py - 10, age: 0 });
     }
     for (const a of this.amounts) {
       a.age += dt;

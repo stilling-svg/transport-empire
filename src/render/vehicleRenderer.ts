@@ -6,7 +6,7 @@ import { TICKS_PER_DAY } from '../sim/constants.ts';
 import type { Vehicle } from '../sim/types.ts';
 import { ontoDeck } from '../sim/flyover.ts';
 import { isShip } from '../sim/shipModels.ts';
-import { between, glide, type Aloft } from './planeView.ts';
+import { between, glide, spinOf, type Aloft } from './planeView.ts';
 import { follow, type Afloat } from './shipView.ts';
 import { canTilt } from './slopes.ts';
 import type { World } from '../sim/world.ts';
@@ -138,7 +138,7 @@ export class VehicleRenderer {
         continue;
       }
       if (vehicle.flight) {
-        this.drawPlane(world, mapView, view, vehicle, cars);
+        this.drawPlane(world, mapView, view, vehicle, cars, animate);
         continue;
       }
       const train = vehicle.model === 'train';
@@ -199,7 +199,7 @@ export class VehicleRenderer {
     return changed;
   }
 
-  private drawPlane(world: World, mapView: MapRenderer['view'], view: ViewRect, plane: Vehicle, cars: Sprite[]): void {
+  private drawPlane(world: World, mapView: MapRenderer['view'], view: ViewRect, plane: Vehicle, cars: Sprite[], animate: boolean): void {
     const p = this.planeAt(world, plane);
     if (!p) return;
     const { width, height } = world.map;
@@ -215,7 +215,8 @@ export class VehicleRenderer {
     const heading = headingOf(du, dv);
     const sky = p.h > ground + 0.6;
     cars.push({ picture: `${plane.model}.${heading}.s`, u: u - 0.4, v: v - 0.4, h: ground, x, y: below - ground * HEIGHT_STEP });
-    cars.push({ picture: `${plane.model}.${heading}${p.tilt > 0 ? '.u' : p.tilt < 0 ? '.d' : ''}`, u, v, h: p.h, x, y, ...(sky ? { sky } : {}) });
+    const spin = spinOf(plane, animate ? world.tick + this.part : 0);
+    cars.push({ picture: `${plane.model}.${heading}${p.tilt > 0 ? '.u' : p.tilt < 0 ? '.d' : ''}${spin < 0 ? '' : `.p${spin}`}`, u, v, h: p.h, x, y, ...(sky ? { sky } : {}) });
     if (plane.brokenTicks > 0) this.drawWarning(x, y - 4);
   }
 

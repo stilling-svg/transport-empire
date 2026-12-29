@@ -8,6 +8,7 @@
 import economy from '../data/economy.json' with { type: 'json' };
 import industries from '../data/industries.json' with { type: 'json' };
 import { Occupant, type GameMap, type IndustryType } from '../mapgen/types.ts';
+import { standTile } from './airports.ts';
 import { TOWN_ACCEPTS, deliveryPayment, timeFactor, type CargoId } from './cargo.ts';
 import { TICKS_PER_DAY } from './constants.ts';
 import { callTile, handles } from './stations.ts';
@@ -324,7 +325,11 @@ function receive(world: World, v: Vehicle, paid: number): void {
   world.finance.earn(paid);
   v.profitThisYear += paid;
   if (world.actor > 0) return;
-  world.deliveries.push({ tile: v.tile, amount: paid, tick: world.tick });
+  // Planes show it at their own stand, and passengers and mail as one amount.
+  const tile = v.flight ? standTile(world, v.flight) : v.tile;
+  const last = world.deliveries[world.deliveries.length - 1];
+  if (last && last.tick === world.tick && last.tile === tile) last.amount += paid;
+  else world.deliveries.push({ tile, amount: paid, tick: world.tick });
   if (world.deliveries.length > 50) world.deliveries.shift();
 }
 

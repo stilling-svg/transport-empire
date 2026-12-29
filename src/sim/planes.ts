@@ -1,11 +1,13 @@
 /**
  * Planes (GDD 5.5): they fly straight from airport to airport, over hills and
  * water. A runway takes one plane at a time; those in the air go first and
- * circle until there is room. Storms and snow delay the start. A plane never
+ * circle until there is room. On the ground they roll between the hangar, the
+ * stands and the runway (taxi.ts). Storms and snow delay the start. A plane never
  * breaks down in the air: what is wrong is put right before the next start.
  */
 import { TICKS_PER_DAY } from './constants.ts';
 import { PLANES, airportsOf, hangarTile, pointAt, runwayDir, terminalTiles } from './airports.ts';
+import { HANGAR, ride, type Ride } from './taxi.ts';
 import type { Airport, Flight, Stop, Vehicle } from './types.ts';
 import { arrive, enterDepot, planToTarget, targetStop, tilesPerDay, type RoadModelId } from './vehicles.ts';
 import { weatherAt } from './weather.ts';
@@ -13,27 +15,34 @@ import type { World } from './world.ts';
 
 /** Tiles a plane flies in a tick. */
 export const pace = (v: Vehicle): number => tilesPerDay(v.model as RoadModelId) / TICKS_PER_DAY;
-/** How long it rolls to the start of the runway. */
-export const TAXI_TICKS = Math.round(PLANES.taxiDays * TICKS_PER_DAY);
-/** Tiles from the start of the runway to the gate in the air beyond it, and from the gate before it to the farthest stand. */
-export const TAKEOFF_ROLL = PLANES.length - 1 + PLANES.approach;
-export const LANDING_ROLL = PLANES.approach + PLANES.stands;
-/** Fast planes need less time: they speed up from standing still to their pace in the air, and the other way round. */
-export const takeoffTicks = (v: Vehicle): number => TAXI_TICKS + Math.round(TAKEOFF_ROLL / (PLANES.rollPace * pace(v)));
-export const landingTicks = (v: Vehicle): number => Math.round(LANDING_ROLL / (PLANES.rollPace * pace(v)));
+/** The ride a plane is on while it is on the runway: up, down or across. */
+export function rideOf(v: Vehicle): Ride {
+  const f = v.flight!;
+  const kind = f.phase === 'takeoff' ? 'takeoff' : f.phase === 'landing' ? 'landing' : 'cross';
+  return ride(kind, f.from ?? f.stand, f.stand, f.way, pace(v));
+}
 /** Ticks for one circle in front of the runway. */
 export const circleTicks = (v: Vehicle): number => Math.round((2 * Math.PI * PLANES.circle) / pace(v));
 
 export const airborne = (f: Flight): boolean => f.phase === 'air' || f.phase === 'hold';
-const onRunway = (f: Flight): boolean => f.phase === 'takeoff' || f.phase === 'landing';
+/** Whether nobody else may use the runway. */
+export function onRunway(v: Vehicle): boolean {
+  const f = v.flight!;
+  return f.phase === 'takeoff' || ((f.phase === 'landing' || f.phase === 'cross') && f.ticks > rideOf(v).clear);
+}
+const rolling = (f: Flight): boolean => f.phase === 'takeoff' || f.phase === 'landing' || f.phase === 'cross';
 
 const flights = (world: World, airport: number, test: (f: Flight) => boolean, except?: Vehicle): Vehicle[] =>
   world.vehicles.filter((o) => o !== except && o.flight !== undefined && o.flight.airport === airport && test(o.flight));
 
 /** The first free stand, or -1. A plane that lands or waits to start has one as well. */
-function freeStand(world: World, airport: number): number {
+function freeStand(world: World, airport: number, way = 1): number {
   const taken = new Set(flights(world, airport, (f) => !airborne(f)).map((o) => o.flight!.stand));
-  for (let k = 0; k < PLANES.stands; k++) if (!taken.has(k)) return k;
+  // The farthest from where it comes down, so that it need not roll back.
+  for (let k = 0; k < PLANES.stands; k++) {
+    const stand = way > 0 ? PLANES.stands - 1 - k : k;
+    if (!taken.has(stand)) return stand;
+  }
   return -1;
 }
 
@@ -85,31 +94,30 @@ export function planFlight(world: World, v: Vehicle): void {
   }
   v.state = 'driving';
   f.to = goal.id;
-  if (onRunway(f)) return; // it decides again when it is up or down
+  if (rolling(f)) return; // it decides again when it is up or down
   if (airborne(f)) {
     course(world, f, goal);
     return;
   }
-  if (f.airport === goal.id) {
-    if (v.goingToDepot) {
-      toHangar(world, v, f);
-      enterDepot(v);
-      return;
-    }
-    const stand = f.stand >= 0 ? f.stand : freeStand(world, goal.id);
-    if (stand >= 0) {
-      toStand(world, v, f, stand);
-      arrive(world, v);
-    } else {
-      v.state = 'lost';
-      v.waitTicks = TICKS_PER_DAY / 2;
-    }
+  const here = f.airport === goal.id;
+  if (here && v.goingToDepot && f.stand < 0) {
+    toHangar(world, v, f);
+    enterDepot(v);
     return;
   }
-  if (f.phase === 'wait') return;
+  if (here && !v.goingToDepot && f.stand >= 0) {
+    toStand(world, v, f, f.stand);
+    arrive(world, v);
+    return;
+  }
+  if (f.phase === 'wait') {
+    if (here) f.ticks = Math.min(0, f.ticks);
+    return;
+  }
   f.phase = 'wait';
+  // Only a start has to wait for better weather, not a ride across the field.
   const { kind } = weatherAt(world.map, world.day);
-  f.ticks = kind === 'storm' || kind === 'snow' ? PLANES.weatherDelayDays * TICKS_PER_DAY : 0;
+  f.ticks = !here && (kind === 'storm' || kind === 'snow') ? PLANES.weatherDelayDays * TICKS_PER_DAY : 0;
   if (f.repair) v.brokenTicks = f.repair;
   delete f.repair;
 }
@@ -142,15 +150,18 @@ function course(world: World, f: Flight, goal: Airport): void {
   f.height = top + PLANES.clearance;
 }
 
-const runwayFree = (world: World, airport: number, v: Vehicle): boolean => flights(world, airport, onRunway, v).length === 0;
+const runwayFree = (world: World, airport: number, v: Vehicle): boolean => !world.vehicles.some((o) => o !== v && o.flight?.airport === airport && onRunway(o));
 
 /** Comes down if the runway and a stand are free and nobody has waited longer. */
 function tryLanding(world: World, v: Vehicle, f: Flight): boolean {
   if (!runwayFree(world, f.airport, v)) return false;
   if (flights(world, f.airport, (o) => o.phase === 'hold', v).some((o) => f.phase === 'air' || o.flight!.ticks > f.ticks || (o.flight!.ticks === f.ticks && o.id < v.id))) return false;
-  const stand = freeStand(world, f.airport);
-  if (stand < 0) return false;
-  Object.assign(f, { phase: 'landing', stand, ticks: landingTicks(v) });
+  // Straight to the hangar if that is where it is going.
+  const home = v.goingToDepot && f.airport === v.depotId;
+  const stand = home ? HANGAR : freeStand(world, f.airport, f.way);
+  if (stand < 0 && !home) return false;
+  Object.assign(f, { phase: 'landing', stand });
+  f.ticks = rideOf(v).ticks;
   return true;
 }
 
@@ -167,19 +178,35 @@ export function fly(world: World, v: Vehicle): void {
         f.ticks--;
         return;
       }
+      f.ticks--; // from here on it counts how long it has waited
       const from = world.airports.get(f.airport);
       const goal = world.airports.get(f.to ?? -1);
       if (!from || !goal) return planToTarget(world, v);
+      // Whoever has waited longest goes first, but not one in the hangar without a stand to go to.
+      const room = freeStand(world, f.airport) >= 0;
+      if (flights(world, f.airport, (o) => o.phase === 'wait' && o.ticks < f.ticks - 1 && (o.stand >= 0 || o.to !== o.airport || room), v).some((o) => o.brokenTicks === 0)) return;
       // Those in the air come first.
       if (!runwayFree(world, f.airport, v) || (flights(world, f.airport, (o) => o.phase === 'hold').length > 0 && freeStand(world, f.airport) >= 0)) return;
+      f.from = f.stand;
+      if (from === goal) {
+        // To the terminal, or to the hangar.
+        const stand = v.goingToDepot ? HANGAR : freeStand(world, goal.id);
+        if (stand < 0 && !v.goingToDepot) return;
+        Object.assign(f, { phase: 'cross', stand });
+        f.ticks = rideOf(v).ticks;
+        return;
+      }
       const to = pointAt(goal, 2.5, 0);
-      f.way = between(gate(from, 1, true), to) <= between(gate(from, -1, true), to) ? 1 : -1;
+      // The way that gets it there first, with the ride to the start of the runway.
+      const time = (way: number): number => ride('takeoff', f.stand, f.stand, way, pace(v)).ticks + between(gate(from, way, true), to) / pace(v);
+      f.way = time(1) <= time(-1) ? 1 : -1;
       f.phase = 'takeoff';
-      f.ticks = takeoffTicks(v);
+      f.ticks = rideOf(v).ticks;
       return;
     }
     case 'takeoff': {
       if (--f.ticks > 0) return;
+      delete f.from;
       const p = gate(world.airports.get(f.airport)!, f.way, true);
       f.x = p.x;
       f.y = p.y;
@@ -214,9 +241,12 @@ export function fly(world: World, v: Vehicle): void {
       // It leaves the circle where that meets the way to the runway.
       if (f.ticks % circleTicks(v) !== 0 || !tryLanding(world, v, f)) f.ticks++;
       return;
+    case 'cross':
     case 'landing': {
       if (--f.ticks > 0) return;
-      toStand(world, v, f, f.stand);
+      delete f.from;
+      if (f.stand < 0) toHangar(world, v, f);
+      else toStand(world, v, f, f.stand);
       planToTarget(world, v); // unloads, goes to the hangar or flies on
       return;
     }

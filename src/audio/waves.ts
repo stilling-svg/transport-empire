@@ -138,6 +138,18 @@ function chord(seconds: number, notes: readonly number[], breath: number, seed: 
   return out;
 }
 
+/** Adds the squeal of rubber or brakes, sinking from one pitch to another; it shivers, so that it is no clean tone. */
+function squeal(out: Float32Array, at: number, seconds: number, from: number, to: number, gain: number): void {
+  const n = frames(seconds);
+  const rough = lowPass(noise(n, 97), 90);
+  let p = 0;
+  for (let i = 0; i < n && frames(at) + i < out.length; i++) {
+    const t = i / n;
+    p += (TAU * (from + (to - from) * t) * (1 + rough[i]! * 0.5)) / RATE;
+    out[frames(at) + i]! += (Math.sin(p) + 0.4 * Math.sin(2 * p)) * gain * Math.sin(Math.PI * t) ** 0.6;
+  }
+}
+
 export const EFFECTS = {
   /** A small wooden tick for buttons. */
   click: () => {
@@ -195,6 +207,21 @@ export const EFFECTS = {
       out[i] = soft * 2.4 + 0.05 * Math.sin((2 * Math.PI * 1900 * i) / RATE);
     }
     return finish(shape(out, [[0, 0], [0.8, 0.8], [1.5, 1], [3, 0]]));
+  },
+  /** Tyres meeting the runway: two quick chirps and a thump. */
+  touchdown: () => {
+    const out = bursts(0.75, [{ at: 0, f: 150, decay: 16, gain: 1.6, low: true }, { at: 0, f: 2100, decay: 20, gain: 0.7 }, { at: 0.13, f: 2300, decay: 17, gain: 0.8 }, { at: 0.13, f: 130, decay: 18, gain: 1.1, low: true }], 91);
+    squeal(out, 0, 0.12, 1500, 1150, 0.5);
+    squeal(out, 0.13, 0.2, 1650, 1080, 0.55);
+    return finish(out, 0.1);
+  },
+  /** Rolling out with the brakes on: the rush of tyres and air, and a squeal that sinks as it slows down. */
+  brakes: () => {
+    const n = frames(1.7);
+    const rush = shape(band(noise(n, 95), 520, 0.5), [[0, 0], [0.12, 1], [0.7, 0.7], [1.7, 0]]);
+    for (let i = 0; i < n; i++) rush[i]! *= 3;
+    squeal(rush, 0.25, 1.3, 1240, 760, 0.3);
+    return finish(rush, 0.2);
   },
   horn: () => {
     const out = new Float32Array(frames(0.6));

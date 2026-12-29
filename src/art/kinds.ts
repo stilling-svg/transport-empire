@@ -20,6 +20,8 @@ export const SHORES: ReadonlyArray<readonly [edges: number, corners: number]> = 
   ([e, c]) => (e || c) && !(c & 1 && e & 3) && !(c & 2 && e & 6) && !(c & 4 && e & 12) && !(c & 8 && e & 9),
 );
 export const HEADINGS = 8;
+/** Pictures of turning propellers, a third of a quarter turn apart. */
+export const SPINS = 3;
 /** Pictures in one round of moving water. */
 export const WATER_FRAMES = 8;
 /** Sizes of a puff of smoke, positions of a crossing gate, and kinds of people and town cars. */

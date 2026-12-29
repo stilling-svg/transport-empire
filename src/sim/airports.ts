@@ -10,7 +10,7 @@ import costs from '../data/costs.json' with { type: 'json' };
 import data from '../data/planes.json' with { type: 'json' };
 import { Occupant, WaterKind } from '../mapgen/types.ts';
 import { deckOf, ontoDeck } from './flyover.ts';
-import type { Airport, Stop, Vehicle } from './types.ts';
+import type { Airport, Flight, Stop, Vehicle } from './types.ts';
 import type { World } from './world.ts';
 
 export const PLANES = data;
@@ -116,6 +116,9 @@ export function occupyAirport(world: World, airport: Airport, taken: boolean): v
 export function airportAt(world: World, i: number): Airport | undefined {
   return world.map.occupant[i] === Occupant.Airport ? world.airports.get(world.map.occupantId[i]!) : undefined;
 }
+
+/** The part of the terminal in front of a plane's stand. */
+export const standTile = (world: World, f: Flight): number => terminalTiles(world, world.airports.get(f.airport)!)[Math.max(0, f.stand) + 1]!;
 
 /** The airports of a station (two side by side can be one station). */
 export function airportsOf(world: World, stop: Stop): Airport[] {

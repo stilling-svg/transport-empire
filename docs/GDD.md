@@ -427,9 +427,9 @@ skilles ad gratis.
 | Seagull Ferry | Skib | 1930 | 100 passagerer | 50 km/t | $40.000 | $4.000 |
 | Mariner Freighter | Skib | 1930 | 150 t gods eller post (vælg vare) | 36 km/t | $50.000 | $5.000 |
 | Pelican Tanker | Skib | 1930 | 150 t råolie/brændstof | 36 km/t | $55.000 | $5.000 |
-| Lapwing | Fly | 1935 | 12 passagerer og 4 sække post | 180 km/t | $55.000 | $16.000 |
-| Cormorant | Fly | 1948 | 36 passagerer og 8 sække post | 280 km/t | $130.000 | $72.000 |
-| Kittiwake Jet | Fly | 1958 | 80 passagerer og 16 sække post | 420 km/t | $400.000 | $220.000 |
+| Lapwing | Fly | 1935 | 12 passagerer og 4 sække post | 180 km/t | $55.000 | $8.000 |
+| Cormorant | Fly | 1948 | 36 passagerer og 8 sække post | 280 km/t | $130.000 | $45.000 |
+| Kittiwake Jet | Fly | 1958 | 80 passagerer og 16 sække post | 420 km/t | $400.000 | $170.000 |
 
 Heron og Swift kræver køreledninger (afsnit 5.1). Heron er billig i drift og hurtigere end
 Kestrel; Falcon er lidt hurtigere, dyrere i drift og klarer sig uden ledninger.
@@ -537,14 +537,16 @@ Tal ligger i `src/data/ships.json`, `costs.json` og `vehicles.json`.
   virker som for andre køretøjer.
 - **Flytyper:** kommer i 1935, 1948 og 1958 (valgt af ejeren). De tager passagerer og har et lille postrum.
 - **Flyvning:** lige linje over bjerge og vand. Banen tager ét fly ad gangen. Fly i luften går før
-  dem, der vil starte, og kredser, til der er en fri bane og standplads.
-- **Start og landing:** flyet kører 0,8 dag ud til banen. Derefter tager start og landing den tid, flyets
-  egen fart giver, så et jetfly er hurtigere væk fra banen end et propelfly.
+  dem, der vil starte, og kredser, til der er en fri bane og standplads. På jorden går den, der har ventet længst, først.
+- **På jorden:** et fly vender på stedet ved terminalen, kører ud på banen og tilbage til dens ende, vender
+  og letter. Efter landing bremser det, kører til en standplads og parkerer. Det kører altid med næsen
+  forrest, også til og fra hangaren. Banen er optaget, til flyet er drejet af. Det vælger den startretning,
+  der er hurtigst i alt. Fart på jorden ligger i `planes.json`.
 - **Vejr:** i tordenvejr og sne venter hver start 1,5 dage.
 - **Fejl:** et fly går aldrig i stykker i luften og styrter ikke ned. Fejlen repareres i 2–4 dage før næste start.
 - **Rutens ændring:** forsvinder en lufthavn, mens et fly er på vej, flyver det videre til næste stop
   eller hjem. En lufthavn kan ikke fjernes, mens den har fly, eller et fly står der.
-- **Målt på 12 kort** mellem to store byer: Lapwing tjener ca. $15.000 om året og Cormorant ca. $30.000–70.000 på
+- **Målt på 12 kort** mellem to store byer: Lapwing tjener ca. $10.000–15.000 om året og Cormorant ca. $30.000–70.000 på
   mellemstore kort, så de tjener sig typisk hjem på 2–5 år. Én jet mellem to store byer tjener over
   $100.000; tre jetfly på samme rute mangler passagerer. På små kort giver Cormorant og jetfly ofte underskud.
 - Rivaler har ikke fly.

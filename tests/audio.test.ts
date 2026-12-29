@@ -159,3 +159,33 @@ describe('what is heard from the map', () => {
     expect(treesNear(w, -1)).toBe(false);
   });
 });
+
+it('is heard when a plane starts to roll, touches down and brakes, once each time', () => {
+  const map = flatMap(100, 40);
+  addTown(map, 12, 10, 1500);
+  addTown(map, 88, 28, 1500);
+  const w = new World(map);
+  w.tick = (6 * 365 + 4) * 30;
+  w.finance.money = 5_000_000;
+  w.placeAirport(17 * 100 + 12);
+  w.placeAirport(35 * 100 + 88);
+  const v = w.buyVehicle([...w.airports.keys()][0]!, 'lapwing')!;
+  w.setRoute(v.id, [...w.stops.keys()]);
+  const heard: string[] = [];
+  const scape = new Soundscape({ play: (name: string) => heard.push(name), loop: () => undefined } as unknown as AudioPlayer);
+  const ear: Ear = { width: 100, height: 100, zoom: 2, place: () => ({ x: 50, y: 50 }), middle: () => -1 };
+  let landings = 0;
+  for (let k = 0; k < 60 * 10; k++) {
+    for (let t = 0; t < 3; t++) {
+      const was = v.flight!.phase;
+      w.step();
+      if (was === 'landing' && v.flight!.phase !== 'landing') landings++;
+    }
+    scape.update(w, ear, 1, 0.11, false);
+  }
+  const plane = heard.filter((n) => ['propellers', 'touchdown', 'brakes'].includes(n));
+  expect(landings).toBeGreaterThan(1);
+  // The last one may still be rolling.
+  expect([landings, landings + 1]).toContain(plane.filter((n) => n === 'touchdown').length);
+  plane.forEach((n, k) => expect(n).toBe(['propellers', 'touchdown', 'brakes'][k % 3]));
+});

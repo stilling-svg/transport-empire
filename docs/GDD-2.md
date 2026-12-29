@@ -340,7 +340,7 @@ eller starte et rigtigt spil. Det tager omkring 10 minutter.
 - **Musik:** fire egne numre i rolig 1930'er-swing (klarinet, klaver, bas og
   whiskers). De spilles i tilfældig rækkefølge med 18–45 sekunders stilhed imellem.
 - **Effekter:** dunk ved byggeri, brag ved nedrivning, mønt ved betaling, fløjt og
-  dampstød fra damptog, horn fra andre tog og skibe, en bus eller lastbil i ny og næ, klokke
+  dampstød fra damptog, horn fra andre tog og skibe, hvinende dæk og bremser, når fly lander, en bus eller lastbil i ny og næ, klokke
   ved vigtige nyheder og fanfare, når målet er nået. Knapper siger et lille klik.
 - **Omgivelser:** regn, torden efter lyn, fugle ved skov (ikke i regn, sne og vinter)
   og svag bymummel ved store byer.

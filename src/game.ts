@@ -135,6 +135,8 @@ function planeStatus(world: World, v: Vehicle): string {
       return `taking off for ${goal}`;
     case 'hold':
       return `circling over ${goal}`;
+    case 'cross':
+      return `taxiing to ${v.goingToDepot ? 'its hangar' : 'the terminal'}`;
     case 'landing':
       return `landing at ${goal}`;
     default:

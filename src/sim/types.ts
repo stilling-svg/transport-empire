@@ -105,14 +105,16 @@ export interface Airport {
 
 /** What a plane is doing between and at airports (see planes.ts). */
 export interface Flight {
-  phase: 'hangar' | 'stand' | 'wait' | 'takeoff' | 'air' | 'hold' | 'landing';
+  phase: 'hangar' | 'stand' | 'wait' | 'takeoff' | 'air' | 'hold' | 'landing' | 'cross';
   /** The airport it is at, or on its way to when it is in the air. */
   airport: number;
   /** The airport it wants to go to. */
   to?: number;
   /** Its place in front of the terminal, or -1. */
   stand: number;
-  /** Ticks left of the phase; while circling the ticks waited. */
+  /** The stand it rolls away from (-1: the hangar), while it does. */
+  from?: number;
+  /** Ticks left of the phase; while circling the ticks waited, and below zero while waiting for the runway. */
   ticks: number;
   /** Which way it uses the runway (1 or -1). */
   way: number;

@@ -8,7 +8,7 @@
 import * as S from './coast.ts';
 import * as C from './colors.ts';
 import { STEP, cliff, land, rail, railCrossing, road, waves } from './ground.ts';
-import { BLENDS, BOATS, CLUMPS, CORNERS, EDGE_CROSSINGS, GATE_FRAMES, LEAF_FRAMES, WAKES, HEADINGS, HOUSES, ITEMS, MANY_LINES, PEOPLE, PERIOD, PROMENADES, PUFFS, PUMP_FRAMES, FLAMES, GLOW_FRAMES, HEADQUARTERS, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, SHORES, SHOVEL_FRAMES, MASTS, TOWN_CARS, WATER_FRAMES, type Kind, type Soil } from './kinds.ts';
+import { BLENDS, BOATS, CLUMPS, CORNERS, EDGE_CROSSINGS, GATE_FRAMES, LEAF_FRAMES, WAKES, HEADINGS, HOUSES, ITEMS, MANY_LINES, PEOPLE, PERIOD, PROMENADES, PUFFS, PUMP_FRAMES, FLAMES, GLOW_FRAMES, HEADQUARTERS, RAIL_BRIDGES, REEDS, ROAD_BRIDGES, SHORES, SHOVEL_FRAMES, SPINS, MASTS, TOWN_CARS, WATER_FRAMES, type Kind, type Soil } from './kinds.ts';
 import * as M from './models.ts';
 import { ramps } from './ramps.ts';
 import * as P from './mining.ts';
@@ -290,7 +290,9 @@ export function catalog(): Entry[] {
   for (const [name, solids] of [['lapwing', A.lapwing()], ['cormorant', A.cormorant()], ['kittiwake', A.kittiwake()]] as const) {
     for (let k = 0; k < HEADINGS; k++) {
       for (const [tilt, angle] of [['', 0], ['.u', 0.2], ['.d', -0.14]] as const) {
-        out.push({ name: `${name}.${k}${tilt}`, solids: place(place(angle ? pitched(solids, angle) : solids, 0, 0, 0, (k * 4) / HEADINGS), -16, -16), ...(tilt ? {} : { shadow: 'separate' as const }) });
+        const flying = (s: Solid[]): Solid[] => place(place(angle ? pitched(s, angle) : s, 0, 0, 0, (k * 4) / HEADINGS), -16, -16);
+        out.push({ name: `${name}.${k}${tilt}`, solids: flying(solids), ...(tilt ? {} : { shadow: 'separate' as const }) });
+        if (name !== 'kittiwake') for (let spin = 0; spin < SPINS; spin++) out.push({ name: `${name}.${k}${tilt}.p${spin}`, solids: flying(A[name](spin)) });
       }
     }
   }
