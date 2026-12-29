@@ -2315,22 +2315,21 @@ export class Game {
     this.showPanel({
       title: `Route for ${v.name}`,
       onClose: () => this.cancelRouteEdit(),
-      lines: [
-        `Tap ${kind} on the map to add them. Tap a stop below to change or remove it.`,
-        edit.orders.length ? '' : 'No stops chosen yet',
-      ].filter(Boolean),
-      actions: [
-        ...edit.orders.map((o, k) => ({
+      strip: {
+        empty: `Tap ${kind} on the map to add them.`,
+        items: edit.orders.map((o, k) => ({
           label: `${k + 1}. ${this.world.stops.get(o.stopId)!.name}${o.fullLoad ? ' ⏳' : ''}`,
           onClick: () => this.editOrder(k),
         })),
+      },
+      // ✕ cancels.
+      actions: [
         {
           label: edit.existing ? 'Save' : 'Start',
           primary: true,
           disabled: edit.orders.length < 2,
           onClick: () => (edit.existing && onSameRoute(this.world, v).length > 1 ? this.askWhoseRoute(v, edit.orders) : this.saveRoute(v, edit, false)),
         },
-        { label: 'Cancel', onClick: () => this.cancelRouteEdit() },
       ],
     });
     this.overlay.clear();
@@ -2338,7 +2337,7 @@ export class Game {
       this.world,
       edit.orders.flatMap((o) => tilesOf(this.world.stops.get(o.stopId)!, stopKindFor(v.model))),
     );
-    this.toolbar.showHint(`Choosing ${kind}: tap them on the map`, 'info');
+    this.toolbar.showHint(edit.orders.length ? `Tap ${kind} to add · tap a name to edit` : `Choosing ${kind}: tap them on the map`, 'info');
     this.needsRender = true;
   }
 

@@ -16,6 +16,8 @@ export interface PanelContent {
   /** Figures in columns; the first cell of each row is its name and the last row the total (unless `total` is false). */
   table?: { head: string[]; rows: string[][]; total?: boolean };
   actions?: PanelAction[];
+  /** One low row to swipe sideways, with the actions fixed beside it, so that the map stays in sight. */
+  strip?: { items: PanelAction[]; empty: string };
   /** Shows the actions as a grid of icons (the ☰ menu). */
   grid?: boolean;
   /** The actions are news stories: long texts over the full width. */
@@ -52,8 +54,11 @@ export class Panel {
   show(content: PanelContent): void {
     // The same sheet with new figures stays where it was scrolled to.
     const scroll = !this.root.hidden && this.title === content.title ? this.root.scrollTop : 0;
+    const strip = !this.root.hidden && this.title === content.title ? this.root.querySelector('.strip-items') : null;
+    const [swiped, had] = [strip?.scrollLeft ?? 0, strip?.querySelectorAll('button').length ?? 0];
     this.title = content.title;
     this.root.replaceChildren();
+    this.root.classList.toggle('low', !!content.strip);
     const head = element('div', 'panel-head');
     const close = element('button', 'close', '✕') as HTMLButtonElement;
     close.type = 'button';
@@ -82,7 +87,24 @@ export class Panel {
       for (const r of content.table.rows) row(r, 'td');
       this.root.append(table);
     }
-    if (content.actions?.length) {
+    if (content.strip) {
+      const { items, empty } = content.strip;
+      const row = element('div', 'strip');
+      const list = element('div', 'strip-items', items.length ? '' : empty);
+      const button = (a: PanelAction): HTMLElement => {
+        const b = element('button', a.primary ? 'primary' : '', a.label) as HTMLButtonElement;
+        b.type = 'button';
+        b.disabled = !!a.disabled;
+        b.addEventListener('click', a.onClick);
+        return b;
+      };
+      list.append(...items.map(button));
+      row.append(list, ...(content.actions ?? []).map(button));
+      this.root.append(row);
+      this.root.hidden = false;
+      // A new one comes at the end: show it. Otherwise it stays where it was swiped to.
+      list.scrollLeft = items.length > had ? list.scrollWidth : swiped;
+    } else if (content.actions?.length) {
       const row = element('div', `panel-actions${content.grid ? ' grid' : content.stories ? ' stories' : ''}`);
       for (const a of content.actions) {
         const b = element('button', a.primary ? 'primary' : '') as HTMLButtonElement;

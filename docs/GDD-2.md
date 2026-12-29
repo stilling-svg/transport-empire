@@ -218,6 +218,9 @@ Valgt af ejeren den 28. december 2026. Tal og navne ligger i `rivals.json`.
   tunneler og i depotet. Man kan stadig zoome og dreje kortet. En linje nederst
   viser navn og status; et tryk på den åbner panelet. Det stopper med ✕, når man
   trækker i kortet, bygger, redigerer en rute eller sælger køretøjet.
+- **Vælg rute:** stoppene står på én lav række, som man stryger sidelæns i, så kortet altid kan ses og
+  trykkes på, uanset hvor mange stop ruten har. Et tryk på et stop i rækken ændrer eller fjerner det.
+  Ligger telefonen ned, skjules værktøjslinjen imens.
 - **Fortryd** (Undo, knappen ↶ ved siden af teksten over værktøjslinjen) af de seneste 10 byggehandlinger. Fortryd refunderer hele
   prisen.
 - **Top-bar:** ☰-menu, dato, hastighed (pause/1x/2x/4x), rotation, penge,
