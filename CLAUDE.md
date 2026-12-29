@@ -70,7 +70,7 @@ Mindst 60 fps med 200 køretøjer på en iPhone 12 i Safari. Kortet tegnes i chu
 Brug object pooling. Hold rendering-arbejdet nede, når intet bevæger sig.
 
 ## Arbejdsregler
-- Læs `docs/GDD.md` og `docs/ROADMAP.md`, før du går i gang med en opgave.
+- Læs `docs/GDD.md` (afsnit 1–5), `docs/GDD-2.md` (afsnit 6–13) og `docs/ROADMAP.md`, før du går i gang med en opgave.
 - Jeg har ingen kodeerfaring. Forklar dine valg kort og i almindeligt sprog, og
   fortæl mig præcis, hvad jeg skal gøre, når noget kræver mig.
 - Spørg mig om alt, der kan påvirke gameplayet. Tekniske valg må du selv træffe,
