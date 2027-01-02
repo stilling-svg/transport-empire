@@ -12,6 +12,7 @@ import { TUTORIAL_SEED } from '../mapgen/tutorialMap.ts';
 import { TOWN_ACCEPTS, cargoInfo, type CargoId } from './cargo.ts';
 import { industryInfo, isClosed } from './economy.ts';
 import { placeName, placeTile, type Around, type Place } from './subsidies.ts';
+import { handles } from './stations.ts';
 import type { Stop } from './types.ts';
 import type { World } from './world.ts';
 
@@ -53,6 +54,20 @@ function takes(world: World, p: Place, cargo: CargoId): boolean {
   return !isClosed(world, p.id) && industryInfo(world.map.industries[p.id]!.type).accepts.includes(cargo);
 }
 
+/**
+ * Whether a delivery from one place to another brings something to a town or
+ * industry. Goods may come from anywhere, also from a factory next door, but
+ * people and mail only count when they come from another town.
+ */
+function brings(cargo: CargoId, from: Around | undefined, stop: Around, p: Place): boolean {
+  if (!covers(stop, p)) return false;
+  if ((cargo !== 'passengers' && cargo !== 'mail') || !from || !covers(from, p)) return true;
+  return from.towns.some((id) => id !== p.id && !stop.towns.includes(id));
+}
+
+/** The player's stops where a contract's cargo can be handed over. */
+export const stopsFor = (world: World, c: Contract): Stop[] => [...world.stops.values()].filter((s) => !s.owner && covers(s, c.to) && handles(s, c.cargo));
+
 /** Counts a delivery: remembers who is supplied with what, and fills contracts. */
 export function countDelivery(world: World, cargo: CargoId, amount: number, from: Around | undefined, stop: Stop): void {
   if (world.actor > 0) return; // only the player has contracts
@@ -63,12 +78,11 @@ export function countDelivery(world: World, cargo: CargoId, amount: number, from
     ...stop.industries.map((id): Place => ({ kind: 'industry', id })),
   ];
   for (const p of places) {
-    // A trip within one town does not bring anybody to it.
-    if (!takes(world, p, cargo) || (from && covers(from, p))) continue;
+    if (!takes(world, p, cargo) || !brings(cargo, from, stop, p)) continue;
     world.company.supplied.set(keyOf(cargo, p), world.day);
   }
   // One load counts for one contract.
-  const c = world.contracts.find((x) => isActive(x) && x.cargo === cargo && covers(stop, x.to) && !(from && covers(from, x.to)));
+  const c = world.contracts.find((x) => isActive(x) && x.cargo === cargo && brings(cargo, from, stop, x.to));
   if (!c) return;
   c.delivered += amount;
   if (c.delivered < c.amount) return;

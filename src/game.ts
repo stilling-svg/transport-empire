@@ -28,7 +28,7 @@ import { SCENARIOS, dailyChallenge, endYear, medalFor, scoreOf, scoreText, start
 import { lacksWires } from './sim/electric.ts';
 import { byTown, changeAt, townsFrom, travelFactor } from './sim/travel.ts';
 import { LEVELS, footprint, headquartersCorner, headquartersProblem, requirements } from './sim/company.ts';
-import { CONTRACTS, activeContracts, contractText, isActive, monthsLeft, type Contract } from './sim/contracts.ts';
+import { CONTRACTS, activeContracts, contractText, isActive, monthsLeft, stopsFor, type Contract } from './sim/contracts.ts';
 import { isAwarded, placeName, placeTile, type Subsidy } from './sim/subsidies.ts';
 import { MIN_REPUTATION_FOR_STATIONS, growthRate } from './sim/towns.ts';
 import { inStore, industryInfo, stopAccepts, stopSupplies } from './sim/economy.ts';
@@ -2952,6 +2952,13 @@ export class Game {
     return `${cargoName(c.cargo)} to ${placeName(w, c.to)} · ${Math.floor(c.delivered)} of ${amount(c.cargo, c.amount)} · ${this.months(c.dueDay)} left`;
   }
 
+  /** Which of the player's stops count for a contract. */
+  private contractStops(c: Contract): string {
+    const names = stopsFor(this.world, c).map((s) => s.name);
+    if (names.length === 0) return `🔍 None of your stops for ${cargoName(c.cargo).toLowerCase()} reaches ${placeName(this.world, c.to)} yet.`;
+    return `🔍 Counts at: ${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''}`;
+  }
+
   /** Time until a day: "5 months". */
   private months(day: number): string {
     const n = monthsLeft(this.world, day);
@@ -3000,7 +3007,9 @@ export class Game {
               : `You get ${c.months} months from the day you accept. The offer ends in ${this.months(c.offerEndsDay)}.`,
             `✅ On time: bonus ${formatMoney(c.bonus)} on top of the normal pay`,
             `⚠ Too late: fine ${formatMoney(c.penalty)}`,
-            c.cargo === 'passengers' || c.cargo === 'mail' ? 'It may come from any other town.' : 'It may come from anywhere on the map.',
+            c.cargo === 'passengers' || c.cargo === 'mail' ? 'It must come from another town.' : 'It may come from anywhere on the map.',
+            this.contractStops(c),
+            ...(running ? [] : ['Only what is delivered after you accept counts.']),
             ...(full ? [`You already have ${CONTRACTS.maxActive} contracts running.`] : []),
           ],
           actions: [

@@ -60,7 +60,9 @@ Power Station inden 12 måneder". Tal ligger i `src/data/company.json`.
 - **Til tiden:** en bonus oven i den normale betaling. **For sent:** en bøde på halvdelen af
   bonussen (valgt af ejeren). Tre måneder før fristen kommer en påmindelse. Lukker industrien,
   bortfalder kontrakten uden bøde.
-- Varen må komme hvorfra som helst, men passagerer og post skal komme fra en anden by. Kun det,
+- Varen må komme hvorfra som helst, men passagerer og post skal komme fra en anden by. Gods
+  tæller også, når det hentes ved et stop, der selv når byen (fx fra en fabrik lige ved siden af).
+  Kontraktens panel viser, hvilke af spillerens stop der tæller. Kun det,
   der leveres efter aftalen, tæller, og en last tæller kun for én kontrakt.
 - Der tilbydes kun noget nyt: varer, som selskabet ikke har bragt til stedet det seneste år,
   og som kan hentes inden for 60 felter. Fabriksvarer tilbydes, når en fabrik er i gang, eller

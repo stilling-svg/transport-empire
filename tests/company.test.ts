@@ -4,7 +4,7 @@ import { Occupant, WaterKind } from '../src/mapgen/types.ts';
 import { tutorialMap } from '../src/mapgen/tutorialMap.ts';
 import { footprint, headquartersCorner, headquartersProblem, requirements } from '../src/sim/company.ts';
 import { TICKS_PER_DAY } from '../src/sim/constants.ts';
-import { CONTRACTS, type Contract } from '../src/sim/contracts.ts';
+import { CONTRACTS, countDelivery, stopsFor, type Contract } from '../src/sim/contracts.ts';
 import { ledgerTotal } from '../src/sim/finance.ts';
 import { loadGame, saveGameToString } from '../src/sim/save.ts';
 import { World } from '../src/sim/world.ts';
@@ -113,6 +113,35 @@ describe('contracts', () => {
     w.setRoute(bus.id, [a!, far!]);
     runDays(w, 90);
     expect(c.delivered).toBeGreaterThan(0);
+  });
+
+  it('counts goods from a station that also reaches the town itself, and does not ask for them again', () => {
+    const map = flatMap(W, 16);
+    addIndustry(map, 'refinery', 4, 5);
+    addTown(map, 8, 5);
+    addTown(map, 30, 5);
+    const w = new World(map);
+    w.finance.money = 1e6;
+    w.buildRoad(row(map, 8, 3, 36));
+    for (const x of [6, 10, 28]) expect(w.placeStop(8 * W + x, x === 6 || x === 10 ? 'truck' : 'bus').ok).toBe(true);
+    const [near, town, other] = [...w.stops.values()];
+    expect(near!.towns).toContain(0);
+    expect(town!.towns).toContain(0);
+    const c = contract(w, { cargo: 'fuel', to: { kind: 'town', id: 0 }, amount: 100 });
+    w.acceptContract(c.id);
+    countDelivery(w, 'fuel', 20, near, town!);
+    expect(c.delivered).toBe(20);
+    expect(stopsFor(w, c)).toEqual([near, town]);
+    expect(w.company.supplied.has('fuel|town0')).toBe(true);
+    // Mail has to come from another town, also when one station reaches both.
+    const m = contract(w, { cargo: 'mail', to: { kind: 'town', id: 0 }, amount: 100 });
+    w.acceptContract(m.id);
+    countDelivery(w, 'mail', 5, near, town!);
+    expect(m.delivered).toBe(0);
+    countDelivery(w, 'mail', 5, { towns: [0, 1], industries: [] }, town!);
+    expect(m.delivered).toBe(5);
+    countDelivery(w, 'mail', 5, other, town!);
+    expect(m.delivered).toBe(10);
   });
 
   it('offers only what can be done and is new to the company, the same for a seed', () => {
