@@ -328,7 +328,9 @@ men ikke køre gennem husene.
 gadeender, sving og kryds, så længe sporet krydser vejen og ikke kører langs den.
 Huse er stadig i vejen, og spor kan ikke krydse en vejbro eller et vejstop. En vej
 bygget hen over et spor skal krydse lige i ret vinkel. Vejkøretøjer venter, når et tog er inden for 3 felter; et tog venter, hvis et
-vejkøretøj holder på overkørslen.
+vejkøretøj holder på overkørslen, men højst 5 dage. Et vejkøretøj kører først ud på overkørslen, når der er
+plads til det på den anden side, også over flere spor. Et tog standser aldrig midt på overkørslen for
+et vejkøretøj. Reglerne gælder også rivalerne.
 
 **Banegårde:** en perron bygges ved at trække 2–6 felter i en lige linje, enten
 på bar jord (sporet lægges automatisk) eller langs et lige spor, også på

@@ -7,7 +7,7 @@
 import economy from '../data/economy.json' with { type: 'json' };
 import vehicleData from '../data/vehicles.json' with { type: 'json' };
 import type { CargoId, StopKind } from './cargo.ts';
-import { crossingClosed } from './trains.ts';
+import { PAST_GATE, ROAD_GATE, crossingClosed } from './trains.ts';
 import { TICKS_PER_DAY } from './constants.ts';
 import { tileLength } from './diagonal.ts';
 import { loadMore, unloadAndLoad } from './economy.ts';
@@ -248,6 +248,27 @@ function roomAhead(world: World, occ: Occupancy, v: Vehicle): number {
   return room - VEHICLE_GAP / tileLength(world.roads, w, v.progress < 0.5 ? a : b);
 }
 
+/**
+ * Whether a vehicle in front of a level crossing can drive right over it: no
+ * train is coming on any of the tracks side by side, nobody ahead is still on
+ * them, and there is room for it behind them.
+ */
+function wayOver(world: World, occ: Occupancy, v: Vehicle): boolean {
+  const { path, pathIndex } = v;
+  let k = pathIndex + 1;
+  for (; k < path.length && world.rails[path[k]!] !== 0; k++) if (crossingClosed(world, path[k]!)) return false;
+  const behind = path[k];
+  if (behind === undefined) return true;
+  for (let j = pathIndex; j < k; j++) {
+    const lane = occ.lanes.get(path[j]! * 16 + world.dirBetween(path[j]!, path[j + 1]!)) ?? [];
+    if (lane.some((q) => q.id !== v.id && (j > pathIndex || q.progress > PAST_GATE))) return false;
+  }
+  if (targetStop(world, v)?.id === world.stopAt[behind] && k === path.length - 1 && world.loadersAt(behind) >= economy.maxLoadersPerStop) return false;
+  const gap = VEHICLE_GAP / tileLength(world.roads, world.map.width, behind);
+  const back = world.dirBetween(behind, path[k - 1]!);
+  return [1, 2, 4, 8].every((bit) => bit === back || (occ.lanes.get(behind * 16 + bit) ?? []).every((q) => q.progress >= gap));
+}
+
 /** Advances one vehicle by one simulation tick. */
 export function updateVehicle(world: World, v: Vehicle, occ: Occupancy): void {
   switch (v.state) {
@@ -308,9 +329,9 @@ export function updateVehicle(world: World, v: Vehicle, occ: Occupancy): void {
       }
       if (v.passing && v.pathIndex === v.passing.until - 1) step = Math.min(step, 0.98 - v.progress);
       if (mustGiveWay(world, occ, v)) step = Math.min(step, 1 - VEHICLE_GAP - v.progress);
-      // Stop in front of a level crossing while a train is coming.
+      // Stop in front of a level crossing while a train is coming, or without room to leave it again.
       // (one that is already past the gate drives on; the train waits for it).
-      if (world.rails[next] !== 0 && v.progress <= 0.42 && crossingClosed(world, next)) step = Math.min(step, 0.36 - v.progress);
+      if (world.rails[next] !== 0 && v.progress <= PAST_GATE && !wayOver(world, occ, v)) step = Math.min(step, ROAD_GATE - v.progress);
       // The same in front of a bridge that opens for a ship.
       if (world.map.water[next] !== 0 && v.progress <= holdLine(v) && spanClosed(world, next)) step = Math.min(step, holdLine(v) - 0.02 - v.progress);
       // Wait in front of a full stop.

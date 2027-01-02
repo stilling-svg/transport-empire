@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { generateMap } from '../src/mapgen/generator.ts';
 import { RoadOwner, TICKS_PER_DAY } from '../src/sim/constants.ts';
 import { loadGame, saveGame } from '../src/sim/save.ts';
+import type { Vehicle } from '../src/sim/types.ts';
 import { MAX_WAGONS, WAGONS, inDepot, routeCarries, trainCapacity, trainLength, wagonChangeCost, wagonTypeFor } from '../src/sim/trains.ts';
 import { World } from '../src/sim/world.ts';
 import { buildCoalRailway } from './bot.ts';
@@ -259,6 +260,63 @@ describe('trains', () => {
     }
     expect(bus.arrivals).toBeGreaterThan(5);
     expect(t.arrivals).toBeGreaterThan(2);
+  });
+
+  /** A coal line with a road across it at x = 14, and trucks that queue for grain just behind the crossing. */
+  const busyCrossing = (tracks: number): { w: World; trains: Vehicle[]; trucks: Vehicle[]; rows: number[] } => {
+    const map = flatMap(40, 30);
+    addIndustry(map, 'coal_mine', 2, 11);
+    addIndustry(map, 'power_station', 36, 11);
+    addIndustry(map, 'farm', 16, 19);
+    addIndustry(map, 'food_factory', 16, 3);
+    const w = new World(map);
+    w.finance.money = 1e7;
+    const rows = Array.from({ length: tracks }, (_, k) => 14 + k);
+    for (const y of rows) {
+      expect(w.buildRail(row(map, y, 2, 37)).ok).toBe(true);
+      expect(w.placeStation(row(map, y, 2, 5)).ok).toBe(true);
+      expect(w.placeStation(row(map, y, 34, 37)).ok).toBe(true);
+    }
+    expect(w.buildRoad(col(map, 14, 4, 19)).ok).toBe(true);
+    for (const y of [5, 18]) expect(w.placeStop(y * 40 + 14, 'truck').ok).toBe(true);
+    expect(w.placeDepot(8 * 40 + 15, 'road').ok).toBe(true);
+    const stops = [...w.stops.values()].filter((s) => s.kinds[0] === 'truck').map((s) => s.id);
+    const road = [...w.depots.keys()][0]!;
+    const trucks = Array.from({ length: 8 }, () => w.buyVehicle(road, 'truck', 'grain')!);
+    for (const t of trucks) expect(w.setRoute(t.id, [{ stopId: stops[1]!, fullLoad: true }, { stopId: stops[0]!, fullLoad: false }]).ok).toBe(true);
+    const rail = [...w.stops.values()].filter((s) => s.kinds[0] === 'rail').map((s) => s.id);
+    const trains = rows.map((_, k) => {
+      expect(w.placeDepot((k ? 14 + tracks : 13) * 40 + 9, 'rail').ok).toBe(true);
+      const t = w.buyTrain([...w.depots.keys()].at(-1)!, 'coal', 5)!;
+      expect(w.setRoute(t.id, rail).ok).toBe(true);
+      return t;
+    });
+    return { w, trains, trucks, rows };
+  };
+
+  it('are never held up for long at a crossing by trucks that queue behind it', () => {
+    for (const tracks of [1, 2]) {
+      const { w, trains, trucks, rows } = busyCrossing(tracks);
+      const still = new Map<number, { at: string; ticks: number }>();
+      let longest = 0;
+      for (let k = 0; k < 1100 * TICKS_PER_DAY; k++) {
+        w.step();
+        for (const t of trains) {
+          const at = `${t.tile}:${t.progress}`;
+          const s = still.get(t.id);
+          if (t.state === 'driving' && t.brokenTicks === 0 && s?.at === at) longest = Math.max(longest, ++s.ticks);
+          else still.set(t.id, { at, ticks: 0 });
+          // No truck on the tile while the train is on it.
+          for (const y of rows) {
+            const c = y * 40 + 14;
+            if (t.tile === c || t.trail.includes(c)) expect(trucks.some((v) => v.state === 'driving' && v.tile === c)).toBe(false);
+          }
+        }
+      }
+      // A truck that breaks down on the track takes up to four days.
+      expect(longest).toBeLessThanOrEqual(5 * TICKS_PER_DAY);
+      expect(Math.min(...trucks.map((t) => t.arrivals))).toBeGreaterThan(5);
+    }
   });
 
   it('turn around at a terminus', () => {

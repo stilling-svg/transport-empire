@@ -424,8 +424,16 @@ export function crossingClosed(world: World, tile: number): boolean {
   return k >= 0 && k - train.pathIndex <= 3;
 }
 
+/** Where road vehicles wait in front of a level crossing, and the point from which they go on over it. */
+export const ROAD_GATE = 0.36;
+export const PAST_GATE = 0.42;
+/** Where trains wait for a road vehicle on it, and how long at most: nothing on the road may hold them for ever. */
+const TRAIN_GATE = 0.4;
+const CROSSING_PATIENCE = 5 * TICKS_PER_DAY;
+
+/** Whether a road vehicle is on the crossing or has already passed the gate in front of it. */
 function roadVehicleOn(world: World, tile: number): boolean {
-  return world.vehicles.some((x) => isRoadVehicle(x) && x.tile === tile && x.state === 'driving');
+  return world.vehicles.some((x) => isRoadVehicle(x) && x.state === 'driving' && (x.tile === tile || (x.path[x.pathIndex + 1] === tile && x.progress > PAST_GATE)));
 }
 
 // ---------------------------------------------------------------------------
@@ -535,8 +543,6 @@ export function updateTrain(world: World, v: Vehicle): void {
         planTrain(world, v);
         return;
       }
-      // Wait at a level crossing until the road vehicle on it has left.
-      if (world.roads[next] !== 0 && v.progress > 0.4 && roadVehicleOn(world, next)) return;
       const uphill = world.heightOf(next) > world.heightOf(v.tile);
       const tilesPerDay = LOCOS[v.loco].speedKmh * vehicleData.kmhToTilesPerDay;
       // A diagonal tile is shorter, so the train gets through it sooner.
@@ -544,6 +550,13 @@ export function updateTrain(world: World, v: Vehicle): void {
       // It stops in front of a bridge that opens for a ship.
       const step = (tilesPerDay * (uphill ? T.uphillSpeedFactor : 1)) / TICKS_PER_DAY / lengthOf(v.progress < 0.5 ? v.tile : next);
       if (v.progress <= holdLine(v) && v.progress + step > holdLine(v) && next < world.size && world.map.water[next] !== 0 && spanClosed(world, next)) return;
+      // Wait in front of a level crossing until the road vehicle on it has left.
+      // Once past that point it drives on: a train must not stop on the crossing.
+      if (next < world.size && world.roads[next] !== 0 && v.progress <= TRAIN_GATE && v.progress + step > TRAIN_GATE && roadVehicleOn(world, next)) {
+        v.crossingTicks = (v.crossingTicks ?? 0) + 1;
+        if (v.crossingTicks <= CROSSING_PATIENCE) return;
+      }
+      delete v.crossingTicks;
       v.progress += step;
       const length = trainLength(v.wagons);
       while (v.progress >= 1) {

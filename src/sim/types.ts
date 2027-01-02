@@ -205,6 +205,8 @@ export interface Vehicle {
   behind?: number;
   /** Trains: ticks spent waiting for a free path; warns once when stuck. */
   stuckTicks: number;
+  /** Trains: ticks spent in front of a level crossing with a road vehicle on it. */
+  crossingTicks?: number;
   stuckNotified: boolean;
   /** Planes: where it is and what it does. */
   flight?: Flight;
