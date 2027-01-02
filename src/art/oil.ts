@@ -150,10 +150,10 @@ export function flame(k: number): Solid[] {
 }
 
 /** Black for crude oil, the company's red and cream for fuel. */
-const COATS = { oil: [C.IRON, C.GOLD], fuel: [C.CREAM, C.COMPANY] } as const;
+export const COATS = { oil: [C.IRON, C.GOLD], fuel: [C.CREAM, C.COMPANY] } as const;
 const wheels = (at: readonly number[], half: number, r: number): Solid[] =>
   at.flatMap((u) => [-1, 1].map((s) => barrel(16 + s * half - 0.7, 16 + s * half + 0.7, u, r, r, false, plain(C.IRON), (x, y) => [Math.hypot(x, y) < 0.8 ? C.STEEL : C.IRON, 0])));
-const shell = (kind: keyof typeof COATS, u0: number, u1: number, z: number, r: number): Solid[] => {
+export const shell = (kind: keyof typeof COATS, u0: number, u1: number, z: number, r: number): Solid[] => {
   const [body, stripe] = COATS[kind];
   const mid = (u1 - u0) / 2;
   const skin: Material = (a) => (Math.abs(a - mid) < 1.4 ? [stripe, 0.6] : [body, mod(a, 4) < 0.6 ? -0.9 : 0.7]);

@@ -112,7 +112,7 @@ export class Soundscape {
       const { gain, pan } = hear(ear, world.surface(v.tile));
       if (gain === 0) continue;
       if (train && v.loco === 'kestrel') steam = Math.max(steam, gain * gain);
-      if (left && isShip(v)) this.audio.play('shiphorn', { gain, pan, rate: v.model === 'ferry' ? 1.2 : 0.95 + (v.id % 4) * 0.03 });
+      if (left && isShip(v)) this.audio.play('shiphorn', { gain, pan, rate: v.cargo === 'passengers' ? 1.2 : 0.95 + (v.id % 4) * 0.03 });
       else if (left && train) this.audio.play(v.loco === 'kestrel' ? 'whistle' : 'airhorn', { gain, pan, rate: 0.95 + (v.id % 5) * 0.025 });
       // A bus now and then; every one of them would be too much.
       else if (left && Math.random() < 0.2) this.audio.play('horn', { gain, pan, rate: 0.9 + (v.id % 6) * 0.04 });

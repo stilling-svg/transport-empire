@@ -50,7 +50,7 @@ import { FIRST_FLIGHT, airportAt, airportsOf, planAirport, terminalTiles } from 
 import { HARBOUR_PRICE, SHIPYARD_PRICE } from './sim/ships.ts';
 import { berthOf, bodyOf, spanAt } from './sim/water.ts';
 import { MODELS, stopKindFor, type RoadModelId } from './sim/vehicles.ts';
-import { LOCOS, LOCO_IDS, MAX_WAGONS, WAGONS, mailVans, mostMailVans, nextMailVans, trainCapacity, trainLength, trainPrice, routeCarries, wagonChangeCost, wagonTypeFor } from './sim/trains.ts';
+import { LOCOS, LOCO_IDS, MAX_WAGONS, mailVans, mostMailVans, nextMailVans, trainCapacity, trainLength, trainPrice, routeCarries, nextSteel, wagonChangeCost, wagonFor, wagonName } from './sim/trains.ts';
 import type { ActionResult } from './sim/world.ts';
 import { twinOf } from './sim/diagonal.ts';
 import { World } from './sim/world.ts';
@@ -65,7 +65,7 @@ import { ARROWS, Arrows, arrowScale } from './ui/arrows.ts';
 import { extendPath, straightened, tidyPaths } from './ui/dragPath.ts';
 import { Hud, formatDate, formatMoney } from './ui/hud.ts';
 import { yearChart } from './ui/chart.ts';
-import { copyPrice, kindOf, onSameRoute, replacementCost, replacementName, replacements, isLoco, type Replacement } from './sim/fleet.ts';
+import { affordable, copyPrice, dueForReplacement, kindOf, orderNew, onSameRoute, replacementCost, replacementName, replacements, isLoco, type Replacement, type Worn } from './sim/fleet.ts';
 import { losesMoney, routeAdvice } from './sim/advice.ts';
 import { Panel, type PanelAction } from './ui/panel.ts';
 import { RIVAL_ICONS } from './ui/icons.ts';
@@ -174,6 +174,14 @@ interface RouteEdit {
   orders: Order[];
   /** Editing an existing route (Save) rather than a new one (Start). */
   existing: boolean;
+}
+
+const figures = (m: RoadModelId): string => `${amount(MODELS[m].cargo[0]!, MODELS[m].capacity)}, ${MODELS[m].speedKmh} km/h, ${formatMoney(MODELS[m].runningCost)}/year to run`;
+const years = (n: number): string => `${n} year${n === 1 ? '' : 's'}`;
+/** "2 too old, 1 soon, 3 with a better model". */
+function dueText(list: readonly Worn[]): string {
+  const n = (why: Worn['why']): number => list.filter((d) => d.why === why).length;
+  return [n('old') && `${n('old')} too old`, n('soon') && `${n('soon')} soon too old`, n('newer') && `${n('newer')} with a better model`, n('wagons') && `${n('wagons')} with old wagons`].filter(Boolean).join(', ');
 }
 
 /** A finger on a build arrow. */
@@ -1664,11 +1672,14 @@ export class Game {
         return;
       }
       const list = this.world.vehiclesIn(depotId);
+      // For each job the newest model and the one before it.
+      const sale = [this.onSale('bus', 'passengers'), this.onSale('bus', 'mail'), this.onSale('truck', 'coal')];
+      const newest = new Set(sale.map((kind) => kind.at(-1)));
       const buy = (model: RoadModelId): { label: string; onClick: () => void; primary?: boolean; disabled?: boolean } => ({
-        label: `${MODELS[model].name} ${formatMoney(MODELS[model].price)}`,
-        primary: model === 'bus' && !this.world.isAvailable('coach') || model === 'coach',
+        label: `${MODELS[model].name} · ${figures(model)} · ${formatMoney(MODELS[model].price)}`,
+        primary: newest.has(model),
         disabled: this.world.buyProblem(depotId, model) !== null,
-        onClick: () => (model === 'truck' ? this.chooseTruckCargo(depotId) : this.buy(depotId, model)),
+        onClick: () => (MODELS[model].stop === 'truck' ? this.chooseTruckCargo(depotId, model) : this.buy(depotId, model)),
       });
       const full = list.length >= DEPOT_CAPACITY;
       this.showPanel(
@@ -1682,10 +1693,7 @@ export class Game {
                 : `Vehicles here get a service about every ${SERVICE_INTERVAL_DAYS} days. Tap one to see it.`,
           ],
           actions: [
-            buy('bus'),
-            ...(this.world.isAvailable('coach') ? [buy('coach')] : []),
-            buy('van'),
-            buy('truck'),
+            ...sale.flatMap((kind) => [...kind].reverse().map(buy)),
             ...list.map((v) => ({
               label: `${v.brokenTicks > 0 ? '⚠ ' : ''}${v.name}`,
               onClick: () => this.showVehicle(v.id),
@@ -1698,6 +1706,11 @@ export class Game {
     render();
   }
 
+  /** The two newest models on sale for a job, the older one first. */
+  private onSale(stop: StopKind, cargo: CargoId): RoadModelId[] {
+    return (Object.keys(MODELS) as RoadModelId[]).filter((m) => MODELS[m].stop === stop && MODELS[m].cargo.includes(cargo) && this.world.isAvailable(m)).sort((a, b) => MODELS[a].fromYear - MODELS[b].fromYear).slice(-2);
+  }
+
   private showShipyard(depotId: number): void {
     const render = (): void => {
       if (!this.world.depots.has(depotId)) {
@@ -1705,17 +1718,18 @@ export class Game {
         return;
       }
       const list = this.world.vehiclesIn(depotId);
-      const about = (m: ShipId): string => `${MODELS[m].name}: ${MODELS[m].capacity} ${m === 'ferry' ? 'passengers' : 't'} · ${MODELS[m].speedKmh} km/h · ${formatMoney(MODELS[m].runningCost)}/year to run`;
+      const sale = SHIP_IDS.filter((m) => this.world.isAvailable(m));
+      const people = (m: ShipId): boolean => MODELS[m].cargo[0] === 'passengers';
       this.showPanel(
         {
           title: `Shipyard · ${list.length} / ${DEPOT_CAPACITY} ships`,
-          lines: list.length >= DEPOT_CAPACITY ? ['This shipyard is full. Build another one to buy more ships.'] : [...SHIP_IDS.map(about), 'Buy a ship, then tap the harbours it should visit.'],
+          lines: list.length >= DEPOT_CAPACITY ? ['This shipyard is full. Build another one to buy more ships.'] : ['Buy a ship, then tap the harbours it should visit.'],
           actions: [
-            ...SHIP_IDS.map((m) => ({
-              label: `${MODELS[m].name} ${formatMoney(MODELS[m].price)}`,
-              primary: m === 'ferry',
+            ...sale.map((m) => ({
+              label: `${MODELS[m].name} · ${figures(m)} · ${formatMoney(MODELS[m].price)}`,
+              primary: people(m) && !sale.some((o) => people(o) && MODELS[o].fromYear > MODELS[m].fromYear),
               disabled: this.world.buyProblem(depotId, m) !== null,
-              onClick: () => (m === 'ferry' ? this.buy(depotId, m) : this.chooseShipCargo(depotId, m)),
+              onClick: () => (people(m) ? this.buy(depotId, m) : this.chooseShipCargo(depotId, m)),
             })),
             ...list.map((v) => ({ label: `${v.brokenTicks > 0 ? '⚠ ' : ''}${v.name}`, onClick: () => this.showVehicle(v.id) })),
           ],
@@ -1768,17 +1782,17 @@ export class Game {
 
   private chooseShipCargo(depotId: number, model: ShipId): void {
     this.showPanel({
-      title: `What should the ${model} carry?`,
+      title: `What should the ${MODELS[model].name} carry?`,
       lines: ['A ship carries one kind of cargo.'],
       actions: [...MODELS[model].cargo.map((c) => ({ label: cargoName(c), onClick: () => this.buy(depotId, model, c) })), { label: 'Back', onClick: () => this.showShipyard(depotId) }],
     });
   }
 
-  private chooseTruckCargo(depotId: number): void {
+  private chooseTruckCargo(depotId: number, model: RoadModelId): void {
     this.showPanel({
-      title: 'What should the truck carry?',
+      title: `What should the ${MODELS[model].name} carry?`,
       lines: ['Coal, grain, wood, crude oil and iron ore come from industries; food, planks, fuel, steel and cars from factories.'],
-      actions: MODELS.truck.cargo.map((c) => ({ label: cargoName(c), onClick: () => this.buy(depotId, 'truck', c) })),
+      actions: MODELS[model].cargo.map((c) => ({ label: cargoName(c), onClick: () => this.buy(depotId, model, c) })),
     });
   }
 
@@ -1800,7 +1814,7 @@ export class Game {
           ],
           actions: [
             {
-              label: `Buy train from ${formatMoney(trainPrice('passengers', 1))}`,
+              label: `Buy train from ${formatMoney(trainPrice('passengers', 1, 'kestrel', 0, this.world.steelWagons))}`,
               primary: true,
               disabled: this.world.buyProblem(depotId, 'train') !== null,
               onClick: () => this.chooseLoco(depotId),
@@ -1846,7 +1860,7 @@ export class Game {
       lines: ['All wagons carry the same cargo, but passenger trains can have mail vans too.'],
       actions: [
         ...ALL_CARGO.map((c) => ({
-          label: `${cargoName(c)} · ${WAGONS[wagonTypeFor(c)].name.toLowerCase()}`,
+          label: `${cargoName(c)} · ${wagonName(c, this.world.steelWagons)}`,
           onClick: () => this.chooseWagons(depotId, c, loco),
         })),
         { label: 'Back', onClick: () => this.chooseLoco(depotId) },
@@ -1858,16 +1872,16 @@ export class Game {
   private mailVansButton(cargo: CargoId, mail: number, set: (mail: number) => void): PanelAction[] {
     if (cargo !== 'passengers') return [];
     const most = mostMailVans(MAX_WAGONS);
-    return [{ label: `${cargoName('mail')} vans: ${mail === 0 ? 'none' : `${mail} (${amount('mail', trainCapacity('mail', mail))})`} · tap to ${mail < most ? 'add one' : 'remove them'}`, onClick: () => set(mail < most ? mail + 1 : 0) }];
+    return [{ label: `${cargoName('mail')} vans: ${mail === 0 ? 'none' : `${mail} (${amount('mail', trainCapacity('mail', mail, this.world.steelWagons))})`} · tap to ${mail < most ? 'add one' : 'remove them'}`, onClick: () => set(mail < most ? mail + 1 : 0) }];
   }
 
   private chooseWagons(depotId: number, cargo: CargoId, loco: LocoId, mail = 0): void {
     const actions: PanelAction[] = this.mailVansButton(cargo, mail, (m) => this.chooseWagons(depotId, cargo, loco, m));
     for (let k = 1; k + mail <= MAX_WAGONS; k++) {
       const n = k + mail;
-      const price = trainPrice(cargo, n, loco, mail);
+      const price = trainPrice(cargo, n, loco, mail, this.world.steelWagons);
       actions.push({
-        label: `${wagonCount(k, mail)} · ${trainLength(n)} tile${trainLength(n) > 1 ? 's' : ''} · ${amount(cargo, trainCapacity(cargo, k))} · ${formatMoney(price)}`,
+        label: `${wagonCount(k, mail)} · ${trainLength(n)} tile${trainLength(n) > 1 ? 's' : ''} · ${amount(cargo, trainCapacity(cargo, k, this.world.steelWagons))} · ${formatMoney(price)}`,
         primary: k === 3,
         disabled: this.world.buyProblem(depotId, 'train', price) !== null,
         onClick: () => this.buyTrain(depotId, cargo, n, loco, mail),
@@ -1875,14 +1889,14 @@ export class Game {
     }
     actions.push({ label: 'Back', primary: false, disabled: false, onClick: () => this.chooseTrainCargo(depotId, loco) });
     this.showPanel({
-      title: `How many ${WAGONS[wagonTypeFor(cargo)].name.toLowerCase()}s?`,
+      title: `How many ${wagonName(cargo, this.world.steelWagons)}s?`,
       lines: ['A train takes 1 tile per 2 cars (locomotive included). Longer trains carry more but need longer platforms.', ...(cargo === 'passengers' ? ['Mail vans carry mail between the same stations. "Full load" only waits for the passengers.'] : [])],
       actions,
     });
   }
 
   private buyTrain(depotId: number, cargo: CargoId, wagons: number, loco: LocoId, mail: number): void {
-    const price = trainPrice(cargo, wagons, loco, mail);
+    const price = trainPrice(cargo, wagons, loco, mail, this.world.steelWagons);
     const problem = this.world.buyProblem(depotId, 'train', price);
     const v = problem ? null : this.world.buyTrain(depotId, cargo, wagons, loco, mail);
     if (!v) {
@@ -1930,8 +1944,8 @@ export class Game {
           lines: [
             ...(rival ? [rival] : []),
             ...(v.model === 'train' ? [this.world.trainDescription(v)] : []),
-            ...(v.model === 'train' && (v.pendingWagons !== v.wagons || v.pendingCargo || v.pendingMail !== undefined)
-              ? [`🔧 Gets ${v.pendingWagons - nextMailVans(v)} × ${WAGONS[wagonTypeFor(v.pendingCargo ?? v.cargo)].name.toLowerCase()} for ${cargoName(v.pendingCargo ?? v.cargo).toLowerCase()}${nextMailVans(v) > 0 ? ` and ${nextMailVans(v)} × mail van` : ''} at its next depot visit`]
+            ...(v.model === 'train' && (v.pendingWagons !== v.wagons || v.pendingCargo || v.pendingMail !== undefined || v.pendingSteel !== undefined)
+              ? [`🔧 Gets ${v.pendingWagons - nextMailVans(v)} × ${wagonName(v.pendingCargo ?? v.cargo, nextSteel(v))} for ${cargoName(v.pendingCargo ?? v.cargo).toLowerCase()}${nextMailVans(v) > 0 ? ` and ${nextMailVans(v)} × mail van` : ''} at its next depot visit`]
               : []),
             `${cargoName(v.cargo)} · ${amount(v.cargo, v.load)} of ${amount(v.cargo, v.capacity)} · ${vehicleStatus(this.world, v)}`,
             ...(v.mail ? [`${cargoName('mail')} · ${amount('mail', v.mail.load)} of ${amount('mail', v.mail.capacity)}`] : []),
@@ -1988,7 +2002,7 @@ export class Game {
     const { world } = this;
     const v = world.vehicles.find((x) => x.id === vehicleId);
     if (!v) return;
-    const price = copyPrice(v);
+    const price = copyPrice(this.world, v);
     const { room, affordable } = world.maxCopies(v);
     const what = v.model === 'train' ? `${LOCOS[v.loco].name} with ${wagonCount(v.pendingWagons - nextMailVans(v), nextMailVans(v))}` : MODELS[v.model].name;
     const counts = [...new Set([1, 2, 3, 4, 5, 8, 12, Math.min(room, affordable)])].filter((n) => n > 0 && n <= Math.max(1, room)).sort((a, b) => a - b);
@@ -2146,9 +2160,11 @@ export class Game {
     const v = this.world.vehicles.find((x) => x.id === vehicleId);
     if (!v || v.model !== 'train') return;
     const carry = cargo ?? v.pendingCargo ?? v.cargo;
-    const wagon = WAGONS[wagonTypeFor(carry)];
+    // New wagons are of steel once these are sold.
+    const steel = this.world.steelWagons;
+    const wagon = { name: wagonName(carry, steel), price: wagonFor(carry, steel).price };
     const mail = carry === 'passengers' ? (vans ?? nextMailVans(v)) : 0;
-    const asked = carry === (v.pendingCargo ?? v.cargo) && mail === nextMailVans(v) ? v.pendingWagons : -1;
+    const asked = carry === (v.pendingCargo ?? v.cargo) && mail === nextMailVans(v) && steel === nextSteel(v) ? v.pendingWagons : -1;
     const shortest = Math.min(
       ...v.orders.map((o) => {
         const st = this.world.stops.get(o.stopId);
@@ -2161,17 +2177,17 @@ export class Game {
     ];
     for (let k = 1; k + mail <= MAX_WAGONS; k++) {
       const n = k + mail;
-      const same = n === v.wagons && carry === v.cargo && mail === mailVans(v);
-      const cost = same ? 0 : wagonChangeCost(v, n, carry, mail);
+      const same = n === v.wagons && carry === v.cargo && mail === mailVans(v) && steel === !!v.steel;
+      const cost = same ? 0 : wagonChangeCost(v, n, carry, mail, steel);
       const money = same ? 'now' : cost > 0 ? `pay ${formatMoney(cost)}` : cost < 0 ? `get ${formatMoney(-cost)}` : 'free';
       actions.push({
-        label: `${n === asked ? '✓ ' : ''}${wagonCount(k, mail)} · ${amount(carry, trainCapacity(carry, k))} · ${trainLength(n)} tile${trainLength(n) > 1 ? 's' : ''} · ${money}`,
+        label: `${n === asked ? '✓ ' : ''}${wagonCount(k, mail)} · ${amount(carry, trainCapacity(carry, k, steel))} · ${trainLength(n)} tile${trainLength(n) > 1 ? 's' : ''} · ${money}`,
         primary: n === asked,
         disabled: trainLength(n) > shortest || (cost > 0 && !this.world.finance.canAfford(cost)),
         onClick: () => {
-          const res = this.world.changeWagons(v.id, n, carry, mail);
+          const res = this.world.changeWagons(v.id, n, carry, mail, steel);
           const what = `${k} ${wagon.name.toLowerCase()}${k > 1 ? 's' : ''} for ${cargoName(carry).toLowerCase()}${mail > 0 ? ` and ${mail} mail van${mail > 1 ? 's' : ''}` : ''}`;
-          const text = !res.ok ? (res.reason ?? 'Not possible') : same ? `${v.name} stays as it is` : v.wagons === n && v.cargo === carry && mailVans(v) === mail ? `${v.name} now has ${what}` : `${v.name} drives to its depot to get ${what}`;
+          const text = !res.ok ? (res.reason ?? 'Not possible') : same ? `${v.name} stays as it is` : v.wagons === n && v.cargo === carry && mailVans(v) === mail && !!v.steel === steel ? `${v.name} now has ${what}` : `${v.name} drives to its depot to get ${what}`;
           this.toolbar.showHint(text, res.ok ? 'ok' : 'error', true);
           this.showVehicle(v.id);
         },
@@ -2182,6 +2198,7 @@ export class Game {
       title: `Wagons for ${v.name}`,
       lines: [
         `Now ${this.world.trainDescription(v)}. The train drives to its depot to change, then carries on with its route.`,
+        ...(steel && !v.steel ? [`✨ New wagons are of steel: each carries ${amount(carry, wagonFor(carry, true).capacity)} instead of ${wagonFor(carry, false).capacity} and costs less to run. All wagons are changed.`] : []),
         ...(carry !== v.cargo ? [`New: ${wagon.name.toLowerCase()}s for ${cargoName(carry).toLowerCase()}. What is on board when it changes is lost.`] : []),
         ...(v.orders.length > 1 && !routeCarries(this.world, v.orders, carry) ? [`⚠ Nothing on its route both supplies and buys ${cargoName(carry).toLowerCase()}. Change the route as well.`] : []),
         `New wagons cost ${formatMoney(wagon.price)} each; old ones are sold for 75 %. Greyed out: too long for the platforms on the route.`,
@@ -2201,7 +2218,7 @@ export class Game {
       lines: v.orders.length > 1 ? ['✅ can be loaded and sold on its route'] : ['All wagons carry the same cargo.'],
       actions: [
         ...list.map((c) => ({
-          label: `${fits(c) ? '✅ ' : ''}${cargoName(c)} · ${WAGONS[wagonTypeFor(c)].name.toLowerCase()}${c === v.cargo ? ' (now)' : ''}`,
+          label: `${fits(c) ? '✅ ' : ''}${cargoName(c)} · ${wagonName(c, this.world.steelWagons)}${c === v.cargo ? ' (now)' : ''}`,
           primary: fits(c) && c !== v.cargo,
           onClick: () => this.chooseNewWagons(v.id, c),
         })),
@@ -2585,23 +2602,72 @@ export class Game {
     this.onMainMenuRequested?.();
   }
 
+  private visitVehicle(v: Vehicle): void {
+    if (v.state !== 'idle' || !this.world.depots.get(v.depotId)) this.jumpTo(v.tile);
+    this.showVehicle(v.id);
+  }
+
+  /** The vehicles that should be replaced, why, and a button for all of them. */
+  private showWorn(): void {
+    const render = (): void => {
+      const w = this.world;
+      const list = dueForReplacement(w);
+      const now = affordable(w, list);
+      const ordered = w.vehicles.filter((v) => !v.owner && (v.replaceWith !== undefined || v.pendingSteel)).length;
+      const why = { old: 'too old, breaks down often', soon: 'soon too old', newer: 'there is a better model', wagons: 'steel wagons carry more' };
+      this.showPanel(
+        {
+          title: `🔧 Needs replacing (${list.length})`,
+          lines: [
+            list.length > 0 ? 'Each drives to its depot, is swapped there and goes on with its route. You pay when it is swapped.' : 'All your vehicles are in good order.',
+            ...(ordered > 0 ? [`⏳ ${ordered} on the way to be replaced`] : []),
+            ...(now.length < list.length ? [`⚠ There is money for ${now.length} of them now`] : []),
+          ],
+          actions: [
+            ...(now.length > 0
+              ? [
+                  {
+                    label: `Replace ${now.length === list.length ? `all ${list.length}` : `the first ${now.length}`} · ${formatMoney(now.reduce((s, d) => s + d.cost, 0))}`,
+                    primary: true,
+                    onClick: () => {
+                      const done = now.filter((d) => orderNew(w, d)).length;
+                      this.toolbar.showHint(`${done} vehicle${done === 1 ? ' goes' : 's go'} to the depot to be replaced`, 'ok', true);
+                      render();
+                    },
+                  },
+                ]
+              : []),
+            ...list.map(({ v, why: y, years: n, to, cost }) => ({
+              label: `${y === 'old' ? '🔴 ' : y === 'soon' ? '⏰ ' : '✨ '}${v.name} · ${years(n)} old: ${why[y]} · ${to === 'wagons' ? 'Steel wagons' : `New ${replacementName(to)}`} for ${formatMoney(cost)}`,
+              onClick: () => this.visitVehicle(v),
+            })),
+            { label: 'Back', onClick: () => this.showVehicleList() },
+          ],
+        },
+        render,
+      );
+    };
+    render();
+  }
+
   /** All vehicles, or those that share the route of one. */
   private showVehicleList(sharing = -1): void {
     const render = (): void => {
       const w = this.world;
       const one = w.vehicles.find((v) => v.id === sharing);
+      const due = new Map(one ? [] : dueForReplacement(w).map((d) => [d.v.id, d]));
       const list = [...(one ? onSameRoute(w, one) : w.vehicles.filter((v) => !v.owner))].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
       this.showPanel(
         {
           title: one ? `🔗 Same route (${list.length})` : `🚌 Vehicles (${list.length})`,
           lines: list.length === 0 ? ['No vehicles yet. Buy them in a depot.'] : one ? [`Together ${signed(list.reduce((s, v) => s + v.profitThisYear, 0))} this year · ${signed(list.reduce((s, v) => s + v.profitLastYear, 0))} last year`] : [],
-          actions: list.map((v) => ({
-            label: `${v.brokenTicks > 0 ? '⚠ ' : losesMoney(v) ? '🔴 ' : ''}${v.name} · ${vehicleStatus(w, v)} · ${signed(v.profitThisYear)} this year`,
-            onClick: () => {
-              if (v.state !== 'idle' || !w.depots.get(v.depotId)) this.jumpTo(v.tile);
-              this.showVehicle(v.id);
-            },
-          })),
+          actions: [
+            ...(due.size > 0 ? [{ label: `🔧 Needs replacing: ${due.size} · ${dueText([...due.values()])}`, primary: true, onClick: () => this.showWorn() }] : []),
+            ...list.map((v) => ({
+              label: `${v.brokenTicks > 0 ? '⚠ ' : losesMoney(v) ? '🔴 ' : ''}${due.has(v.id) ? '🔧 ' : ''}${v.name} · ${vehicleStatus(w, v)} · ${signed(v.profitThisYear)} this year · ${years(Math.floor(vehicleAgeYears(w, v)))} old`,
+              onClick: () => this.visitVehicle(v),
+            })),
+          ],
         },
         render,
       );

@@ -48,8 +48,8 @@ export interface Depot {
   owner?: number;
 }
 
-export type ModelId = 'bus' | 'van' | 'truck' | 'coach' | 'train' | ShipId | PlaneId;
-export type ShipId = 'ferry' | 'freighter' | 'tanker';
+export type ModelId = 'bus' | 'wayfarer' | 'sunliner' | 'coach' | 'van' | 'dispatch' | 'express' | 'truck' | 'drover' | 'mammoth' | 'train' | ShipId | PlaneId;
+export type ShipId = 'ferry' | 'gannet' | 'freighter' | 'albatross' | 'tanker' | 'puffin';
 export type PlaneId = 'lapwing' | 'cormorant' | 'kittiwake';
 /** Locomotive models (GDD 5.2). */
 export type LocoId = 'kestrel' | 'heron' | 'falcon' | 'swift';
@@ -193,6 +193,9 @@ export interface Vehicle {
   lastLog?: VehicleLog;
   /** Trains: cargo to switch to at the next depot visit (missing when nothing is pending). */
   pendingCargo?: CargoId;
+  /** Trains: all wagons are of the steel type that is sold later, or will be after the next depot visit. */
+  steel?: boolean;
+  pendingSteel?: boolean;
   /** Trains: the path ends on a passing track, where the train waits for the rest of the line. */
   holding?: boolean;
   /** Mail beside the passengers (missing without). */

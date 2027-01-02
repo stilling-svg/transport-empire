@@ -10,11 +10,39 @@
       "capacity": 30,
       "price": 12000,
       "runningCost": 1200,
-      "cargo": [
-        "passengers"
-      ],
+      "cargo": ["passengers"],
       "stop": "bus",
       "fromYear": 1930
+    },
+    "wayfarer": {
+      "name": "Wayfarer Bus",
+      "speedKmh": 68,
+      "capacity": 38,
+      "price": 18000,
+      "runningCost": 1100,
+      "cargo": ["passengers"],
+      "stop": "bus",
+      "fromYear": 1940
+    },
+    "sunliner": {
+      "name": "Sunliner Bus",
+      "speedKmh": 80,
+      "capacity": 50,
+      "price": 26000,
+      "runningCost": 1000,
+      "cargo": ["passengers"],
+      "stop": "bus",
+      "fromYear": 1952
+    },
+    "coach": {
+      "name": "Metro Coach",
+      "speedKmh": 95,
+      "capacity": 60,
+      "price": 36000,
+      "runningCost": 900,
+      "cargo": ["passengers"],
+      "stop": "bus",
+      "fromYear": 1965
     },
     "van": {
       "name": "Courier Van",
@@ -22,11 +50,29 @@
       "capacity": 20,
       "price": 10000,
       "runningCost": 1000,
-      "cargo": [
-        "mail"
-      ],
+      "cargo": ["mail"],
       "stop": "bus",
       "fromYear": 1930
+    },
+    "dispatch": {
+      "name": "Dispatch Van",
+      "speedKmh": 76,
+      "capacity": 30,
+      "price": 15000,
+      "runningCost": 900,
+      "cargo": ["mail"],
+      "stop": "bus",
+      "fromYear": 1938
+    },
+    "express": {
+      "name": "Express Van",
+      "speedKmh": 90,
+      "capacity": 42,
+      "price": 22000,
+      "runningCost": 800,
+      "cargo": ["mail"],
+      "stop": "bus",
+      "fromYear": 1950
     },
     "truck": {
       "name": "Hauler Truck",
@@ -34,32 +80,29 @@
       "capacity": 20,
       "price": 15000,
       "runningCost": 1500,
-      "cargo": [
-        "coal",
-        "grain",
-        "wood",
-        "food",
-        "planks",
-        "oil",
-        "fuel",
-        "ore",
-        "steel",
-        "cars"
-      ],
+      "cargo": ["coal", "grain", "wood", "food", "planks", "oil", "fuel", "ore", "steel", "cars"],
       "stop": "truck",
       "fromYear": 1930
     },
-    "coach": {
-      "name": "Metro Coach",
-      "speedKmh": 90,
-      "capacity": 45,
-      "price": 25000,
-      "runningCost": 2000,
-      "cargo": [
-        "passengers"
-      ],
-      "stop": "bus",
-      "fromYear": 1965
+    "drover": {
+      "name": "Drover Truck",
+      "speedKmh": 60,
+      "capacity": 26,
+      "price": 22000,
+      "runningCost": 1300,
+      "cargo": ["coal", "grain", "wood", "food", "planks", "oil", "fuel", "ore", "steel", "cars"],
+      "stop": "truck",
+      "fromYear": 1942
+    },
+    "mammoth": {
+      "name": "Mammoth Truck",
+      "speedKmh": 75,
+      "capacity": 34,
+      "price": 32000,
+      "runningCost": 1200,
+      "cargo": ["coal", "grain", "wood", "food", "planks", "oil", "fuel", "ore", "steel", "cars"],
+      "stop": "truck",
+      "fromYear": 1954
     },
     "ferry": {
       "name": "Seagull Ferry",
@@ -67,11 +110,19 @@
       "capacity": 100,
       "price": 40000,
       "runningCost": 4000,
-      "cargo": [
-        "passengers"
-      ],
+      "cargo": ["passengers"],
       "stop": "dock",
       "fromYear": 1930
+    },
+    "gannet": {
+      "name": "Gannet Ferry",
+      "speedKmh": 64,
+      "capacity": 140,
+      "price": 60000,
+      "runningCost": 3600,
+      "cargo": ["passengers"],
+      "stop": "dock",
+      "fromYear": 1950
     },
     "freighter": {
       "name": "Mariner Freighter",
@@ -79,19 +130,19 @@
       "capacity": 150,
       "price": 50000,
       "runningCost": 5000,
-      "cargo": [
-        "coal",
-        "grain",
-        "wood",
-        "food",
-        "planks",
-        "ore",
-        "steel",
-        "cars",
-        "mail"
-      ],
+      "cargo": ["coal", "grain", "wood", "food", "planks", "ore", "steel", "cars", "mail"],
       "stop": "dock",
       "fromYear": 1930
+    },
+    "albatross": {
+      "name": "Albatross Freighter",
+      "speedKmh": 46,
+      "capacity": 210,
+      "price": 75000,
+      "runningCost": 4500,
+      "cargo": ["coal", "grain", "wood", "food", "planks", "ore", "steel", "cars", "mail"],
+      "stop": "dock",
+      "fromYear": 1950
     },
     "tanker": {
       "name": "Pelican Tanker",
@@ -99,16 +150,53 @@
       "capacity": 150,
       "price": 55000,
       "runningCost": 5000,
-      "cargo": [
-        "oil",
-        "fuel"
-      ],
+      "cargo": ["oil", "fuel"],
       "stop": "dock",
       "fromYear": 1930
     },
-    "lapwing": { "name": "Lapwing", "speedKmh": 180, "capacity": 12, "mail": 4, "price": 55000, "runningCost": 8000, "cargo": ["passengers"], "stop": "air", "fromYear": 1935 },
-    "cormorant": { "name": "Cormorant", "speedKmh": 280, "capacity": 36, "mail": 8, "price": 130000, "runningCost": 45000, "cargo": ["passengers"], "stop": "air", "fromYear": 1948 },
-    "kittiwake": { "name": "Kittiwake Jet", "speedKmh": 420, "capacity": 80, "mail": 16, "price": 400000, "runningCost": 170000, "cargo": ["passengers"], "stop": "air", "fromYear": 1958 }
+    "puffin": {
+      "name": "Puffin Tanker",
+      "speedKmh": 46,
+      "capacity": 210,
+      "price": 80000,
+      "runningCost": 4500,
+      "cargo": ["oil", "fuel"],
+      "stop": "dock",
+      "fromYear": 1950
+    },
+    "lapwing": {
+      "name": "Lapwing",
+      "speedKmh": 180,
+      "capacity": 12,
+      "mail": 4,
+      "price": 55000,
+      "runningCost": 8000,
+      "cargo": ["passengers"],
+      "stop": "air",
+      "fromYear": 1935
+    },
+    "cormorant": {
+      "name": "Cormorant",
+      "speedKmh": 280,
+      "capacity": 36,
+      "mail": 8,
+      "price": 130000,
+      "runningCost": 45000,
+      "cargo": ["passengers"],
+      "stop": "air",
+      "fromYear": 1948
+    },
+    "kittiwake": {
+      "name": "Kittiwake Jet",
+      "speedKmh": 420,
+      "capacity": 80,
+      "mail": 16,
+      "price": 400000,
+      "runningCost": 170000,
+      "cargo": ["passengers"],
+      "stop": "air",
+      "fromYear": 1958
+    }
   },
   "trains": {
     "wrongWayDetour": 40,
@@ -150,60 +238,72 @@
         "capacity": 40,
         "price": 6000,
         "runningCost": 400,
-        "cargo": [
-          "passengers"
-        ]
+        "cargo": ["passengers"],
+        "steel": {
+          "capacity": 54,
+          "price": 9000,
+          "runningCost": 300
+        }
       },
       "mail": {
         "name": "Mail van",
         "capacity": 30,
         "price": 6000,
         "runningCost": 400,
-        "cargo": [
-          "mail"
-        ]
+        "cargo": ["mail"],
+        "steel": {
+          "capacity": 40,
+          "price": 9000,
+          "runningCost": 300
+        }
       },
       "open": {
         "name": "Open wagon",
         "capacity": 30,
         "price": 5000,
         "runningCost": 300,
-        "cargo": [
-          "coal",
-          "grain",
-          "wood",
-          "ore",
-          "steel"
-        ]
+        "cargo": ["coal", "grain", "wood", "ore", "steel"],
+        "steel": {
+          "capacity": 42,
+          "price": 8000,
+          "runningCost": 220
+        }
       },
       "box": {
         "name": "Box wagon",
         "capacity": 25,
         "price": 7000,
         "runningCost": 400,
-        "cargo": [
-          "food",
-          "planks"
-        ]
+        "cargo": ["food", "planks"],
+        "steel": {
+          "capacity": 34,
+          "price": 10000,
+          "runningCost": 300
+        }
       },
       "tank": {
         "name": "Tank wagon",
         "capacity": 25,
         "price": 7000,
         "runningCost": 400,
-        "cargo": [
-          "oil",
-          "fuel"
-        ]
+        "cargo": ["oil", "fuel"],
+        "steel": {
+          "capacity": 34,
+          "price": 10000,
+          "runningCost": 300
+        }
       },
       "carrier": {
         "name": "Car carrier",
         "capacity": 25,
         "price": 7000,
         "runningCost": 400,
-        "cargo": [
-          "cars"
-        ]
+        "cargo": ["cars"],
+        "steel": {
+          "capacity": 34,
+          "price": 10000,
+          "runningCost": 300
+        }
       }
     },
     "carsPerTile": 2,
@@ -211,6 +311,7 @@
     "maxStationLength": 6,
     "minStationLength": 2,
     "uphillSpeedFactor": 0.7,
-    "stuckNewsDays": 30
+    "stuckNewsDays": 30,
+    "steelFrom": 1948
   }
 }

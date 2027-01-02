@@ -335,7 +335,7 @@ export function hall(end: 0 | 32 | null, panes: boolean): Solid[] {
   return out;
 }
 
-const wheels = (u0: number, u1: number, c: number, half: number, step: number, r = 1.7): Solid[] => {
+export const wheels = (u0: number, u1: number, c: number, half: number, step: number, r = 1.7): Solid[] => {
   const out: Solid[] = [];
   for (let u = u0; u <= u1; u += step) for (const s of [-1, 1]) out.push(barrel(c + s * half - 0.7, c + s * half + 0.7, u, r, r, false, plain(C.IRON), (x, y) => [Math.hypot(x, y) < 0.8 ? C.STEEL : C.IRON, 0]));
   return out;

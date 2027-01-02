@@ -89,7 +89,7 @@ function repaint(p: Picture, k: number): Picture {
   for (let i = 0; i < data.length; i += 4) {
     const colour = (data[i]! << 16) | (data[i + 1]! << 8) | data[i + 2]!;
     // The company's trucks have green cabs.
-    const shade = data[i + 3] === 0 ? -1 : Math.max(COMPANY.indexOf(colour), p.name.startsWith('truck.') ? GREEN.indexOf(colour) : -1);
+    const shade = data[i + 3] === 0 ? -1 : Math.max(COMPANY.indexOf(colour), /^(truck|drover|mammoth)\./.test(p.name) ? GREEN.indexOf(colour) : -1);
     if (shade >= 0) data.set([RIVALS[k]![shade]! >> 16, (RIVALS[k]![shade]! >> 8) & 255, RIVALS[k]![shade]! & 255], i);
   }
   return { ...p, name: `${p.name}@${k + 1}`, img: { ...p.img, data } };
@@ -97,7 +97,7 @@ function repaint(p: Picture, k: number): Picture {
 for (const p of [...pictures]) if (LIVERIED.test(p.name) && !p.name.endsWith('.s')) for (const k of RIVALS.keys()) pictures.push(repaint(p, k));
 
 // Pack in rows, tallest first, with a gap so pictures do not bleed when zoomed out.
-const SIZE = 3072;
+const SIZE = 4096;
 const GAP = 4;
 pictures.sort((a, b) => b.img.height - a.img.height || a.name.localeCompare(b.name));
 const frames: Record<string, number[]> = {};

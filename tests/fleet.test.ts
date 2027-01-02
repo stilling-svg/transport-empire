@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { losesMoney, routeAdvice } from '../src/sim/advice.ts';
 import { TICKS_PER_DAY } from '../src/sim/constants.ts';
-import { kindOf, onSameRoute, replacementCost, replacements } from '../src/sim/fleet.ts';
+import { affordable, dueForReplacement, kindOf, onSameRoute, orderNew, replacementCost, replacements } from '../src/sim/fleet.ts';
 import { loadGame, saveGame } from '../src/sim/save.ts';
-import { inDepot } from '../src/sim/trains.ts';
+import { inDepot, trainPrice } from '../src/sim/trains.ts';
 import type { Vehicle } from '../src/sim/types.ts';
+import { MODELS } from '../src/sim/vehicles.ts';
 import { World } from '../src/sim/world.ts';
 import { roundUp, shortMoney } from '../src/ui/chart.ts';
 import { addIndustry, addTown, flatMap, row } from './helpers.ts';
@@ -132,10 +133,10 @@ describe('replacing vehicles', () => {
     expect([replacements(w, v), replacements(w, t)]).toEqual([['bus'], ['kestrel']]);
     expect(w.replaceVehicle(v.id, 'coach').ok).toBe(false);
     toYear(w, 1966);
-    expect([replacements(w, v), replacements(w, t)]).toEqual([['bus', 'coach'], ['kestrel', 'heron', 'falcon']]);
+    expect([replacements(w, v), replacements(w, t)]).toEqual([['bus', 'wayfarer', 'sunliner', 'coach'], ['kestrel', 'heron', 'falcon']]);
     // 25 % of the old price comes back.
     expect(replacementCost(t, 'falcon')).toBe(77500);
-    expect(replacementCost(v, 'coach')).toBe(22000);
+    expect(replacementCost(v, 'coach')).toBe(33000);
   });
 
   it('swaps a train in its depot and keeps wagons and route', () => {
@@ -173,7 +174,7 @@ describe('replacing vehicles', () => {
     w.finance.money = 1e6;
     ok(w.replaceVehicle(v.id, 'coach'));
     for (let k = 0; k < 100 * TICKS_PER_DAY && v.replaceWith; k++) w.step();
-    expect(v).toMatchObject({ model: 'coach', capacity: 45, name: 'Metro Coach 1' });
+    expect(v).toMatchObject({ model: 'coach', capacity: 60, name: 'Metro Coach 1' });
     run(w, 60);
     expect(v.state).not.toBe('lost');
   });
@@ -237,5 +238,83 @@ describe('accounts and advice', () => {
   it('writes round, short figures beside the chart', () => {
     expect([0, 1, 130, 2100, 5e5, 6e5].map(roundUp)).toEqual([1, 1, 200, 5000, 5e5, 1e6]);
     expect([0, 950, 1500, -200000, 2.5e6].map(shortMoney)).toEqual(['$0', '$950', '$1.5k', '-$200k', '$2.5M']);
+  });
+});
+
+describe('vehicles due for replacement', () => {
+  it('are found by age and by newer models, the most pressing first', () => {
+    const w = world();
+    const first = bus(w);
+    const train = coalTrain(w);
+    expect(dueForReplacement(w)).toEqual([]);
+    toYear(w, 1953);
+    const young = bus(w);
+    const due = dueForReplacement(w);
+    expect(due.map((d) => [d.v.id, d.why])).toEqual(expect.arrayContaining([[first.id, 'soon'], [train.id, 'soon']]));
+    expect(due.some((d) => d.v === young)).toBe(false);
+    toYear(w, 1956);
+    const old = dueForReplacement(w);
+    expect(old.slice(0, 2).every((d) => d.why === 'old')).toBe(true);
+    // No electric engine without wires.
+    expect(old.find((d) => d.v === train)!.to).toBe('falcon');
+    // An order takes it off the list, and only as many are chosen as there is money for.
+    w.finance.money = old[0]!.cost + 1;
+    expect(affordable(w, old)).toEqual([old[0]]);
+    w.finance.money = 1e7;
+    ok(w.replaceVehicle(train.id, 'falcon'));
+    expect(dueForReplacement(w).some((d) => d.v === train)).toBe(false);
+    // What is ordered has to be paid first.
+    w.finance.money = replacementCost(train, 'falcon') + 10;
+    expect(affordable(w, dueForReplacement(w))).toEqual([]);
+  });
+});
+
+describe('newer models', () => {
+  const figures = (m: keyof typeof MODELS): number => MODELS[m].runningCost / MODELS[m].capacity;
+
+  it('carry more, go faster and cost less to run than the one before', () => {
+    for (const line of [['bus', 'wayfarer', 'sunliner', 'coach'], ['van', 'dispatch', 'express'], ['truck', 'drover', 'mammoth'], ['ferry', 'gannet'], ['freighter', 'albatross'], ['tanker', 'puffin']] as const) {
+      for (let k = 1; k < line.length; k++) {
+        const [a, b] = [line[k - 1]!, line[k]!];
+        expect(MODELS[b].fromYear).toBeGreaterThan(MODELS[a].fromYear);
+        expect(MODELS[b].capacity).toBeGreaterThan(MODELS[a].capacity);
+        expect(MODELS[b].speedKmh).toBeGreaterThan(MODELS[a].speedKmh);
+        expect(MODELS[b].runningCost).toBeLessThan(MODELS[a].runningCost);
+        expect(figures(b)).toBeLessThan(figures(a));
+      }
+    }
+  });
+
+  it('are on sale from their year and take the place of older ones on the list', () => {
+    const w = world();
+    expect(w.buyVehicle(1, 'drover', 'coal')).toBeNull();
+    const old = w.buyVehicle(1, 'truck', 'coal')!;
+    ok(w.setRoute(old.id, [stop(w, 5, 20), stop(w, 50, 20)]));
+    toYear(w, 1954);
+    expect(dueForReplacement(w).find((d) => d.v === old)).toMatchObject({ why: 'soon', to: 'mammoth' });
+    expect(orderNew(w, dueForReplacement(w)[0]!)).toBe(true);
+    run(w, 60);
+    expect(old).toMatchObject({ model: 'mammoth', capacity: 34 });
+  });
+
+  it('trains change their old wagons for steel ones, and new trains have them', () => {
+    const w = world();
+    const t = coalTrain(w, 3);
+    expect(t.steel).toBeUndefined();
+    toYear(w, 1948);
+    const price = trainPrice('coal', 3, 'kestrel', 0, true);
+    const fresh = w.buyTrain(2, 'coal', 3)!;
+    expect(fresh).toMatchObject({ steel: true, capacity: 126, price });
+    const due = dueForReplacement(w).find((d) => d.v === t)!;
+    expect(due).toMatchObject({ why: 'wagons', to: 'wagons', cost: 3 * 8000 - Math.round(3 * 5000 * 0.75) });
+    const before = w.runningCostOf(t);
+    expect(orderNew(w, due)).toBe(true);
+    run(w, 90);
+    expect(t).toMatchObject({ steel: true, capacity: 126, wagons: 3, price });
+    expect(t.pendingSteel).toBeUndefined();
+    expect(w.runningCostOf(t)).toBeLessThan(before);
+    expect(dueForReplacement(w).some((d) => d.v === t)).toBe(false);
+    const again = loadGame(saveGame(w));
+    expect(again.vehicles.find((v) => v.id === t.id)!.steel).toBe(true);
   });
 });

@@ -17,6 +17,7 @@ import * as O from './oil.ts';
 import * as V from './ships.ts';
 import * as A from './airport.ts';
 import * as T from './steel.ts';
+import * as F from './fleet.ts';
 import { face, pitched, place, type Material, type Solid } from './raster.ts';
 
 export interface Entry {
@@ -280,6 +281,20 @@ export function catalog(): Entry[] {
     moving(`truck.${kind}`, O.tankLorry(kind));
     moving(`wagon.${kind}`, O.tankWagon(kind));
   }
+  // The models of later years.
+  for (const name of ['wayfarer', 'sunliner', 'dispatch', 'express'] as const) moving(name, F[name]());
+  for (const load of [...LOADS, 'oil', 'fuel', 'cars'] as const) {
+    moving(`drover.${load}`, F.drover(load));
+    moving(`mammoth.${load}`, F.mammoth(load));
+  }
+  for (const load of LOADS) moving(`steel_open.${load}`, F.steelOpen(load));
+  moving('steel_wagon.passengers', F.steelCoach());
+  moving('steel_wagon.mail', F.steelBox(C.GREEN, C.GOLD));
+  moving('steel_wagon.food', F.steelBox(C.CREAM, C.COMPANY));
+  moving('steel_wagon.planks', F.steelBox(C.WOOD, C.WHEAT));
+  for (const kind of ['oil', 'fuel'] as const) moving(`steel_wagon.${kind}`, F.steelTank(kind));
+  moving('steel_carrier.cars', F.steelCarrier(true));
+  moving('steel_carrier.none', F.steelCarrier(false));
   // Airports: the ground from all sides, and the buildings.
   for (let r = 0; r < 4; r++) {
     for (const k of [0, 1, 2]) out.push({ name: `runway.${k}.${r}`, solids: place(floor(A.runway(k)), 0, 0, 0, r), ground: true });
@@ -302,6 +317,9 @@ export function catalog(): Entry[] {
     afloat('ferry', V.ferry());
     for (const load of [...LOADS, 'cars', 'mail'] as const) afloat(`freighter.${load}`, V.freighter(load));
     for (const kind of ['oil', 'fuel'] as const) afloat(`tanker.${kind}`, V.tanker(kind));
+    afloat('gannet', F.gannet());
+    for (const load of [...LOADS, 'cars', 'mail'] as const) afloat(`albatross.${load}`, F.albatross(load));
+    for (const kind of ['oil', 'fuel'] as const) afloat(`puffin.${kind}`, F.puffin(kind));
     for (let w = 0; w < WAKES; w++) afloat(`wake.${w}`, V.wake(w), { ground: true, alpha: 0.7 });
   }
   moving('truck.cars', T.carLorry());

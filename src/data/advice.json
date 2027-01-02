@@ -7,5 +7,7 @@
   "shortTrip": 12,
   "brokenShare": 0.1,
   "emptyShare": 0.4,
-  "most": 3
+  "most": 3,
+  "replaceSoonYears": 22,
+  "newerAfterYears": 8
 }

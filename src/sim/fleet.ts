@@ -1,9 +1,12 @@
 /** Copying and replacing vehicles, and vehicles that share a route (GDD 5.2 and 5.3). */
 import economy from '../data/economy.json' with { type: 'json' };
 import { TICKS_PER_DAY } from './constants.ts';
-import { DEPOT_CAPACITY } from './events.ts';
+import advice from '../data/advice.json' with { type: 'json' };
+import { DEPOT_CAPACITY, vehicleAgeYears } from './events.ts';
+import events from '../data/events.json' with { type: 'json' };
+import { isElectric, routeWired } from './electric.ts';
 import { findPathToAny } from './pathfinding.ts';
-import { LOCOS, LOCO_IDS, nextMailVans, trainPrice } from './trains.ts';
+import { LOCOS, LOCO_IDS, nextMailVans, nextSteel, trainPrice, wagonChangeCost } from './trains.ts';
 import { trimRiders } from './travel.ts';
 import type { LocoId, Vehicle } from './types.ts';
 import { MODELS, stopKindFor, type RoadModelId } from './vehicles.ts';
@@ -35,8 +38,8 @@ export function onSameRoute(world: World, v: Vehicle): Vehicle[] {
 }
 
 /** What one copy of a vehicle costs, with the wagons it has or is about to get. */
-export function copyPrice(v: Vehicle): number {
-  return v.model === 'train' ? trainPrice(v.pendingCargo ?? v.cargo, v.pendingWagons, v.loco, nextMailVans(v)) : MODELS[v.model].price;
+export function copyPrice(world: World, v: Vehicle): number {
+  return v.model === 'train' ? trainPrice(v.pendingCargo ?? v.cargo, v.pendingWagons, v.loco, nextMailVans(v), world.steelWagons) : MODELS[v.model].price;
 }
 
 /** Depots where copies can start: its own first, then others it can be reached from, the nearest first. Each comes as often as it has room. */
@@ -67,6 +70,47 @@ export function replacements(world: World, v: Vehicle): Replacement[] {
     const info = MODELS[m];
     return world.isAvailable(m) && info.stop === now.stop && info.cargo.includes(v.cargo) && (m === v.model || info.fromYear > now.fromYear);
   });
+}
+
+/** What it costs to give a train the same wagons of steel. */
+const steelCost = (v: Vehicle): number => wagonChangeCost(v, v.pendingWagons, v.pendingCargo ?? v.cargo, nextMailVans(v), true);
+
+/** Orders what the list suggests for one vehicle. */
+export function orderNew(world: World, { v, to }: Worn): boolean {
+  return (to === 'wagons' ? world.changeWagons(v.id, v.pendingWagons, undefined, undefined, true) : world.replaceVehicle(v.id, to)).ok;
+}
+
+export interface Worn {
+  v: Vehicle;
+  /** Past its life, close to it, or outdone by a newer model. */
+  why: 'old' | 'soon' | 'newer' | 'wagons';
+  years: number;
+  /** The new model, or steel wagons for a train. */
+  to: Replacement | 'wagons';
+  cost: number;
+}
+
+/** The player's vehicles that are due for replacement, the most pressing first, and what would take their place. */
+export function dueForReplacement(world: World): Worn[] {
+  const out: Worn[] = [];
+  for (const v of world.vehicles) {
+    if (v.owner || v.replaceWith !== undefined || !world.depots.has(v.depotId)) continue;
+    const years = Math.floor(vehicleAgeYears(world, v));
+    // The newest model; an electric locomotive only where it finds its wires.
+    const to = replacements(world, v).filter((r) => !isLoco(r) || !isElectric(r) || isElectric(v.loco) || (v.orders.length > 1 && routeWired(world, v))).pop();
+    if (to === undefined) continue;
+    const why = years >= events.reliability.lifespanYears ? 'old' : years >= advice.replaceSoonYears ? 'soon' : to !== kindOf(v) && years >= advice.newerAfterYears ? 'newer' : null;
+    if (why) out.push({ v, why, years, to, cost: replacementCost(v, to) });
+    else if (v.model === 'train' && world.steelWagons && !nextSteel(v)) out.push({ v, why: 'wagons', years, to: 'wagons', cost: steelCost(v) });
+  }
+  const rank = { old: 0, soon: 1, newer: 2, wagons: 3 };
+  return out.sort((a, b) => rank[a.why] - rank[b.why] || b.years - a.years || a.v.id - b.v.id);
+}
+
+/** As many of them as there is money for, from the top, after paying for those already ordered. */
+export function affordable(world: World, list: readonly Worn[]): Worn[] {
+  let sum = world.vehicles.reduce((n, v) => n + (!v.owner && v.replaceWith !== undefined ? replacementCost(v, v.replaceWith) : 0) + (v.pendingSteel ? Math.max(0, steelCost(v)) : 0), 0);
+  return list.filter((w) => world.finance.canAfford(sum + w.cost) && ((sum += w.cost), true));
 }
 
 /** Price of a replacement: the new vehicle, less a part of what the old one cost. The wagons stay on a train. */

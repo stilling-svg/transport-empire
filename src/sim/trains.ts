@@ -45,7 +45,20 @@ export const LOCOS = T.locomotives as Record<LocoId, LocoInfo>;
 export const LOCO_IDS = Object.keys(LOCOS) as LocoId[];
 export const LOCOMOTIVE = LOCOS.kestrel;
 export type WagonType = keyof typeof T.wagons;
-export const WAGONS = T.wagons as Record<WagonType, { name: string; capacity: number; price: number; runningCost: number; cargo: CargoId[] }>;
+interface WagonFigures {
+  capacity: number;
+  price: number;
+  runningCost: number;
+}
+export const WAGONS = T.wagons as Record<WagonType, WagonFigures & { name: string; cargo: CargoId[]; steel: WagonFigures }>;
+/** The year when steel wagons, which carry more, take the place of the old ones in the depots. */
+export const STEEL_FROM = T.steelFrom;
+/** The figures of a wagon of the old type or of steel. */
+const wagonOf = (type: WagonType, steel: boolean): WagonFigures => (steel ? WAGONS[type].steel : WAGONS[type]);
+export const wagonFor = (cargo: CargoId, steel: boolean): WagonFigures => wagonOf(wagonTypeFor(cargo), steel);
+export const wagonName = (cargo: CargoId, steel: boolean): string => `${steel ? 'steel ' : ''}${WAGONS[wagonTypeFor(cargo)].name.toLowerCase()}`;
+/** Whether a train has steel wagons, or is about to get them. */
+export const nextSteel = (v: Vehicle): boolean => v.pendingSteel ?? v.steel === true;
 export const MAX_WAGONS = T.maxStationLength * T.carsPerTile - 1;
 
 const LOADING_TICKS = vehicleData.loadingDays * TICKS_PER_DAY;
@@ -72,10 +85,10 @@ export const mailVans = (v: Vehicle): number => v.mail?.wagons ?? 0;
 export const nextMailVans = (v: Vehicle): number => v.pendingMail ?? mailVans(v);
 
 /** The price of `wagons` wagons, `mail` of them mail vans. */
-const wagonsPrice = (cargo: CargoId, wagons: number, mail: number): number => (wagons - mail) * WAGONS[wagonTypeFor(cargo)].price + mail * WAGONS.mail.price;
+const wagonsPrice = (cargo: CargoId, wagons: number, mail: number, steel: boolean): number => (wagons - mail) * wagonFor(cargo, steel).price + mail * wagonFor('mail', steel).price;
 
-export function trainPrice(cargo: CargoId, wagons: number, loco: LocoId = 'kestrel', mail = 0): number {
-  return LOCOS[loco].price + wagonsPrice(cargo, wagons, mail);
+export function trainPrice(cargo: CargoId, wagons: number, loco: LocoId = 'kestrel', mail = 0, steel = false): number {
+  return LOCOS[loco].price + wagonsPrice(cargo, wagons, mail, steel);
 }
 
 /** Gives a train this many mail vans; what does not fit any more is lost. */
@@ -84,17 +97,17 @@ export function setMailVans(v: Vehicle, wagons: number): void {
     delete v.mail;
     return;
   }
-  const capacity = trainCapacity('mail', wagons);
+  const capacity = trainCapacity('mail', wagons, v.steel);
   v.mail = { ...(v.mail ?? { cargo: 'mail', load: 0, loadFrom: -1, loadTick: 0 }), wagons, capacity };
   v.mail.load = Math.min(v.mail.load, capacity);
 }
 
 export function trainRunningCost(v: Vehicle): number {
-  return LOCOS[v.loco].runningCost + (v.wagons - mailVans(v)) * WAGONS[wagonTypeFor(v.cargo)].runningCost + mailVans(v) * WAGONS.mail.runningCost;
+  return LOCOS[v.loco].runningCost + (v.wagons - mailVans(v)) * wagonFor(v.cargo, !!v.steel).runningCost + mailVans(v) * wagonFor('mail', !!v.steel).runningCost;
 }
 
-export function trainCapacity(cargo: CargoId, wagons: number): number {
-  return wagons * WAGONS[wagonTypeFor(cargo)].capacity;
+export function trainCapacity(cargo: CargoId, wagons: number, steel = false): number {
+  return wagons * wagonFor(cargo, steel).capacity;
 }
 
 
@@ -443,17 +456,20 @@ function roadVehicleOn(world: World, tile: number): boolean {
  * What other wagons cost: new ones in full, less 75 % of the price of those
  * that go. Wagons of the same type stay on the train (negative = money back).
  */
-export function wagonChangeCost(v: Vehicle, wagons: number, cargo: CargoId, mail = 0): number {
-  const change = new Map<WagonType, number>();
-  const count = (type: WagonType, n: number): void => void change.set(type, (change.get(type) ?? 0) + n);
+export function wagonChangeCost(v: Vehicle, wagons: number, cargo: CargoId, mail = 0, steel = nextSteel(v)): number {
+  const change = new Map<WagonFigures, number>();
+  const count = (type: WagonType, n: number): void => {
+    const w = wagonOf(type, n < 0 ? !!v.steel : steel);
+    change.set(w, (change.get(w) ?? 0) + n);
+  };
   count(wagonTypeFor(cargo), wagons - mail);
   count('mail', mail);
   count(wagonTypeFor(v.cargo), mailVans(v) - v.wagons);
   count('mail', -mailVans(v));
   let [bought, sold] = [0, 0];
   for (const [type, n] of change) {
-    if (n > 0) bought += n * WAGONS[type].price;
-    else sold -= n * WAGONS[type].price;
+    if (n > 0) bought += n * type.price;
+    else sold -= n * type.price;
   }
   return bought - Math.round(sold * economy.sellValueFraction);
 }
@@ -469,17 +485,19 @@ export function applyWagonChange(world: World, v: Vehicle): void {
   const target = v.pendingWagons;
   const cargo = v.pendingCargo ?? v.cargo;
   const mail = nextMailVans(v);
+  const steel = nextSteel(v);
   delete v.pendingCargo;
   delete v.pendingMail;
-  if (v.model !== 'train' || (target === v.wagons && cargo === v.cargo && mail === mailVans(v))) return;
-  const cost = wagonChangeCost(v, target, cargo, mail);
+  delete v.pendingSteel;
+  if (v.model !== 'train' || (target === v.wagons && cargo === v.cargo && mail === mailVans(v) && steel === !!v.steel)) return;
+  const cost = wagonChangeCost(v, target, cargo, mail, steel);
   if (cost > 0 && !world.finance.canAfford(cost)) {
     v.pendingWagons = v.wagons;
     world.addNews(`Not enough money for the new wagons of ${v.name}`, 'bad', v.tile);
     return;
   }
   world.finance.spend('purchases', cost);
-  v.price += wagonsPrice(cargo, target, mail) - wagonsPrice(v.cargo, v.wagons, mailVans(v));
+  v.price += wagonsPrice(cargo, target, mail, steel) - wagonsPrice(v.cargo, v.wagons, mailVans(v), !!v.steel);
   // What was on board does not belong in the new wagons.
   if (cargo !== v.cargo) {
     v.load = 0;
@@ -487,7 +505,9 @@ export function applyWagonChange(world: World, v: Vehicle): void {
   }
   v.cargo = cargo;
   v.wagons = target;
-  v.capacity = trainCapacity(cargo, target - mail);
+  if (steel) v.steel = true;
+  else delete v.steel;
+  v.capacity = trainCapacity(cargo, target - mail, steel);
   setMailVans(v, mail);
   v.load = Math.min(v.load, v.capacity);
   trimRiders(v);

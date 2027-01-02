@@ -53,6 +53,7 @@ describe('picture atlas', () => {
     }
     for (const m of ['lapwing', 'cormorant', 'kittiwake']) for (let h = 0; h < 8; h++) want.push(`${m}.${h}`, `${m}.${h}.u`, `${m}.${h}.d`, `${m}.${h}.s`);
     for (const m of ['lapwing', 'cormorant']) for (let h = 0; h < 8; h++) for (const t of ['', '.u', '.d']) for (let p = 0; p < 3; p++) want.push(`${m}.${h}${t}.p${p}`);
+    for (const k of [1, 2, 3]) want.push(`mammoth.coal.3.u@${k}`, `drover.none.0@${k}`, `sunliner.6@${k}`, `wayfarer.1.d@${k}`);
     for (const k of [1, 2, 3]) want.push(`bus_stop.0@${k}`, `loading_bay.3@${k}`, `road_depot.2@${k}`, `bus.5.u@${k}`, `coach.0@${k}`, `truck.none.1.d@${k}`, `truck.cars.7@${k}`, `truck.fuel.2@${k}`);
     for (const t of ['road_depot', 'train_depot']) for (let r = 0; r < 4; r++) want.push(`${t}.${r}`);
     for (const b of [3, 6, 9, 12]) want.push(`road.d${b}`, `street.d${b}`, `rail.d${b}`);
@@ -66,7 +67,10 @@ describe('picture atlas', () => {
       }
     }
     const cars = ['bus', 'van', 'coach', 'kestrel', 'falcon', 'swift', 'wagon.passengers', 'wagon.mail', 'wagon.food', 'wagon.planks', 'wagon.oil', 'wagon.fuel', 'open.ore', 'open.steel', 'carrier.cars', 'carrier.none'];
-    for (const c of ['coal', 'grain', 'wood', 'food', 'planks', 'oil', 'fuel', 'ore', 'steel', 'cars', 'none']) cars.push(`truck.${c}`);
+    for (const c of ['coal', 'grain', 'wood', 'food', 'planks', 'oil', 'fuel', 'ore', 'steel', 'cars', 'none']) cars.push(`truck.${c}`, `drover.${c}`, `mammoth.${c}`);
+    for (const m of ['wayfarer', 'sunliner', 'dispatch', 'express', 'steel_carrier.cars', 'steel_carrier.none']) cars.push(m);
+    for (const c of ['coal', 'grain', 'wood', 'ore', 'steel', 'none']) cars.push(`steel_open.${c}`);
+    for (const c of ['passengers', 'mail', 'food', 'planks', 'oil', 'fuel']) cars.push(`steel_wagon.${c}`);
     for (const c of ['coal', 'grain', 'wood', 'none']) cars.push(`open.${c}`);
     for (const c of cars) for (let k = 0; k < HEADINGS; k++) for (const tilt of ['', '.u', '.d']) want.push(`${c}.${k}${tilt}`);
     for (let k = 1; k < PUMP_FRAMES; k++) for (let r = 0; r < 4; r++) want.push(`oil_field.${r}.${k}`);

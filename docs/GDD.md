@@ -418,9 +418,15 @@ skilles ad gratis.
 | Køretøj | Type | Fra år | Kapacitet | Fart | Pris | Drift/år |
 | --- | --- | --- | --- | --- | --- | --- |
 | Rambler Bus | Vej | 1930 | 30 passagerer | 56 km/t | $12.000 | $1.200 |
+| Wayfarer Bus | Vej | 1940 | 38 passagerer | 68 km/t | $18.000 | $1.100 |
+| Sunliner Bus | Vej | 1952 | 50 passagerer | 80 km/t | $26.000 | $1.000 |
+| Metro Coach | Vej | 1965 | 60 passagerer | 95 km/t | $36.000 | $900 |
 | Courier Van | Vej | 1930 | 20 sække post | 64 km/t | $10.000 | $1.000 |
+| Dispatch Van | Vej | 1938 | 30 sække post | 76 km/t | $15.000 | $900 |
+| Express Van | Vej | 1950 | 42 sække post | 90 km/t | $22.000 | $800 |
 | Hauler Truck | Vej | 1930 | 20 t (vælg vare) | 48 km/t | $15.000 | $1.500 |
-| Metro Coach | Vej | 1965 | 45 passagerer | 90 km/t | $25.000 | $2.000 |
+| Drover Truck | Vej | 1942 | 26 t (vælg vare) | 60 km/t | $22.000 | $1.300 |
+| Mammoth Truck | Vej | 1954 | 34 t (vælg vare) | 75 km/t | $32.000 | $1.200 |
 | Kestrel (damp) | Lokomotiv | 1930 | – | 80 km/t | $50.000 | $5.000 |
 | Heron (el) | Lokomotiv | 1940 | – | 110 km/t | $80.000 | $3.000 |
 | Falcon (diesel) | Lokomotiv | 1955 | – | 120 km/t | $90.000 | $7.000 |
@@ -432,16 +438,27 @@ skilles ad gratis.
 | Tankvogn | Vogn | 1930 | 25 t råolie/brændstof | – | $7.000 | $400 |
 | Biltransportvogn | Vogn | 1930 | 25 t biler | – | $7.000 | $400 |
 | Seagull Ferry | Skib | 1930 | 100 passagerer | 50 km/t | $40.000 | $4.000 |
+| Gannet Ferry | Skib | 1950 | 140 passagerer | 64 km/t | $60.000 | $3.600 |
 | Mariner Freighter | Skib | 1930 | 150 t gods eller post (vælg vare) | 36 km/t | $50.000 | $5.000 |
+| Albatross Freighter | Skib | 1950 | 210 t gods eller post (vælg vare) | 46 km/t | $75.000 | $4.500 |
 | Pelican Tanker | Skib | 1930 | 150 t råolie/brændstof | 36 km/t | $55.000 | $5.000 |
+| Puffin Tanker | Skib | 1950 | 210 t råolie/brændstof | 46 km/t | $80.000 | $4.500 |
 | Lapwing | Fly | 1935 | 12 passagerer og 4 sække post | 180 km/t | $55.000 | $8.000 |
 | Cormorant | Fly | 1948 | 36 passagerer og 8 sække post | 280 km/t | $130.000 | $45.000 |
 | Kittiwake Jet | Fly | 1958 | 80 passagerer og 16 sække post | 420 km/t | $400.000 | $170.000 |
 
+**Nyere modeller (ønsket af ejeren):** hver ny model kan tage mere, kører hurtigere og er billigere i drift end
+den før. Depotet sælger de to nyeste af hver slags. Rivalerne køber også de nyeste. Målt med computerspillere på
+4 kort ændrer de næsten ikke sværhedsgraden, så målene er uændrede.
+
+**Stålvogne fra 1948:** nye tog får stålvogne, og gamle tog kan få dem i depotet med *Change wagons* (alle vogne
+skiftes, de gamle sælges for 75 %). Pr. vogn: 54 passagerer, 40 sække post, 42 t åbent gods eller 34 t i lukkede
+vogne, tankvogne og biltransportvogne. Pris $9.000, $9.000, $8.000 og $10.000; drift $300, $300, $220 og $300 om året.
+
 Heron og Swift kræver køreledninger (afsnit 5.1). Heron er billig i drift og hurtigere end
 Kestrel; Falcon er lidt hurtigere, dyrere i drift og klarer sig uden ledninger.
 Inden fristen i 1960 kommer Heron (1940, valgt af ejeren) og Falcon (1955). Metro
-Coach og Swift kommer, hvis man spiller videre. Der kommer en nyhed, når et nyt
+Coach og Swift kommer først, hvis man spiller videre. Der kommer en nyhed, når et nyt
 køretøj kan købes, og man vælger lokomotiv, når der er flere at vælge imellem.
 
 **Tog (milepæl 4):** et tog er ét lokomotiv plus 1–11 vogne, som alle kører med
@@ -472,6 +489,12 @@ skiftet og fortsætter ruten; et togs vogne bliver. Prisen er det nye minus 25 %
 gamles pris (valgt af ejeren; sælger man selv, får man 75 %) og betales ved skiftet. Er
 der ikke penge nok, kommer der en nyhed, og alt bliver som før. Venter køretøjet på fuld
 last, kører det til depotet alligevel, også ved almindelig service sendt af spilleren.
+
+**Overblik (ønsket af ejeren):** køretøjslisten viser øverst *Needs replacing* med antal og grund: for gammelt
+(fra 25 år), snart for gammelt (fra 22 år) en nyere model (når køretøjet er mindst 8 år)
+eller gamle togvogne, når der findes stålvogne. Her kan alle
+skiftes med ét tryk til den nyeste model, så mange som der er penge til, de ældste først. El-lokomotiver
+foreslås kun, hvor ruten har ledninger.
 
 Køretøjer har en levetid på 25 år. Derefter går de oftere i stykker (afsnit 12).
 

@@ -35,7 +35,9 @@ import {
   LOCOS,
   LOCO_IDS,
   MAX_WAGONS,
-  WAGONS,
+  STEEL_FROM,
+  nextSteel,
+  wagonName,
   applyWagonChange,
   inDepot,
   planTrain,
@@ -51,7 +53,6 @@ import {
   trainRunningCost,
   updateTrain,
   wagonChangeCost,
-  wagonTypeFor,
 } from './trains.ts';
 import { MAX_STATION_TILES, fitting, hasKind, joinable, mergeStops, priceOf, stopCatchment, tilesOf, touching } from './stations.ts';
 import { planSiding, type SidingPlan } from './passing.ts';
@@ -441,12 +442,18 @@ export class World {
     return this.year >= info.fromYear;
   }
 
+  /** Wagons sold from now on are of steel. */
+  get steelWagons(): boolean {
+    return this.year >= STEEL_FROM;
+  }
+
   /** New Year: news about vehicles that can be bought from now on. */
   private announceNewVehicles(): void {
     const year = this.year;
     for (const m of Object.keys(MODELS) as RoadModelId[]) {
-      if (MODELS[m].fromYear === year) this.addNews(`New vehicle: ${MODELS[m].name} is now for sale ${isPlaneModel(m) ? 'at airports' : 'in road depots'}`, 'good');
+      if (MODELS[m].fromYear === year) this.addNews(`New vehicle: ${MODELS[m].name} is now for sale ${isPlaneModel(m) ? 'at airports' : isShipModel(m) ? 'in shipyards' : 'in road depots'}`, 'good');
     }
+    if (STEEL_FROM === year) this.addNews('New wagons: steel wagons carry more and cost less to run. Trains can change to them in their depot', 'good');
     for (const l of LOCO_IDS) {
       if (LOCOS[l].fromYear === year) this.addNews(`New locomotive: ${LOCOS[l].name} (${LOCOS[l].speedKmh} km/h) is now for sale`, 'good');
     }
@@ -1474,7 +1481,8 @@ export class World {
     const depot = this.depots.get(depotId);
     const n = Math.max(1, Math.min(MAX_WAGONS, Math.round(wagons)));
     const mail = cargo === 'passengers' ? Math.max(0, Math.min(mostMailVans(n), mailVansWanted)) : 0;
-    const price = trainPrice(cargo, n, loco, mail);
+    const steel = this.steelWagons;
+    const price = trainPrice(cargo, n, loco, mail, steel);
     if (!depot || !this.isAvailable(loco) || this.buyProblem(depotId, 'train', price)) return null;
     const id = this.nextVehicleId++;
     const v: Vehicle = {
@@ -1483,7 +1491,7 @@ export class World {
       model: 'train',
       loco,
       cargo,
-      capacity: trainCapacity(cargo, n - mail),
+      capacity: trainCapacity(cargo, n - mail, steel),
       depotId,
       orders: [],
       orderIndex: 0,
@@ -1515,6 +1523,7 @@ export class World {
       stuckTicks: 0,
       stuckNotified: false,
     };
+    if (steel) v.steel = true;
     setMailVans(v, mail);
     this.vehicles.push(v);
     this.finance.spend('purchases', price);
@@ -1527,21 +1536,24 @@ export class World {
    * its depot is changed at once. Asking for what it has now cancels a pending
    * change.
    */
-  changeWagons(vehicleId: number, wagons: number, cargo?: CargoId, mailVansWanted?: number): ActionResult {
+  changeWagons(vehicleId: number, wagons: number, cargo?: CargoId, mailVansWanted?: number, steelWanted?: boolean): ActionResult {
     const v = this.vehicles.find((x) => x.id === vehicleId);
     if (!v || v.model !== 'train') return { ok: false, cost: 0, reason: 'Only trains have wagons' };
     const n = Math.round(wagons);
     const carry = cargo ?? v.pendingCargo ?? v.cargo;
     if (n < 1 || n > MAX_WAGONS) return { ok: false, cost: 0, reason: `A train has 1–${MAX_WAGONS} wagons` };
     const mail = carry === 'passengers' ? Math.max(0, Math.min(mostMailVans(n), mailVansWanted ?? nextMailVans(v))) : 0;
+    const steel = steelWanted ?? nextSteel(v);
     const ask = (): void => {
       v.pendingWagons = n;
       if (carry === v.cargo) delete v.pendingCargo;
       else v.pendingCargo = carry;
       if (mail === mailVans(v)) delete v.pendingMail;
       else v.pendingMail = mail;
+      if (steel === !!v.steel) delete v.pendingSteel;
+      else v.pendingSteel = steel;
     };
-    if (n === v.wagons && carry === v.cargo && mail === mailVans(v)) {
+    if (n === v.wagons && carry === v.cargo && mail === mailVans(v) && steel === !!v.steel) {
       ask();
       return { ok: true, cost: 0 };
     }
@@ -1552,7 +1564,7 @@ export class World {
         return { ok: false, cost: 0, reason: `${n} wagons need ${need}-tile platforms – ${stop.name} is too short` };
       }
     }
-    const cost = wagonChangeCost(v, n, carry, mail);
+    const cost = wagonChangeCost(v, n, carry, mail, steel);
     if (cost > 0 && !this.finance.canAfford(cost)) return { ok: false, cost, reason: NOT_ENOUGH_MONEY };
     if (!this.depots.has(v.depotId)) return { ok: false, cost: 0, reason: 'This train has no depot' };
     ask();
@@ -1566,8 +1578,8 @@ export class World {
 
   /** A short description of a train: "Kestrel + 4 open wagons". */
   trainDescription(v: Vehicle): string {
-    const w = WAGONS[wagonTypeFor(v.cargo)];
-    return `${LOCOS[v.loco].name} + ${v.wagons - mailVans(v)} × ${w.name.toLowerCase()}${v.mail ? ` + ${v.mail.wagons} × ${WAGONS.mail.name.toLowerCase()}` : ''}`;
+    const steel = v.steel === true;
+    return `${LOCOS[v.loco].name} + ${v.wagons - mailVans(v)} × ${wagonName(v.cargo, steel)}${v.mail ? ` + ${v.mail.wagons} × ${wagonName('mail', steel)}` : ''}`;
   }
 
   /** Buys a bus (shorthand used by tests). */
@@ -1586,7 +1598,7 @@ export class World {
 
   /** How many copies of a vehicle can be bought now, by room in the depots and by money. */
   maxCopies(v: Vehicle): { room: number; affordable: number } {
-    return { room: roomForCopies(this, v).length, affordable: Math.max(0, Math.floor(this.finance.money / copyPrice(v))) };
+    return { room: roomForCopies(this, v).length, affordable: Math.max(0, Math.floor(this.finance.money / copyPrice(this, v))) };
   }
 
   /** Buys more of the same: same kind, cargo, wagons and route. They leave the depot one after the other. */
@@ -1597,7 +1609,7 @@ export class World {
     if (!this.depots.has(v.depotId)) return no('This vehicle has no depot');
     const room = roomForCopies(this, v);
     if (count < 1 || room.length < count) return no(room.length === 0 ? 'The depot is full – build another one' : `There is only room for ${room.length} more in the depots`);
-    const cost = copyPrice(v) * count;
+    const cost = copyPrice(this, v) * count;
     if (!this.finance.canAfford(cost)) return { ...no(NOT_ENOUGH_MONEY), cost };
     const ids: number[] = [];
     for (let k = 0; k < count; k++) {

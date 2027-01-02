@@ -3,6 +3,7 @@ import { Container, Graphics } from 'pixi.js';
 import { ITEMS, WAKES } from '../art/kinds.ts';
 import vehicleData from '../data/vehicles.json' with { type: 'json' };
 import { TICKS_PER_DAY } from '../sim/constants.ts';
+import { MODELS } from '../sim/vehicles.ts';
 import type { Vehicle } from '../sim/types.ts';
 import { ontoDeck } from '../sim/flyover.ts';
 import { isShip } from '../sim/shipModels.ts';
@@ -40,18 +41,20 @@ const OPEN_WAGON: readonly string[] = vehicleData.trains.wagons.open.cargo;
 
 /** Picture of car `k` of a vehicle (0 = the vehicle or locomotive itself); the first `filled` wagons are loaded. */
 function carPicture(v: Vehicle, k: number, filled: number): string {
-  // Nobody can see whether a tank is full.
-  if (v.model === 'truck' && (v.cargo === 'oil' || v.cargo === 'fuel')) return `truck.${v.cargo}`;
-  if (v.model === 'freighter') return `freighter.${filled > 0 ? v.cargo : 'none'}`;
-  if (v.model === 'tanker') return `tanker.${v.cargo}`;
-  if (v.model === 'truck') return `truck.${filled > 0 ? v.cargo : 'none'}`;
-  if (v.model !== 'train') return v.model;
+  const { model } = v;
+  if (model !== 'train') {
+    const info = MODELS[model];
+    // Nobody can see whether a tank is full.
+    if (v.cargo === 'oil' || v.cargo === 'fuel') return `${model}.${v.cargo}`;
+    return info.stop === 'truck' || model === 'freighter' || model === 'albatross' ? `${model}.${filled > 0 ? v.cargo : 'none'}` : model;
+  }
   if (k === 0) return v.loco;
+  const steel = v.steel ? 'steel_' : '';
   // Mail vans come right behind the locomotive.
-  if (v.mail && k <= v.mail.wagons) return 'wagon.mail';
-  if (v.cargo === 'cars') return `carrier.${k <= filled ? 'cars' : 'none'}`;
-  if (OPEN_WAGON.includes(v.cargo)) return `open.${k <= filled ? v.cargo : 'none'}`;
-  return `wagon.${v.cargo}`;
+  if (v.mail && k <= v.mail.wagons) return `${steel}wagon.mail`;
+  if (v.cargo === 'cars') return `${steel}carrier.${k <= filled ? 'cars' : 'none'}`;
+  if (OPEN_WAGON.includes(v.cargo)) return `${steel}open.${k <= filled ? v.cargo : 'none'}`;
+  return `${steel}wagon.${v.cargo}`;
 }
 
 /** The tracks and roads as the vehicles drive on them. */
@@ -240,8 +243,9 @@ export class VehicleRenderer {
     if (ship.brokenTicks > 0) this.drawWarning(x, y - 4);
     if (!moving) return;
     // The funnel is amidships on the ferry and aft on the others.
-    const aft = ship.model === 'ferry' ? -0.1 : -0.36;
-    this.funnels.push({ x: x + (du - dv) * aft * (TILE_W / 2), y: y + (du + dv) * aft * (TILE_H / 2) - (ship.model === 'ferry' ? 10 : 8) });
+    const ferry = ship.cargo === 'passengers';
+    const aft = ferry ? -0.1 : -0.36;
+    this.funnels.push({ x: x + (du - dv) * aft * (TILE_W / 2), y: y + (du + dv) * aft * (TILE_H / 2) - (ferry ? 10 : 8) });
   }
 
   /** Where the camera looks to follow a vehicle, also while it is in a tunnel or depot. */
