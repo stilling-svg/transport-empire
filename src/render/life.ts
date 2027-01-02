@@ -18,6 +18,8 @@ import type { Clip, MapRenderer, ViewRect } from './mapRenderer.ts';
 import { LiveMesh, QuadList } from './quads.ts';
 import { pitsOf } from './pits.ts';
 import { isGreen, type Signal } from './signals.ts';
+import { onTile } from './storeView.ts';
+import { warehouseFacing } from './tilePictures.ts';
 import { TownLife, type Obstacle } from './townLife.ts';
 
 /** A picture drawn among the vehicles: `u`, `v`, `h` decide what hides it. */
@@ -363,6 +365,20 @@ export class Life {
         for (let k = 0; k < n && slot < tiles.length * 5; k++, slot++) {
           const tile = tiles[slot % tiles.length]!;
           const { u, v } = map.view.toView(tile % width, Math.floor(tile / width));
+          const h0 = heights[tile]!;
+          if (stop.sheds?.includes(tile)) {
+            // In the yard between the gates, or behind the building if that is what shows.
+            const facing = warehouseFacing(world, map.view, tile);
+            const n0 = Math.floor(slot / tiles.length);
+            const gates = facing === 0 || facing === 3;
+            const [du, dv] = gates ? onTile(facing, [16, 5.6, 31, 1.2, 15.4][n0]!, [28.6, 30.6, 31, 31.2, 31][n0]!) : onTile(facing, 4 + n0 * 6, 1.4);
+            const x = (u + du - v - dv) * (TILE_W / 2);
+            const y = (u + du + v + dv) * (TILE_H / 2) - h0 * HEIGHT_STEP;
+            if (!this.onScreen(view, x, y) || !(ITEMS as readonly string[]).includes(cargo)) continue;
+            const onU = facing === 1 || facing === 3;
+            out.push({ picture: `item.${cargo}`, x, y, u: onU ? u + 1.05 : u + du, v: onU ? v + dv : v + 1.05, h: h0 });
+            continue;
+          }
           const quay = kindAt(stop, tile) === 'dock' ? map.view.maskToView(world.quays.get(tile) ?? 4) : 0;
           if (quay && stop.rig !== undefined) continue;
           const alongU = (map.view.maskToView((kindAt(stop, tile) === 'rail' ? world.rails : world.roads)[tile]!) & 10) !== 0;

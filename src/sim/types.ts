@@ -35,6 +35,8 @@ export interface Stop {
   towns: number[];
   /** Passengers who wait here, by where they want to go (see travel.ts). */
   bound?: Travellers[];
+  /** Those of the tiles that are warehouses beside the road (see warehouses.ts). */
+  sheds?: number[];
   /** The landing of an oil platform, with the platform's id: it comes and goes with it. */
   rig?: number;
   /** The rival it belongs to (missing = the player). */

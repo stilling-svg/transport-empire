@@ -22,6 +22,7 @@ import { findBuildPath } from './roadPlanner.ts';
 import { isStraightRoad } from './roads.ts';
 import type { Stop, Vehicle } from './types.ts';
 import { MODELS, tilesPerDay, type RoadModelId } from './vehicles.ts';
+import { planWarehouse } from './warehouses.ts';
 import type { World } from './world.ts';
 
 export type Personality = keyof typeof data.personalities;
@@ -416,6 +417,15 @@ function depotSites(world: World, path: readonly number[], avoid: ReadonlySet<nu
   return out;
 }
 
+/** Builds one end of a line: a warehouse beside the road for freight if there is room, or else a stop on it. Returns its tile, or -1. */
+function placeEnd(world: World, tile: number, kind: 'bus' | 'truck', p: Place): number {
+  if (kind === 'truck') {
+    const plan = planWarehouse(world, tile);
+    if (!('reason' in plan) && reaches(world, plan.tile, p) && world.placeWarehouse(plan.tile).ok) return plan.tile;
+  }
+  return world.placeStop(tile, kind).ok ? tile : -1;
+}
+
 function build(world: World, r: Rival, idea: Idea, now: number): 'built' | 'poor' | 'failed' {
   const a = spot(world, idea.from);
   const b = spot(world, idea.to);
@@ -439,9 +449,10 @@ function build(world: World, r: Rival, idea: Idea, now: number): 'built' | 'poor
     const vehicles = 2;
     if (!raise(world, r, plan.cost + 2 * costs.busStop + costs.depot * 2 + vehicles * MODELS[model].price)) return 'poor';
     if (!world.buildRoad(path).ok) continue;
-    if (!world.placeStop(first, kind).ok || !world.placeStop(last, kind).ok) return 'failed';
+    const [from, to] = [placeEnd(world, first, kind, idea.from), placeEnd(world, last, kind, idea.to)];
+    if (from < 0 || to < 0) return 'failed';
     const site = sites.find((i) => world.placeDepot(i).ok);
-    const stops: [number, number] = [world.stopAt[first]!, world.stopAt[last]!];
+    const stops: [number, number] = [world.stopAt[from]!, world.stopAt[to]!];
     if (site === undefined) {
       for (const id of stops) world.withdraw(id);
       return 'failed';

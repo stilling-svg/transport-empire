@@ -40,7 +40,7 @@ const HINTS: Record<Tool, string> = {
   view: 'Drag to move · pinch to zoom · twist or ⟲ ⟳ to rotate · tap to inspect',
   road: 'Drag to build a road, or tap a tile for arrows · two fingers to move',
   busstop: 'Bus stop for passengers and mail · tap a straight road or a road end · hold to see what it reaches',
-  truckstop: 'Loading bay for freight · tap a straight road or a road end · hold to see what it reaches',
+  truckstop: 'Warehouse for freight · tap the land beside a road · hold to see what it reaches',
   depot: 'Tap an empty tile next to a road to build a depot',
   rail: 'Drag to lay track, or tap a tile for arrows · cross roads straight over',
   station: 'Drag 2–6 tiles in a line (empty land or track) for a station · drag on from a platform, or tap the tile after it, to make it longer',

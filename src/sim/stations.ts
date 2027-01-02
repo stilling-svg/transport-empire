@@ -118,6 +118,7 @@ export function mergeStops(world: World, stops: readonly Stop[]): Stop {
   for (const s of rest) {
     keep.tiles = [...keep.tiles, ...s.tiles];
     keep.kinds = [...keep.kinds, ...s.kinds];
+    if (s.sheds) keep.sheds = [...(keep.sheds ?? []), ...s.sheds];
     if (s.bound) keep.bound = [...(keep.bound ?? []), ...s.bound];
     for (const [cargo, n] of Object.entries(s.waiting) as Array<[CargoId, number]>) {
       keep.waiting[cargo] = Math.min(economy.maxWaitingPerCargo, (keep.waiting[cargo] ?? 0) + n);

@@ -55,6 +55,11 @@ describe('picture atlas', () => {
     for (const m of ['lapwing', 'cormorant']) for (let h = 0; h < 8; h++) for (const t of ['', '.u', '.d']) for (let p = 0; p < 3; p++) want.push(`${m}.${h}${t}.p${p}`);
     for (const k of [1, 2, 3]) want.push(`mammoth.coal.3.u@${k}`, `drover.none.0@${k}`, `sunliner.6@${k}`, `wayfarer.1.d@${k}`);
     for (const k of [1, 2, 3]) want.push(`bus_stop.0@${k}`, `loading_bay.3@${k}`, `road_depot.2@${k}`, `bus.5.u@${k}`, `coach.0@${k}`, `truck.none.1.d@${k}`, `truck.cars.7@${k}`, `truck.fuel.2@${k}`);
+    for (let r = 0; r < 4; r++) {
+      want.push(`store_in.${r}`, `store_in.${r}@2`, `forklift.${r}`);
+      for (let ends = 0; ends < 4; ends++) want.push(`store.${ends}.${r}`, `store.${ends}.${r}.s`, `store.${ends}.${r}@1`, ...(r === 1 || r === 2 ? [`store_glow.${ends}.${r}`] : []));
+      if (r === 0 || r === 3) for (const side of [0, 1]) for (let k = 0; k < 5; k++) want.push(`store_lit.${r}`, `shutter.${r}.${side}.${k}`);
+    }
     for (const t of ['road_depot', 'train_depot']) for (let r = 0; r < 4; r++) want.push(`${t}.${r}`);
     for (const b of [3, 6, 9, 12]) want.push(`road.d${b}`, `street.d${b}`, `rail.d${b}`);
     want.push('cross.5', 'cross.10', 'crossing.0', 'crossing.1');

@@ -7,7 +7,7 @@ import { Occupant, Terrain, WaterKind, type IndustryType } from '../mapgen/types
 import { PLANES, airportAt, airportTiles } from '../sim/airports.ts';
 import { bridgeAt } from '../sim/bridges.ts';
 import { deckAt, deckOf } from '../sim/flyover.ts';
-import { RoadOwner } from '../sim/constants.ts';
+import { DIRS, RoadOwner } from '../sim/constants.ts';
 import { liftAt } from '../sim/drawbridges.ts';
 import { quayAt, spanAt } from '../sim/water.ts';
 import { hasTransformer } from '../sim/power.ts';
@@ -21,6 +21,7 @@ import { tileHash } from './iso.ts';
 import { pitsOf } from './pits.ts';
 import { hasMast, mastFacing } from './powerLines.ts';
 import { groundHeight, rampAt } from './slopes.ts';
+import { isWarehouse } from '../sim/warehouses.ts';
 import type { MapView } from './view.ts';
 
 /** A picture name and how many height steps below the tile's surface it goes. */
@@ -36,6 +37,8 @@ export interface TileObject {
   front?: 'u' | 'v';
   /** A roof over the tile and what drives there. */
   over?: readonly string[];
+  /** The picture whose shadow falls, if not that of `name`. */
+  shadow?: string;
   /** Height steps from the tile's surface. */
   lift: number;
 }
@@ -125,7 +128,7 @@ function landKind(world: World, i: number): Kind {
   if (map.occupant[i] === Occupant.Industry) return 'yard';
   if (map.occupant[i] === Occupant.Headquarters) return world.company.level < 3 ? 'yard' : 'paving';
   if (map.occupant[i] === Occupant.Airport) return 'paving';
-  if (world.depotAt[i]! >= 0 || hasTransformer(world, i)) return 'yard';
+  if (world.depotAt[i]! >= 0 || isWarehouse(world, i) || hasTransformer(world, i)) return 'yard';
   if (map.occupant[i] === Occupant.Town) return world.roads[i] !== 0 || !isCottage(world, i) ? 'paving' : 'grass';
   switch (map.terrain[i]) {
     case Terrain.Rough:
@@ -372,6 +375,28 @@ export function deckView(world: World, view: MapView, u: number, v: number): Dec
   return { pieces, front: [`bridge_front.rail.${kind}.${turn}`, -up], alongU, height };
 }
 
+/** Quarter turns of a warehouse in this view: its gates face the viewer at 0 (to the left) and 3 (to the right). */
+export const warehouseFacing = (world: World, view: MapView, i: number): number => FACING[lowest(view.maskToView(world.roads[i]!))] ?? 0;
+
+/**
+ * At which ends the hall of a warehouse goes on into the next one, turned so
+ * that its gates face south: 1 = in the west, 2 = in the east.
+ */
+export function hallEnds(world: World, i: number): number {
+  const out = DIRS.find((d) => d.bit === world.roads[i]!);
+  if (!out) return 0;
+  const { width } = world.map;
+  const x = i % width;
+  // East when the gates face south, and the same turned along with them.
+  const [ex, ey] = [out.dy, -out.dx];
+  const goesOn = (s: number): boolean => {
+    if (x + ex * s < 0 || x + ex * s >= width) return false;
+    const n = i + s * (ex + ey * width);
+    return isWarehouse(world, n) && world.roads[n] === world.roads[i] && world.level[n] === world.level[i] && world.stopAt[n] === world.stopAt[i];
+  };
+  return (goesOn(-1) ? 1 : 0) | (goesOn(1) ? 2 : 0);
+}
+
 /** What stands on a tile, or null. Things on 2x2 tiles belong to their front tile. */
 export function tileObject(world: World, view: MapView, u: number, v: number): TileObject | null {
   const i = tileAt(view, u, v);
@@ -408,7 +433,9 @@ function standing(world: World, view: MapView, u: number, v: number, i: number):
   }
   if (road || rail) {
     if (map.water[i] !== WaterKind.None && liftAt(world, i) > 0) return null;
-    const alongU = ((rail || road) & 10) !== 0;
+    // At a stop with a way in beside it the road through it counts.
+    const along = rail || (road & 5) === 5 && (road & 10) !== 10 ? rail || 5 : road;
+    const alongU = (along & 10) !== 0;
     const strip = alongU ? 'u' : 'v';
     const turn = alongU ? 0 : 3;
     const depot = world.depots.get(world.depotAt[i]!);
@@ -420,6 +447,11 @@ function standing(world: World, view: MapView, u: number, v: number, i: number):
       return { name: `portal.${rail ? 'rail' : 'road'}.${FACING[out]}`, back: 0, strip: '', lift: 0, front: into === 2 ? 'v' : into === 4 ? 'u' : undefined };
     }
     const stop = world.stops.get(world.stopAt[i]!);
+    if (stop && isWarehouse(world, i)) {
+      const facing = warehouseFacing(world, view, i);
+      const shell = `store.${hallEnds(world, i)}.${facing}${stop.owner ? `@${stop.owner}` : ''}`;
+      return { name: `store_in.${facing}${stop.owner ? `@${stop.owner}` : ''}`, back: 0, strip: '', lift: 0, over: [shell], shadow: shell };
+    }
     if (stop && kindAt(stop, i) === 'rail') {
       const hall = hallAt(world, stop, i);
       if (hall) {

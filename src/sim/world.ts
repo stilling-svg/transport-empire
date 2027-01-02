@@ -5,6 +5,7 @@
 import costs from '../data/costs.json' with { type: 'json' };
 import economy from '../data/economy.json' with { type: 'json' };
 import events from '../data/events.json' with { type: 'json' };
+import { isWarehouse, planWarehouse } from './warehouses.ts';
 import { Rng } from '../mapgen/rng.ts';
 import { Occupant, Terrain, WaterKind, type GameMap } from '../mapgen/types.ts';
 import { dateOf, monthIndex } from './calendar.ts';
@@ -1203,6 +1204,29 @@ export class World {
     return { ok: true, cost: 0, reason };
   }
 
+  /** Builds a warehouse for trucks beside a road (see warehouses.ts); a tapped road gets it on its free side. */
+  placeWarehouse(at: number): ActionResult {
+    const plan = planWarehouse(this, at);
+    if ('reason' in plan) return { ok: false, cost: 0, reason: plan.reason };
+    const { tile, road, dir, up, cost } = plan;
+    const refused = this.refusingTown([tile], 'truck') ?? this.stationFull([tile]);
+    if (refused) return { ok: false, cost: 0, reason: refused };
+    if (!this.finance.canAfford(cost)) return { ok: false, cost, reason: NOT_ENOUGH_MONEY };
+    this.saveUndo(cost);
+    this.roads[tile] = dir.bit;
+    this.roads[road] = this.roads[road]! | dir.opposite;
+    this.roadOwner[tile] = ownerOf(this.actor);
+    this.clearForBuilding(tile);
+    if (up > 0) this.setLevel(tile, this.level[road]!);
+    const reason = this.addStop([tile], 'truck');
+    const stop = this.stops.get(this.stopAt[tile]!)!;
+    stop.sheds = [...(stop.sheds ?? []), tile];
+    this.dirty.add(road);
+    this.replanAfterMerge();
+    this.finance.spend('construction', cost);
+    return { ok: true, cost, reason };
+  }
+
   placeStop(i: number, kind: StopKind = 'bus'): ActionResult {
     if (i < 0 || i >= this.size) return { ok: false, cost: 0, reason: 'Outside the map' };
     if (this.stopAt[i]! >= 0) return { ok: false, cost: 0, reason: 'There is already a stop here' };
@@ -1356,7 +1380,7 @@ export class World {
       const ny = y + d.dy;
       if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
       const n = ny * width + nx;
-      if (layer[n] === 0 || this.depotAt[n]! >= 0) continue;
+      if (layer[n] === 0 || this.depotAt[n]! >= 0 || isWarehouse(this, n)) continue;
       if (map.water[n] !== WaterKind.None) continue;
       const up = this.level[n]! - map.heights[i]!;
       if (up > costs.maxRaise || -up > costs.maxRoadClimb) continue;
@@ -1881,13 +1905,17 @@ export class World {
   private removeStop(i: number): void {
     const id = this.stopAt[i]!;
     const stop = this.stops.get(id);
+    const shed = isWarehouse(this, i);
     this.stopAt[i] = -1;
     this.dirty.add(i);
+    // Its way in goes with it.
+    if (shed) this.clearRoadTile(i);
     if (stop && stop.tiles.length > 1) {
       // Remove one tile; the station lives on.
       const k = stop.tiles.indexOf(i);
       stop.tiles = stop.tiles.filter((_, j) => j !== k);
       stop.kinds = stop.kinds.filter((_, j) => j !== k);
+      if (stop.sheds) stop.sheds = stop.sheds.filter((t) => t !== i);
       stop.tile = stop.tiles[0]!;
       for (const t of stop.tiles) this.dirty.add(t);
       Object.assign(stop, stopCatchment(this.map, stop));

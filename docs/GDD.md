@@ -245,7 +245,8 @@ tættere på. Tal ligger i `src/data/travel.json`.
 | Bro (vej/bane) | $1.000 pr. vandfelt | Over floder, søer og hav, højst 10 vandfelter |
 | Jernbanebro over spor og veje | $2.000 pr. brofelt | Plus spor og ramper; højst 10 brofelter |
 | Tunnel (vej/bane) | $2.000 | Lige, højst 20 felter med åbningerne |
-| Busstoppested / læsseplads | $800 | Opland 3 felter; på lige vej eller for enden af en vej |
+| Busstoppested | $800 | Opland 3 felter; på lige vej eller for enden af en vej |
+| Varehus | $800 | Opland 3 felter; ved siden af vejen, 2 lastbiler ad gangen; plus $150 pr. trin jorden hæves |
 | Elledning | $500 | Ens overalt; går over alt andet (afsnit 4.4) |
 | Transformatorstation | $10.000 | På en elledning; nødvendig for mere end én by (afsnit 4.4) |
 | Signal | $1.500 | På lige spor; styrer togene (se nedenfor) |
@@ -264,7 +265,7 @@ oplandet, og de huse og industrier, det når, lyser gult. Med værktøjerne *Bus
 *Freight* og *Station* ses grænsen om alle stationer af samme slags. Holdes fingeren på
 kortet, ses grænsen for det nye stop, og teksten nederst nævner de byer og industrier, det
 når. Slippes fingeren, bygges det; glider den væk først, bygges intet (gælder busstop og
-læsseplads). Busstop viser kun byer. Ellers er grænserne skjult, så kortet er roligt.
+varehus). Busstop viser kun byer. Ellers er grænserne skjult, så kortet er roligt.
 
 **Skrå veje og spor:** trækkes fingeren skråt, bliver vejen eller sporet en lige,
 skrå linje. Prisen pr. felt er den samme som ellers, men linjen er kortere end at
@@ -308,12 +309,23 @@ Køretøjer er skjult i tunnelen, kører på fladt spor og går stadig i stykker
 ses på bakken ovenover). En tunnel fjernes helt ved at fjerne den ene åbning.
 
 **To slags vejstop:** busstoppesteder tager passagerer og post (busser og
-postvogne); læssepladser tager gods (lastbiler). Gods har ingen bestemt
+postvogne); varehuse tager gods (lastbiler). Gods har ingen bestemt
 destination: det betales ved ethvert stop, hvor varen modtages. Industrier og
 byer lægger kun gods ved stop, som et køretøj med den vare har i sin rute.
 
+**Varehuse (valgt af ejeren):** lastbiler læsser og losser i et varehus, der ligger
+ved siden af vejen ligesom et depot. Lastbilen kører ind gennem en port, læsser inde
+i huset og kører ud igen, så vejen er fri for den øvrige trafik. Trykker man på selve
+vejen, bygges varehuset på dens ledige side. Hvert felt har to porte og plads til to
+lastbiler ad gangen. Varehuse side om side bliver én lang hal: det giver kun flere
+pladser, ikke hurtigere læsning. Lastbiler, der allerede holder i kø, kører selv hen
+til en ledig plads. Fjernes vejen foran, forsvinder varehuset. Mens der læsses, går
+porten op, lyset tændes, og en gaffeltruck og en arbejder flytter varerne. Også
+rivalerne bygger varehuse, når der er plads. Læssepladser på vejen fra ældre gemte
+spil virker stadig og kan blive del af samme station.
+
 **Fælles stationer:** stop og perroner, der ligger side om side, er én station,
-uanset om det er busstop, læssepladser eller perroner. Stationen har ét navn og ét
+uanset om det er busstop, varehuse eller perroner. Stationen har ét navn og ét
 fælles lager, og oplandet er alt, hvad delene når hver for sig (3 felter fra stop,
 4 fra perroner). Busser og tog deler altså de ventende passagerer. Hvert køretøj
 bruger kun de dele, der passer til det, og kører til det nærmeste med plads. En

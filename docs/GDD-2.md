@@ -194,7 +194,7 @@ Valgt af ejeren den 28. december 2026. Tal og navne ligger i `rivals.json`.
 
 - **Tilstande:** Se · Vej · Jernbane · Station · Depot · Tunnel · Elledning · Nedrivning. Tilstanden
   vælges i en værktøjslinje nederst, hvor tommelfingeren når. En knap 🚗/🚂/⚡/🚢/✈
-  skifter mellem vejværktøjer (vej, busstop, læsseplads, depot),
+  skifter mellem vejværktøjer (vej, busstop, varehus, depot),
   jernbaneværktøjer (spor, banegård, vigespor, bro, signal, togdepot) og strøm (elledning, transformator, køreledninger) og skibe (havn, værft) og fly (lufthavn). Tunnel findes ved
   både vej og jernbane. Kraftværkets panel har også knappen "Build power line".
 - **Se-tilstand:** træk med én finger for at panorere, knib for at zoome, tryk
@@ -272,7 +272,7 @@ Et fast, håndlavet kort (40×36, Easy) med to byer, Ashby og Brookfield, en
 kulmine og et kraftværk. En gul boks øverst guider spilleren i 17 trin og går
 selv videre, når trinnet er udført:
 velkomst og styring → vej mellem byerne → to busstop → depot → køb bus og
-giv den en rute → se den køre → vej og læssepladser ved mine og kraftværk →
+giv den en rute → se den køre → vej og varehuse ved mine og kraftværk →
 køb kullastbil med fuld last → skift til jernbane → to banegårde → spor →
 togdepot → køb kultog med 3 vogne → første levering → vigespor midtvejs →
 kopiér toget → afslutning med tip om signaler, broer og ☰-menuen.

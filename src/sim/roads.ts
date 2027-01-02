@@ -1,6 +1,8 @@
 /**
  * Road rules: what can be built where, and what it costs (GDD 3.2 and 5.1).
  */
+import type { Stop } from './types.ts';
+import { isWarehouse } from './warehouses.ts';
 import { deckOf, ontoDeck, underDeck } from './flyover.ts';
 import { hasTransformer } from './power.ts';
 import costs from '../data/costs.json' with { type: 'json' };
@@ -21,6 +23,7 @@ export interface RoadState {
   /** How the track was drawn; see strokes.ts. */
   strokes: Uint16Array;
   stopAt: Int32Array;
+  stops?: ReadonlyMap<number, Stop>;
   /** At a tunnel entrance: the direction bit leading underground, else 0. */
   portal: Uint8Array;
   /** Signals the player placed: the directions of the trains they are for (see signals.ts). */
@@ -102,6 +105,7 @@ export function planRoad(state: RoadState, path: readonly number[]): RoadPlan {
       if (map.occupant[i] === Occupant.Headquarters) fail('Your headquarters is in the way');
       if (map.occupant[i] === Occupant.Airport) fail('An airport is in the way');
       if (state.depotAt[i]! >= 0) fail('A depot is in the way');
+      if (isWarehouse(state, i)) fail('A warehouse is in the way');
       if (hasTransformer(state, i)) fail('A transformer station is in the way');
       if (map.occupant[i] === Occupant.Town && roads[i] === 0) fail('Houses are in the way');
 

@@ -18,6 +18,7 @@ import * as V from './ships.ts';
 import * as A from './airport.ts';
 import * as T from './steel.ts';
 import * as F from './fleet.ts';
+import * as W from './store.ts';
 import { face, pitched, place, type Material, type Solid } from './raster.ts';
 
 export interface Entry {
@@ -205,6 +206,18 @@ export function catalog(): Entry[] {
   turned('bus_stop', M.busStop());
   turned('loading_bay', M.loadingBay());
   turned('road_depot', M.roadDepot());
+  // Warehouses: inside and yard, then walls and roof (with the shadow), for a hall that goes on at neither end, either or both.
+  for (let r = 0; r < 4; r++) {
+    const gates = r === 0 || r === 3;
+    out.push({ name: `store_in.${r}`, solids: place([...(gates ? W.storeInside(false, r) : []), ...W.storeYard()], 0, 0, 0, r) });
+    for (let ends = 0; ends < 4; ends++) {
+      out.push({ name: `store.${ends}.${r}`, solids: place(W.storeShell(ends, r), 0, 0, 0, r), soft: ends !== 0, shadow: 'separate' });
+      if (!gates) out.push({ name: `store_glow.${ends}.${r}`, solids: place(W.storeGlow(ends), 0, 0, 0, r), soft: true });
+    }
+    if (!gates) continue;
+    out.push({ name: `store_lit.${r}`, solids: place(W.storeInside(true, r), 0, 0, 0, r), soft: true });
+    for (const side of [0, 1] as const) for (let k = 0; k < GATE_FRAMES; k++) out.push({ name: `shutter.${r}.${side}.${k}`, solids: place(W.shutter(side, k / (GATE_FRAMES - 1)), 0, 0, 0, r), soft: true });
+  }
   turned('train_depot', M.trainDepot());
   for (const kind of ['plain', 'canopy', 'house'] as const) turned(`platform.${kind}`, M.platform(kind));
   // Roofs over stations with several platforms: the end that faces the viewer has a gable.
@@ -248,6 +261,7 @@ export function catalog(): Entry[] {
   for (const go of [0, 1]) small(`light.${go}`, M.lightSignal(go === 1));
   for (let k = 0; k < PEOPLE; k++) small(`person.${k}`, M.person(k), { soft: true });
   for (const kind of ITEMS) small(`item.${kind}`, kind === 'oil' || kind === 'fuel' ? O.oilBarrel(kind) : kind === 'ore' || kind === 'steel' || kind === 'cars' ? T.heavyItem(kind) : M.item(kind));
+  for (let r = 0; r < 4; r++) small(`forklift.${r}`, place(W.forklift(), 0, 0, 0, r));
   for (let k = 0; k < FLAMES; k++) small(`flame.${k}`, O.flame(k), { soft: true });
   for (let k = 0; k < PUFFS; k++) small(`puff.${k}`, M.puff(k), { soft: true, alpha: 0.8 - k * 0.15 });
   for (const [name, load] of [['shovel', C.COAL], ['ore_shovel', C.ORE]] as const) {

@@ -72,6 +72,32 @@ export function targetStop(world: World, v: Vehicle) {
   return order ? world.stops.get(order.stopId) : undefined;
 }
 
+/** How many other road vehicles load at a stop tile or are on their way there. */
+function takenAt(world: World, v: Vehicle, t: number): number {
+  return world.vehicles.filter((o) => o !== v && isRoadVehicle(o) && (o.loadingAt >= 0 ? o.tile === t : o.state === 'driving' && !o.goingToDepot && o.path[o.path.length - 1] === t)).length;
+}
+
+/** Held up in a queue for a full stop tile, a vehicle goes to another one of the station that has room, such as a new one. */
+function tryOtherTile(world: World, v: Vehicle, stop: Stop): void {
+  const tiles = tilesOf(stop, stopKindFor(v.model));
+  const goal = v.path[v.path.length - 1]!;
+  if (tiles.length < 2 || v.passing || world.loadersAt(goal) < economy.maxLoadersPerStop) return;
+  const next = v.path[v.pathIndex + 1]!;
+  // Between two tiles it cannot turn back.
+  const here = v.progress < 0.01;
+  if (!here && next === goal) return;
+  let best: number[] | null = null;
+  for (const t of tiles) {
+    if (t === goal || takenAt(world, v, t) >= economy.maxLoadersPerStop) continue;
+    const path = findRoadPath(world.roads, world.map.width, world.map.height, here ? v.tile : next, t);
+    if (!path || path.length < 2 || (!here && path[1] === v.tile) || (best && path.length >= best.length)) continue;
+    best = path;
+  }
+  if (!best) return;
+  v.path = here ? best : [v.tile, ...best];
+  v.pathIndex = 0;
+}
+
 /**
  * The way to a stop. Of a station's tiles for this kind of vehicle it picks the
  * nearest with room, counting the vehicles that load there or are on their way.
@@ -86,9 +112,7 @@ function pathToStop(world: World, v: Vehicle, stop: Stop): number[] | null {
   for (const t of tiles) {
     const path = findRoadPath(world.roads, width, height, v.tile, t);
     if (!path) continue;
-    const taken = world.vehicles.filter(
-      (o) => o !== v && isRoadVehicle(o) && (o.loadingAt >= 0 ? o.tile === t : o.state === 'driving' && !o.goingToDepot && o.path[o.path.length - 1] === t),
-    ).length;
+    const taken = takenAt(world, v, t);
     const score = path.length + taken * 0.5 + Math.max(0, taken + 1 - economy.maxLoadersPerStop) * 100;
     if (score >= bestScore) continue;
     best = path;
@@ -340,7 +364,10 @@ export function updateVehicle(world: World, v: Vehicle, occ: Occupancy): void {
       if (stop && lastEdge && world.loadersAt(next) >= economy.maxLoadersPerStop) {
         step = Math.min(step, 1 - VEHICLE_GAP - v.progress);
       }
-      if (step <= 0) return;
+      if (step <= 0) {
+        if (stop && (world.tick + v.id) % (TICKS_PER_DAY / 2) === 0) tryOtherTile(world, v, stop);
+        return;
+      }
       v.progress += step;
       while (v.progress >= 1) {
         v.progress -= 1;

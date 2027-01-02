@@ -53,6 +53,7 @@ import { MODELS, stopKindFor, type RoadModelId } from './sim/vehicles.ts';
 import { LOCOS, LOCO_IDS, MAX_WAGONS, mailVans, mostMailVans, nextMailVans, trainCapacity, trainLength, trainPrice, routeCarries, nextSteel, wagonChangeCost, wagonFor, wagonName } from './sim/trains.ts';
 import type { ActionResult } from './sim/world.ts';
 import { twinOf } from './sim/diagonal.ts';
+import { planWarehouse } from './sim/warehouses.ts';
 import { World } from './sim/world.ts';
 import { Life } from './render/life.ts';
 import type { AudioPlayer } from './audio/player.ts';
@@ -92,8 +93,8 @@ const WATER_NAMES: Record<number, string> = {
 const WEATHER_ICONS: Record<WeatherKind, string> = { clear: '☀', cloudy: '⛅', rain: '🌧', storm: '⛈', snow: '❄' };
 const WEATHER_NAMES: Record<WeatherKind, string> = { clear: 'Clear', cloudy: 'Cloudy', rain: 'Rain', storm: 'Thunderstorm', snow: 'Snowfall' };
 const SEASON_NAMES: Record<Season, string> = { winter: 'Winter', spring: 'Spring', summer: 'Summer', autumn: 'Autumn' };
-const PART_NAMES: Record<StopKind, string> = { rail: 'platform tile', bus: 'bus stop', truck: 'loading bay', dock: 'harbour', air: 'airport' };
-const STOP_KIND_NAMES = { bus: 'bus stops', truck: 'loading bays', rail: 'train stations', dock: 'harbours and oil platforms', air: 'airports' } as const;
+const PART_NAMES: Record<StopKind, string> = { rail: 'platform tile', bus: 'bus stop', truck: 'warehouse', dock: 'harbour', air: 'airport' };
+const STOP_KIND_NAMES = { bus: 'bus stops', truck: 'warehouses', rail: 'train stations', dock: 'harbours and oil platforms', air: 'airports' } as const;
 const ALL_CARGO: CargoId[] = ['passengers', 'mail', 'coal', 'grain', 'wood', 'food', 'planks', 'oil', 'fuel', 'ore', 'steel', 'cars'];
 
 const VEHICLE_STATE: Record<string, string> = {
@@ -774,7 +775,7 @@ export class Game {
         else if (tool === 'headquarters' && this.tapTile >= 0) result = this.world.placeHeadquarters(headquartersCorner(this.world, this.tapTile));
         else if (tool === 'demolish' && this.dragPath.length > 0) result = this.world.demolish(this.dragPath);
         else if (tool === 'busstop' && this.tapTile >= 0) result = this.world.placeStop(this.tapTile, 'bus');
-        else if (tool === 'truckstop' && this.tapTile >= 0) result = this.world.placeStop(this.tapTile, 'truck');
+        else if (tool === 'truckstop' && this.tapTile >= 0) result = this.world.placeWarehouse(this.tapTile);
         else if (tool === 'harbour' && this.tapTile >= 0) result = this.world.placeHarbour(this.tapTile);
         else if (tool === 'shipyard' && this.tapTile >= 0) result = this.world.placeShipyard(this.tapTile);
         else if (tool === 'airport' && this.tapTile >= 0) result = this.world.placeAirport(this.tapTile);
@@ -1099,11 +1100,20 @@ export class Game {
       if (!plan.ok) this.toolbar.showHint(plan.reason, 'error');
       else if (tool === 'shipyard') this.toolbar.showHint(`Shipyard · ${formatMoney(SHIPYARD_PRICE)}${this.waterNote(plan)}`, 'ok');
       else this.toolbar.showHint(`Harbour · ${formatMoney(HARBOUR_PRICE)}${this.joinNote([plan.tile])} · ${this.reachNote([plan.tile], 'dock')}${this.waterNote(plan)}`, 'ok');
+    } else if (tool === 'truckstop' && this.tapTile >= 0) {
+      const plan = planWarehouse(this.world, this.tapTile);
+      if ('reason' in plan) {
+        this.overlay.showTiles(this.world, [this.tapTile], PREVIEW_BAD, 0.45);
+        this.toolbar.showHint(plan.reason, 'error');
+      } else {
+        this.overlay.showTiles(this.world, [plan.tile], PREVIEW_OK, 0.45);
+        this.toolbar.showHint(`Warehouse · ${formatMoney(plan.cost)}${this.joinNote([plan.tile])} · ${this.reachNote([plan.tile], 'truck')}`, 'ok');
+      }
     } else if (this.tapTile >= 0) {
       this.overlay.showTiles(this.world, [this.tapTile], PREVIEW_OK, 0.35);
       const kind = REACH_TOOLS[tool];
       if (kind && this.world.stopAt[this.tapTile]! < 0) {
-        this.toolbar.showHint(`${tool === 'busstop' ? 'Bus stop' : 'Loading bay'}${this.joinNote([this.tapTile])} · ${this.reachNote([this.tapTile], kind)}`);
+        this.toolbar.showHint(`Bus stop${this.joinNote([this.tapTile])} · ${this.reachNote([this.tapTile], kind)}`);
       }
     }
     this.needsRender = true;
@@ -1235,6 +1245,10 @@ export class Game {
       const plan = this.tapTile >= 0 ? this.world.planQuay(this.tapTile) : null;
       return plan?.ok ? [plan.tile] : [];
     }
+    if (tool === 'truckstop') {
+      const plan = this.tapTile >= 0 ? planWarehouse(this.world, this.tapTile) : null;
+      return plan && !('reason' in plan) ? [plan.tile] : [];
+    }
     return this.tapTile >= 0 && this.world.stopAt[this.tapTile]! < 0 ? [this.tapTile] : [];
   }
 
@@ -1282,7 +1296,7 @@ export class Game {
       const what = {
         road: 'Road built',
         busstop: 'Bus stop built',
-        truckstop: 'Loading bay built',
+        truckstop: 'Warehouse built',
         depot: 'Depot built',
         harbour: 'Harbour built',
         shipyard: 'Shipyard built · tap it to buy ships',

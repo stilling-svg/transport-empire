@@ -17,6 +17,8 @@ import { headingOf, type Sprite } from './life.ts';
 import { filledWagons, loadingLook, type Before } from './loading.ts';
 import type { MapRenderer, ViewRect } from './mapRenderer.ts';
 import { LiveMesh, QuadList } from './quads.ts';
+import { BAY_OFFSET, StoreView, inGateway, warehouseOf, type Bay, type Docked } from './storeView.ts';
+import { warehouseFacing } from './tilePictures.ts';
 import type { Obstacle } from './townLife.ts';
 import { visiblePart } from './tunnelView.ts';
 import { carPlace, middleOf, type Way } from './vehiclePath.ts';
@@ -35,6 +37,10 @@ interface Memory extends Before {
   /** Where it was across the road, and when. */
   lane: number;
   laneTick: number;
+  /** The warehouse it is at, or -1, which gate it uses, and whether it has turned to drive out. */
+  store: number;
+  bay: Bay;
+  out: boolean;
 }
 
 const OPEN_WAGON: readonly string[] = vehicleData.trains.wagons.open.cargo;
@@ -76,6 +82,7 @@ export class VehicleRenderer {
   private readonly afloat = new Map<number, Afloat>();
   /** Planes at the last two ticks; they are drawn `part` of the way between these. */
   private readonly aloft = new Map<number, { was?: Aloft; now: Aloft }>();
+  private readonly stores = new StoreView();
   private part = 1;
   private drewAny = false;
   /** Road vehicles as last drawn (in map tiles), for the town traffic to avoid. */
@@ -129,6 +136,8 @@ export class VehicleRenderer {
     this.signs.clear();
     // Vehicles loading on the same stop tile are drawn side by side.
     const loaders = new Map<number, number>();
+    const docked = new Map<number, Docked[]>();
+    const bays = this.takenBays();
     for (const vehicle of world.vehicles) {
       let slot = 0;
       if (vehicle.loadingAt >= 0) {
@@ -147,9 +156,18 @@ export class VehicleRenderer {
       const train = vehicle.model === 'train';
       const wagons = train ? vehicle.wagons : 1;
       const since = this.remember(vehicle, world.tick);
-      const lane = train ? 0 : this.laneOf(vehicle, world.tick);
+      const store = train ? null : warehouseOf(world, vehicle);
+      const bay = this.bayOf(vehicle, store, bays);
+      if (store) slot = 0;
+      const lane = train ? 0 : this.laneOf(vehicle, world.tick, store, bay);
       const t = since < 0 || !animate ? 1 : (world.tick - since) / LOADING_TICKS;
       const look = loadingLook(t, this.memory.get(vehicle.id)!, vehicle, vehicle.capacity, wagons);
+      if (store) {
+        const at: Docked = { bay, inside: store.phase === 'inside', ...(look.busy >= 0 ? { busy: { id: vehicle.id, cargo: vehicle.cargo, out: look.out } } : {}) };
+        const list = docked.get(store.tile);
+        if (list) list.push(at);
+        else docked.set(store.tile, [at]);
+      }
       const filled = since < 0 ? filledWagons(vehicle.load, vehicle.capacity, wagons) : look.filled;
       for (let k = 0; k <= (train ? vehicle.wagons : 0); k++) {
         const p = carPlace(vehicle, k, train ? track : road);
@@ -164,20 +182,26 @@ export class VehicleRenderer {
           if (k === 0 && vehicle.brokenTicks > 0) this.drawWarning((u - v) * (TILE_W / 2), (u + v) * (TILE_H / 2) - top * HEIGHT_STEP);
           continue;
         }
-        if (!train) this.obstacles.push({ x: p.x - p.dy * lane, y: p.y + p.dx * lane, dx: p.dx, dy: p.dy });
+        if (!train && store?.phase !== 'inside') this.obstacles.push({ x: p.x - p.dy * lane, y: p.y + p.dx * lane, dx: p.dx, dy: p.dy });
         const x = (u - v) * (TILE_W / 2) + 7 * slot;
         const y = (u + v) * (TILE_H / 2) - p.h * HEIGHT_STEP - 3.5 * slot;
-        if (k === 0) this.positions.set(vehicle.id, { x, y: y - 4 });
+        // A tap on a warehouse is for the warehouse, also with a truck in it.
+        if (k === 0 && store?.phase !== 'inside') this.positions.set(vehicle.id, { x, y: y - 4 });
         if (x < view.x - 20 || x > view.x + view.width + 20 || y < view.y - 20 || y > view.y + view.height + 20) continue;
         if (k === 0 && vehicle.brokenTicks > 0) this.drawWarning(x, y);
-        cars.push({ picture: `${carPicture(vehicle, k, filled)}.${headingOf(du, dv)}${p.tilt}${vehicle.owner ? `@${vehicle.owner}` : ''}`, u, v, h: p.h, x, y, clip: part ?? undefined, high: train && (p.tile >= world.size || ontoDeck(world, p.tile) !== 0) });
+        const car: Sprite = { picture: `${carPicture(vehicle, k, filled)}.${headingOf(du, dv)}${p.tilt}${vehicle.owner ? `@${vehicle.owner}` : ''}`, u, v, h: p.h, x, y, clip: part ?? undefined, high: train && (p.tile >= world.size || ontoDeck(world, p.tile) !== 0) };
+        if (store && p.tile === store.tile) {
+          const at = mapView.toView(p.tile % world.map.width, Math.floor(p.tile / world.map.width));
+          cars.push(...inGateway(warehouseFacing(world, mapView, p.tile), at.u, at.v, car));
+        } else cars.push(car);
         if (vehicle.loco === 'kestrel' && train && k === 0 && !part && (vehicle.state === 'driving' && vehicle.brokenTicks === 0)) {
           this.funnels.push({ x: x + (du - dv) * 3.5, y: y + (du + dv) * 1.75 - 8 });
         }
-        if (look.busy >= 0 && look.busy === (train ? k - 1 : 0)) this.carry(cars, vehicle, k, look.out, world.tick, { x, y, u, v, h: p.h, du, dv });
+        if (!store && look.busy >= 0 && look.busy === (train ? k - 1 : 0)) this.carry(cars, vehicle, k, look.out, world.tick, { x, y, u, v, h: p.h, du, dv });
       }
     }
     const any = cars.length > 0;
+    this.stores.add(cars, world, mapView, view, docked, animate);
     cars.push(...extras);
     // What is on a railway bridge comes after what is below it.
     cars.sort((a, b) => Number(a.sky ?? false) - Number(b.sky ?? false) || a.u + a.v + (a.high ? 1.2 : 0) - b.u - b.v - (b.high ? 1.2 : 0));
@@ -269,7 +293,7 @@ export class VehicleRenderer {
   /** Notes what is on board while driving; returns when loading began, or -1. */
   private remember(v: Vehicle, tick: number): number {
     let m = this.memory.get(v.id);
-    if (!m) this.memory.set(v.id, (m = { load: v.load, loadTick: v.loadTick, loadFrom: v.loadFrom, since: -1, lane: v.passing ? -LANE_OFFSET : LANE_OFFSET, laneTick: tick }));
+    if (!m) this.memory.set(v.id, (m = { load: v.load, loadTick: v.loadTick, loadFrom: v.loadFrom, since: -1, lane: v.passing ? -LANE_OFFSET : LANE_OFFSET, laneTick: tick, store: -1, bay: 1, out: false }));
     if (v.state === 'loading') {
       if (m.since < 0) m.since = tick;
     } else {
@@ -281,10 +305,37 @@ export class VehicleRenderer {
     return m.since;
   }
 
-  /** How far to the right of the centre line it is; it slides across to overtake. */
-  private laneOf(v: Vehicle, tick: number): number {
+  /** The gates in use at each warehouse, as last drawn. */
+  private takenBays(): Map<number, Set<Bay>> {
+    const out = new Map<number, Set<Bay>>();
+    for (const m of this.memory.values()) if (m.store >= 0) out.set(m.store, (out.get(m.store) ?? new Set<Bay>()).add(m.bay));
+    return out;
+  }
+
+  /** The gate a truck uses: the one on its right, unless someone is there already. */
+  private bayOf(v: Vehicle, store: ReturnType<typeof warehouseOf>, bays: Map<number, Set<Bay>>): Bay {
     const m = this.memory.get(v.id)!;
-    const goal = v.passing ? -LANE_OFFSET : LANE_OFFSET;
+    if (store && m.store !== store.tile) {
+      const taken = bays.get(store.tile) ?? new Set<Bay>();
+      m.bay = taken.has(1) && !taken.has(-1) ? -1 : 1;
+      bays.set(store.tile, taken.add(m.bay));
+    }
+    m.store = store?.tile ?? -1;
+    return m.bay;
+  }
+
+  /** How far to the right of the centre line it is; it slides across to overtake. */
+  private laneOf(v: Vehicle, tick: number, store: ReturnType<typeof warehouseOf>, bay: Bay): number {
+    const m = this.memory.get(v.id)!;
+    let goal = v.passing ? -LANE_OFFSET : LANE_OFFSET;
+    // Straight in through its gate, and out again through the same one.
+    if (store) {
+      if (store.phase !== 'out') goal = bay * BAY_OFFSET;
+      else if (v.progress < 0.6) goal = -bay * BAY_OFFSET;
+      const out = store.phase === 'out';
+      if (out && !m.out) m.lane = goal;
+      m.out = out;
+    } else m.out = false;
     const most = (Math.max(0, tick - m.laneTick) / LANE_CHANGE_TICKS) * 2 * LANE_OFFSET;
     m.lane += Math.max(-most, Math.min(most, goal - m.lane));
     m.laneTick = tick;
@@ -318,6 +369,7 @@ export class VehicleRenderer {
   }
 
   clear(): void {
+    this.stores.clear();
     this.memory.clear();
     this.afloat.clear();
     this.aloft.clear();

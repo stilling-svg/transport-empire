@@ -10,6 +10,7 @@ import { Occupant, Terrain, WaterKind } from '../mapgen/types.ts';
 import { deckOf, ontoDeck } from './flyover.ts';
 import { axisOf, straightAxis } from './roads.ts';
 import { DIRS } from './constants.ts';
+import { isWarehouse } from './warehouses.ts';
 import type { World } from './world.ts';
 
 class Heap {
@@ -68,7 +69,7 @@ export function findBuildPath(
     const water = map.water[i]!;
     if (water === WaterKind.Sea || water === WaterKind.Lake) return false;
     if (world.portal[i] !== 0) return false;
-    if (map.occupant[i] === Occupant.Industry || map.occupant[i] === Occupant.Headquarters || map.occupant[i] === Occupant.Airport || world.depotAt[i]! >= 0 || hasTransformer(world, i)) return false;
+    if (map.occupant[i] === Occupant.Industry || map.occupant[i] === Occupant.Headquarters || map.occupant[i] === Occupant.Airport || world.depotAt[i]! >= 0 || isWarehouse(world, i) || hasTransformer(world, i)) return false;
     if (map.occupant[i] === Occupant.Town && world.roads[i] === 0) return false;
     if (water === WaterKind.River && layer[i] !== 0) return false;
     // Keep it simple: roads avoid track and track avoids roads and towns.
