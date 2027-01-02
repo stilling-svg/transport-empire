@@ -230,7 +230,8 @@ describe('new vehicles', () => {
     expect(w.news.some((n) => n.text.includes('Falcon'))).toBe(true);
     const t = w.buyTrain(0, 'coal', 2, 'falcon')!;
     expect(t.loco).toBe('falcon');
-    expect(t.price).toBe(90000 + 2 * 5000);
+    // Steel wagons are on sale by then.
+    expect(t.price).toBe(90000 + 2 * 8000);
     expect(w.isAvailable('coach')).toBe(false);
     expect(w.isAvailable('swift')).toBe(false);
   });
